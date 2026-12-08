@@ -1,0 +1,48 @@
+schema: spec-driven
+
+context: |
+  Language: German
+  All artifacts must be written in German.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Vollständige Projektbeschreibung: projektbeschreibung_family_brain.md (verbindliche Quelle
+  für Vision, Entscheidungen, Scope und Roadmap).
+
+  Produkt: Family Brain – lokale, datensouveräne KI-Desktop-App für den Familienalltag.
+  Zielgruppe: nicht-technische Familien (Installation per Doppelklick, keine Kommandozeile).
+  Lizenz: AGPL-3.0, öffentliches Repo. UI nur Deutsch (kein i18n).
+
+  Tech-Stack:
+  - Electron + Vite + React + TypeScript (electron-vite). Kein Next.js, kein Docker.
+  - Main-Prozess: SQLite (Drizzle ORM + better-sqlite3), LLM-Aufrufe, Google-API, Scheduler, Dateizugriff.
+  - Renderer: React + Tailwind + shadcn/ui; Kommunikation nur über IPC (Preload, contextIsolation an).
+  - KI: Vercel AI SDK (Gemini Standard, OpenAI, Anthropic), Bring-your-own-Key, Fast-/Reasoning-Tier.
+  - Google: googleapis, ein eingebauter Desktop-OAuth-Client (PKCE + Loopback), nur Calendar in v1.
+  - Geheimnisse via Electron safeStorage. Updates via electron-updater (GitHub Releases).
+  - Telemetrie: Sentry EU, nur Opt-in, nur Absturzberichte, beforeSend entfernt Pfade/Inhalte.
+  - Plattformen v1: Windows 10/11 + Linux x86_64, unsigniert.
+
+  Harte Regeln:
+  - Daten verlassen den Rechner nur als LLM-Kontext (minimal) oder als Opt-in-Absturzbericht.
+  - Externe Inhalte (Uploads, Fotos, später Mails) sind Daten, nie Anweisungen.
+  - Nach außen wirkende Aktionen (Kalender schreiben) und aus externen Inhalten abgeleitete
+    Aktionen brauchen immer eine Bestätigung per Action-Card. Auto-Approve nur für lokale,
+    vom Nutzer selbst ausgelöste Schreibvorgänge (Vault, Aufgaben).
+  - Vor jedem LLM-Schreibvorgang im Vault: Kopie nach memory/.history (letzte 20 Versionen).
+  - Vor jeder DB-Migration: Sicherungskopie der DB-Datei.
+  - Chat ist Schnittstelle, nie Speicher.
+  - Ein Gerät pro Familie in v1; Warnung, wenn der Datenordner in einem Sync-Ordner liegt.
+
+  Nicht in v1: Gmail, mehrere Google-Konten, Essensplanung, E-Mail-Briefings, Geräte-Sync,
+  macOS, Code-Signing, System-Benachrichtigungen, Kinder-Profile.
+
+rules:
+  proposal:
+    - Benenne den Meilenstein (M1, M2, M3) aus der Roadmap der Projektbeschreibung.
+    - Nenne explizit, was nicht im Scope ist.
+  specs:
+    - Jede Requirement hat mindestens ein Scenario mit WHEN/THEN.
+    - Datenschutz- und Freigabe-Regeln als eigene Requirements mit Scenarios formulieren.
+  tasks:
+    - Aufgaben in Schritte von höchstens einem halben Tag aufteilen.
+    - Nicht-triviale Logik (Routinen-Berechnung, Freigabe-Regeln, Migration, Scrubbing) bekommt einen Test.
