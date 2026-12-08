@@ -20,6 +20,8 @@ test('no key shows a German error and keeps the message', async () => {
   await expect(page.getByLabel('Nachricht')).toHaveValue('Hallo')
   await page.getByRole('button', { name: 'Zu den Einstellungen' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Einstellungen')
+  await openChat(page)
+  await expect(page.getByLabel('Nachricht')).toHaveValue('Hallo')
   await app.close()
 })
 
@@ -35,9 +37,8 @@ test('proposal is written only after confirmation', async () => {
   await page.getByLabel('Wissen durchsuchen').fill('Yilmaz')
   await expect(page.getByText('Keine Treffer.')).toBeVisible()
 
+  // The chat survives a detour to another section; the card is still pending.
   await openChat(page)
-  await expect(page.getByText('Fragen Sie etwas')).toBeVisible()
-  await say(page, 'Merk dir: Kinderärztin ist Dr. Yilmaz')
   await page.getByRole('button', { name: 'Bearbeiten' }).click()
   await page.getByLabel('Vorschlag bearbeiten').fill('# Merkzettel\n\nKinderärztin: Dr. Yilmaz, Tel. 0123')
   await page.getByRole('button', { name: 'Bestätigen' }).click()

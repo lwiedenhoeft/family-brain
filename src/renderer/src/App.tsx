@@ -2,7 +2,7 @@ import { BookOpen, LayoutDashboard, MessageSquare, Settings as SettingsIcon, typ
 import { useEffect, useState } from 'react'
 import { Button } from '@renderer/components/ui/button'
 import type { Settings } from '../../shared/settings'
-import { ChatPage } from './features/chat'
+import { ChatPage, useChatSession } from './features/chat'
 import { KnowledgePage } from './features/knowledge'
 import { Onboarding } from './features/onboarding'
 import { ProfileSelect } from './features/profile-select'
@@ -22,6 +22,7 @@ export default function App(): React.JSX.Element | null {
   const [version, setVersion] = useState('')
   const [settings, setSettings] = useState<Settings | null>(null)
   const [unsaved, setUnsaved] = useState(false)
+  const chat = useChatSession()
 
   useEffect(() => {
     void window.api.version().then(setVersion)
@@ -65,7 +66,7 @@ export default function App(): React.JSX.Element | null {
         {active === 'einstellungen' ? (
           <SettingsPage settings={settings} onChange={setSettings} />
         ) : active === 'chat' ? (
-          <ChatPage onOpenSettings={() => setActive('einstellungen')} />
+          <ChatPage session={chat} onOpenSettings={() => setActive('einstellungen')} />
         ) : active === 'wissen' ? (
           <KnowledgePage onDirtyChange={setUnsaved} />
         ) : (

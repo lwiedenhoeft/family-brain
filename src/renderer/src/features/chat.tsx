@@ -12,48 +12,79 @@ interface Turn extends ChatMessage {
   actions?: ActionView[]
 }
 
-const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
+interface Attachment {
+  id: string
+  name: string
+}
 
-export function ChatPage({ onOpenSettings }: { onOpenSettings: () => void }): React.JSX.Element {
+/**
+ * Chat state lives in the app, not the page, so a detour to the settings (e.g. to fix the key)
+ * keeps the draft. It is never written to disk.
+ */
+export function useChatSession() {
   const [turns, setTurns] = useState<Turn[]>([])
   const [input, setInput] = useState('')
-  const [attachments, setAttachments] = useState<{ id: string; name: string }[]>([])
-  const [thinking, setThinking] = useState(false)
+  const [attachments, setAttachments] = useState<Attachment[]>([])
   const [error, setError] = useState<LlmErrorKind | null>(null)
+  return { turns, setTurns, input, setInput, attachments, setAttachments, error, setError }
+}
+
+export type ChatSession = ReturnType<typeof useChatSession>
+
+const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
+
+export function ChatPage({ session, onOpenSettings }: { session: ChatSession; onOpenSettings: () => void }): React.JSX.Element {
+  const { turns, setTurns, input, setInput, attachments, setAttachments, error, setError } = session
+  const [thinking, setThinking] = useState(false)
+  const [uploading, setUploading] = useState(0)
   const [uploadError, setUploadError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   async function attach(file: File): Promise<void> {
     setUploadError(null)
     if (file.size > MAX_UPLOAD_BYTES) return setUploadError('Die Datei ist größer als 10 MB.')
-    const r = await window.api.chat.upload(file.name, new Uint8Array(await file.arrayBuffer()))
-    if (!r.ok) {
-      return setUploadError(
-        r.reason === 'too-large' ? 'Die Datei ist größer als 10 MB.' : 'Nur Fotos (JPEG, PNG, WebP) und PDF-Dateien können angehängt werden.'
-      )
+    setUploading((n) => n + 1)
+    try {
+      const r = await window.api.chat.upload(file.name, new Uint8Array(await file.arrayBuffer()))
+      if (!r.ok) {
+        return setUploadError(
+          r.reason === 'too-large' ? 'Die Datei ist größer als 10 MB.' : 'Nur Fotos (JPEG, PNG, WebP) und PDF-Dateien können angehängt werden.'
+        )
+      }
+      setAttachments((a) => [...a, { id: r.id, name: file.name }])
+    } finally {
+      setUploading((n) => n - 1)
     }
-    setAttachments((a) => [...a, { id: r.id, name: file.name }])
   }
 
+  const updateAction = (updated: ActionView): void =>
+    setTurns((all) => all.map((t) => (t.actions ? { ...t, actions: t.actions.map((a) => (a.id === updated.id ? updated : a)) } : t)))
+
+  // Sending waits for uploads: a message must never go out without the attachment the user picked.
+  const canSend = input.trim() !== '' && !thinking && uploading === 0
+
   async function send(): Promise<void> {
+    if (!canSend) return
     const text = input.trim()
-    if (!text || thinking) return
-    const message: Turn = { role: 'user', text, uploads: attachments.map((a) => a.id) }
+    const sentIds = attachments.map((a) => a.id)
+    const message: Turn = { role: 'user', text, uploads: sentIds }
     const history = [...turns, message]
     setTurns(history)
     setThinking(true)
     setError(null)
-    const r = await window.api.chat.send(history.map(({ role, text, uploads }) => ({ role, text, uploads })))
+    const r = await window.api.chat.send(history.map(({ role, text, uploads, actions }) => ({ role, text, uploads, actionIds: actions?.map((a) => a.id) })))
     setThinking(false)
-    if (!r.ok) {
-      // Keep the user's text so they can retry after fixing the settings.
+    if (!r.ok && r.actions.length === 0) {
+      // Nothing happened: drop the turn so the kept input can be retried.
       setTurns(turns)
       setError(r.reason)
       return
     }
-    setInput('')
-    setAttachments([])
-    setTurns([...history, { role: 'assistant', text: r.text, actions: r.actions }])
+    // Clear only what was sent; text typed or files attached while waiting stay.
+    setInput((current) => (current.trim() === text ? '' : current))
+    setAttachments((current) => current.filter((a) => !sentIds.includes(a.id)))
+    setTurns([...history, { role: 'assistant', text: r.ok ? r.text : '', actions: r.actions }])
+    if (!r.ok) setError(r.reason)
   }
 
   return (
@@ -62,13 +93,15 @@ export function ChatPage({ onOpenSettings }: { onOpenSettings: () => void }): Re
         {turns.length === 0 && <p className="text-muted-foreground">Fragen Sie etwas oder sagen Sie „Merk dir: …“.</p>}
         {turns.map((t, i) => (
           <div key={i} className={t.role === 'user' ? 'ml-12 rounded-lg bg-secondary p-3' : 'mr-12 space-y-3'}>
-            <div className="space-y-2 text-sm" data-role={t.role}>
-              <Markdown>{t.text}</Markdown>
-            </div>
+            {t.text && (
+              <div className="space-y-2 text-sm" data-role={t.role}>
+                <Markdown>{t.text}</Markdown>
+              </div>
+            )}
             {t.role === 'user' && (t.uploads?.length ?? 0) > 0 && (
               <p className="text-xs text-muted-foreground">{t.uploads!.length} Anhang/Anhänge</p>
             )}
-            {t.actions?.map((a) => <ActionCard key={a.id} action={a} />)}
+            {t.actions?.map((a) => <ActionCard key={a.id} action={a} onChange={updateAction} />)}
           </div>
         ))}
         {thinking && <p className="text-sm text-muted-foreground">Denkt nach …</p>}
@@ -80,6 +113,7 @@ export function ChatPage({ onOpenSettings }: { onOpenSettings: () => void }): Re
           {uploadError}
         </p>
       )}
+      {uploading > 0 && <p className="text-sm text-muted-foreground">Anhang wird geladen …</p>}
       {attachments.length > 0 && (
         <ul className="flex flex-wrap gap-2 text-sm" aria-label="Anhänge">
           {attachments.map((a) => (
@@ -121,7 +155,7 @@ export function ChatPage({ onOpenSettings }: { onOpenSettings: () => void }): Re
             }
           }}
         />
-        <Button aria-label="Senden" onClick={send} disabled={!input.trim() || thinking}>
+        <Button aria-label="Senden" onClick={send} disabled={!canSend}>
           <Send />
         </Button>
       </div>

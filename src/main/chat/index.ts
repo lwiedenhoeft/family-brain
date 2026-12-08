@@ -31,9 +31,25 @@ export function systemPrompt(settings: Settings, now: Date): string {
     .replace('{{parentB}}', settings.profiles.b)
 }
 
-function toModelMessages(history: ChatMessage[], uploads: Uploads): ModelMessage[] {
+const OUTCOME: Record<ActionView['status'], string> = {
+  pending: 'noch nicht entschieden',
+  applied: 'von der Familie bestätigt',
+  'auto-applied': 'automatisch übernommen',
+  discarded: 'von der Familie verworfen'
+}
+
+/** Tells the model what became of its earlier proposals, including the family's edits. */
+function outcomeNote(ids: string[], actions: ActionRegistry): string {
+  return ids
+    .map((id) => actions.get(id))
+    .filter((a): a is ActionView => a !== undefined)
+    .map((a) => `\n\n[Vorschlag „${a.summary}“: ${OUTCOME[a.status]}. Endgültiger Inhalt:\n${a.payload.content}]`)
+    .join('')
+}
+
+function toModelMessages(history: ChatMessage[], uploads: Uploads, actions: ActionRegistry): ModelMessage[] {
   return history.slice(-HISTORY_LIMIT).map((m): ModelMessage => {
-    if (m.role === 'assistant') return { role: 'assistant', content: m.text }
+    if (m.role === 'assistant') return { role: 'assistant', content: m.text + outcomeNote(m.actionIds ?? [], actions) }
     const content: Exclude<UserContent, string> = [{ type: 'text', text: m.text }]
     for (const id of m.uploads ?? []) {
       const { bytes, kind } = uploads.load(id)
@@ -98,15 +114,16 @@ export function createChat(deps: ChatDeps) {
       const result = await generateText({
         model: deps.getModel(),
         system: systemPrompt(settings, deps.now?.() ?? new Date()),
-        messages: toModelMessages(history, deps.uploads),
+        messages: toModelMessages(history, deps.uploads, deps.actions),
         tools,
         stopWhen: isStepCount(6),
         maxRetries: 0
       })
       return { ok: true, text: result.text, actions: proposed }
     } catch (error) {
-      if (error instanceof MissingKeyError) return { ok: false, reason: 'no-key' }
-      return { ok: false, reason: classifyLlmError(error) }
+      // Proposals made before the failure still exist (auto-applied ones are already written), so report them.
+      if (error instanceof MissingKeyError) return { ok: false, reason: 'no-key', actions: proposed }
+      return { ok: false, reason: classifyLlmError(error), actions: proposed }
     }
   }
 }

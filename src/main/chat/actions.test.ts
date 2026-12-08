@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { beforeEach, expect, test } from 'vitest'
 import { openDatabase, type OpenResult } from '../db'
 import { createVault, type Vault } from '../vault'
-import { ActionError, createActionRegistry } from './actions'
+import { ActionError, createActionRegistry, StaleActionError } from './actions'
 
 let opened: OpenResult
 let vault: Vault
@@ -57,4 +57,14 @@ test('auto proposal applies immediately', () => {
   const a = reg.propose('vault.write', 'x', { target: 'familienkompass.md', content: 'auto' }, { external: false, auto: true })
   expect(a.status).toBe('auto-applied')
   expect(vault.read('familienkompass.md')).toBe('auto')
+})
+
+test('confirming a stale proposal is rejected instead of overwriting newer changes', () => {
+  const reg = createActionRegistry(vault)
+  const first = reg.propose('vault.write', 'eins', { target: 'familienkompass.md', content: 'Version A' }, { external: false, auto: false })
+  const second = reg.propose('vault.write', 'zwei', { target: 'familienkompass.md', content: 'Version B' }, { external: false, auto: false })
+  reg.confirm(first.id)
+  expect(() => reg.confirm(second.id)).toThrow(StaleActionError)
+  expect(vault.read('familienkompass.md')).toBe('Version A')
+  expect(reg.get(second.id)?.status).toBe('pending')
 })
