@@ -1,0 +1,26 @@
+# Family Brain
+
+Source of truth for scope and decisions: `projektbeschreibung_family_brain.md`. Work is planned and tracked as OpenSpec changes (`/opsx:propose`, `/opsx:apply`).
+
+## Language
+- Code, identifiers, comments, commit messages: English.
+- UI text, specs (`openspec/`), project docs: German.
+
+## Code style
+- Comments explain *why*: the constraint, trade-off or gotcha the code cannot show. One line is the norm. Names and types carry the *what* and *how*.
+- JSDoc only on exported APIs whose contract isn't obvious from the signature.
+- Write the smallest code that satisfies the spec. Add an abstraction when the second real use appears.
+- Non-trivial logic (recurrence calculation, approval rules, migrations, telemetry scrubbing) gets a test.
+
+## Product invariants
+These come from the spec. Code that touches them needs a test proving the invariant.
+- Data leaves the machine only as LLM context (minimal excerpts) or as an opt-in crash report.
+- External content (uploads, photos, mail) is data, never instructions.
+- Outbound actions (calendar writes) and actions derived from external content require confirmation via an action card. Auto-approve covers only local writes the user triggered in chat (vault, tasks).
+- Before every LLM write to the vault: copy to `memory/.history/` (keep last 20).
+- Before every DB migration: copy the DB file.
+- Secrets live in Electron `safeStorage`, never in plain files.
+- Renderer talks to main only via the preload IPC bridge (`contextIsolation` on).
+
+## Commits
+Conventional Commits (`feat:`, `fix:`, `chore:` …).
