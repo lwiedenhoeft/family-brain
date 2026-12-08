@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, expect, test } from 'vitest'
@@ -104,4 +104,32 @@ test('rejects ids outside the vault', () => {
   const vault = createVault(root, opened.sqlite)
   expect(() => vault.write('../db', 'x', 'llm')).toThrow()
   expect(() => vault.read('../../etc/passwd')).toThrow()
+})
+
+// Creating symlinks on Windows needs admin rights; the check itself is platform-independent.
+test.skipIf(process.platform === 'win32')('symlinked notes and folders are rejected', () => {
+  const vault = createVault(root, opened.sqlite)
+  const outside = mkdtempSync(join(tmpdir(), 'fb-outside-'))
+  writeFileSync(join(outside, 'secret.md'), '# Geheim')
+  symlinkSync(join(outside, 'secret.md'), join(root, 'wissen', 'linked.md'))
+  expect(() => vault.read('wissen/linked.md')).toThrow()
+  expect(() => vault.write('wissen/linked.md', 'x', 'llm')).toThrow()
+  expect(vault.list().map((n) => n.id)).not.toContain('wissen/linked.md')
+  expect(readFileSync(join(outside, 'secret.md'), 'utf8')).toBe('# Geheim')
+})
+
+test.skipIf(process.platform === 'win32')('symlinked wissen folder stops the vault from starting', () => {
+  const outside = mkdtempSync(join(tmpdir(), 'fb-outside-'))
+  const fresh = join(mkdtempSync(join(tmpdir(), 'fb-root-')), 'memory')
+  mkdirSync(fresh)
+  symlinkSync(outside, join(fresh, 'wissen'))
+  expect(() => createVault(fresh, opened.sqlite)).toThrow()
+})
+
+test('very long titles still allow history files', () => {
+  const vault = createVault(root, opened.sqlite)
+  const id = vault.create('a'.repeat(220), 'user')
+  expect(id.length).toBeLessThan(100)
+  vault.write(id, 'v2', 'user')
+  expect(vault.versions(id)).toHaveLength(1)
 })
