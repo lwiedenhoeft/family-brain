@@ -1,12 +1,14 @@
 import { generateText, isStepCount, tool, type LanguageModel, type ModelMessage, type UserContent } from 'ai'
 import { z } from 'zod'
 import promptTemplate from '../../../resources/prompts/chief-of-staff.md?raw'
-import type { ActionView, ChatMessage, ChatResult } from '../../shared/chat'
+import type { ActionProposal, ActionView, ChatMessage, ChatResult } from '../../shared/chat'
 import type { Settings } from '../../shared/settings'
 import { MissingKeyError } from '../ai'
 import { classifyLlmError } from '../ai/errors'
 import { InvalidNoteIdError } from '../vault/paths'
 import type { Vault } from '../vault'
+import { localToday } from '../tasks/dates'
+import { TaskValidationError, validateTaskDraft, type TaskStore } from '../tasks'
 import type { ActionRegistry } from './actions'
 import { decideApproval } from './approval'
 import type { Uploads } from './uploads'
@@ -19,6 +21,7 @@ export interface ChatDeps {
   vault: Vault
   actions: ActionRegistry
   uploads: Uploads
+  tasks: TaskStore
   now?: () => Date
 }
 
@@ -27,8 +30,8 @@ export function systemPrompt(settings: Settings, now: Date): string {
   return promptTemplate
     .replace('{{date}}', now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))
     .replace('{{profile}}', profile)
-    .replace('{{parentA}}', settings.profiles.a)
-    .replace('{{parentB}}', settings.profiles.b)
+    .replaceAll('{{parentA}}', settings.profiles.a)
+    .replaceAll('{{parentB}}', settings.profiles.b)
 }
 
 function toModelMessages(history: ChatMessage[], uploads: Uploads): ModelMessage[] {
@@ -49,9 +52,9 @@ export function createChat(deps: ChatDeps) {
     const conversationHasUpload = history.some((m) => (m.uploads?.length ?? 0) > 0)
     const proposed: ActionView[] = []
 
-    const propose = (kind: ActionView['kind'], summary: string, target: string, content: string): string => {
+    const propose = (proposal: ActionProposal, summary: string): string => {
       const auto = decideApproval({ external: false, autoApproveLocal: settings.autoApproveLocal, conversationHasUpload }) === 'auto'
-      const action = deps.actions.propose(kind, summary, { target, content }, { external: false, auto })
+      const action = deps.actions.propose(proposal, summary, { external: false, auto })
       proposed.push(action)
       return auto ? 'Ausgeführt.' : 'Vorschlag erstellt, wartet auf Bestätigung der Familie.'
     }
@@ -63,6 +66,7 @@ export function createChat(deps: ChatDeps) {
       } catch (error) {
         if (error instanceof InvalidNoteIdError) return `Ungültige Notiz-ID: ${error.message}`
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'Diese Notiz gibt es nicht.'
+        if (error instanceof TaskValidationError) return `Ungültige Aufgabe: ${error.message}`
         throw error
       }
     }
@@ -81,7 +85,35 @@ export function createChat(deps: ChatDeps) {
       notiz_anlegen: tool({
         description: 'Schlägt eine neue Notiz vor. inhalt ist Markdown und beginnt mit "# Titel".',
         inputSchema: z.object({ titel: z.string(), inhalt: z.string(), zusammenfassung: z.string().describe('Ein Satz für die Familie') }),
-        execute: async ({ titel, inhalt, zusammenfassung }) => propose('vault.create', zusammenfassung, titel, inhalt)
+        execute: async ({ titel, inhalt, zusammenfassung }) => propose({ kind: 'vault.create', payload: { target: titel, content: inhalt } }, zusammenfassung)
+      }),
+      aufgaben_auflisten: tool({
+        description: 'Listet offene Aufgaben (id, Titel, Fälligkeit YYYY-MM-DD, Zuständigkeit a/b/shared, Wiederholung).',
+        inputSchema: z.object({}),
+        execute: async () => deps.tasks.list(false)
+      }),
+      aufgabe_anlegen: tool({
+        description: `Schlägt eine Aufgabe vor. Heute ist ${localToday(deps.now?.() ?? new Date())}. Datum als YYYY-MM-DD.`,
+        inputSchema: z.object({
+          titel: z.string(),
+          faellig: z.string().nullable().describe('YYYY-MM-DD oder null'),
+          zustaendig: z.enum(['a', 'b', 'shared']).describe('a/b = Elternteil, shared = gemeinsam'),
+          wiederholung: z
+            .discriminatedUnion('kind', [
+              z.object({ kind: z.literal('daily') }),
+              z.object({ kind: z.literal('weeks'), n: z.number().int().min(1).max(52) }),
+              z.object({ kind: z.literal('weekday'), day: z.number().int().min(0).max(6).describe('0 = Sonntag') }),
+              z.object({ kind: z.literal('monthday'), day: z.number().int().min(1).max(31) })
+            ])
+            .nullable(),
+          zusammenfassung: z.string().describe('Ein Satz für die Familie')
+        }),
+        execute: async ({ titel, faellig, zustaendig, wiederholung, zusammenfassung }) =>
+          guarded(() => {
+            const payload = { title: titel, due: faellig, assignee: zustaendig, recurrence: wiederholung }
+            validateTaskDraft(payload)
+            return propose({ kind: 'task.create', payload }, zusammenfassung)
+          })
       }),
       notiz_aendern: tool({
         description: 'Schlägt den vollständigen neuen Inhalt einer bestehenden Notiz vor.',
@@ -89,7 +121,7 @@ export function createChat(deps: ChatDeps) {
         execute: async ({ id, inhalt, zusammenfassung }) =>
           guarded(() => {
             deps.vault.read(id)
-            return propose('vault.write', zusammenfassung, id, inhalt)
+            return propose({ kind: 'vault.write', payload: { target: id, content: inhalt } }, zusammenfassung)
           })
       })
     }

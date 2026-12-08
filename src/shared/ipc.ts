@@ -1,5 +1,6 @@
 import type { KeyTestResult, Provider, Settings } from './settings'
 import type { NoteSummary, SearchHit } from './vault'
+import type { DueBuckets, Task, TaskDraft } from './tasks'
 import type { ActionPayload, ActionView, ChatMessage, ChatResult, UploadResult } from './chat'
 
 export type SecretSetResult = { ok: true } | { ok: false; reason: 'encryption-unavailable' }
@@ -28,6 +29,12 @@ export interface IpcContract {
   'chat:upload': { args: [name: string, bytes: Uint8Array]; result: UploadResult }
   'actions:confirm': { args: [id: string, edited?: ActionPayload]; result: ActionView }
   'actions:discard': { args: [id: string]; result: ActionView }
+  'tasks:list': { args: [includeDone: boolean]; result: Task[] }
+  'tasks:create': { args: [draft: TaskDraft]; result: Task }
+  'tasks:update': { args: [id: number, draft: TaskDraft]; result: Task }
+  'tasks:complete': { args: [id: number]; result: Task | null }
+  'tasks:delete': { args: [id: number]; result: void }
+  'tasks:dueBuckets': { args: []; result: DueBuckets }
 }
 
 export type IpcChannel = keyof IpcContract
@@ -54,7 +61,13 @@ export const IPC_CHANNELS = [
   'chat:send',
   'chat:upload',
   'actions:confirm',
-  'actions:discard'
+  'actions:discard',
+  'tasks:list',
+  'tasks:create',
+  'tasks:update',
+  'tasks:complete',
+  'tasks:delete',
+  'tasks:dueBuckets'
 ] as const satisfies readonly IpcChannel[]
 
 export interface FamilyBrainApi {
@@ -91,5 +104,13 @@ export interface FamilyBrainApi {
   actions: {
     confirm(id: string, edited?: ActionPayload): Promise<ActionView>
     discard(id: string): Promise<ActionView>
+  }
+  tasks: {
+    list(includeDone: boolean): Promise<Task[]>
+    create(draft: TaskDraft): Promise<Task>
+    update(id: number, draft: TaskDraft): Promise<Task>
+    complete(id: number): Promise<Task | null>
+    delete(id: number): Promise<void>
+    dueBuckets(): Promise<DueBuckets>
   }
 }

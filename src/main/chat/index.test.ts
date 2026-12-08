@@ -11,21 +11,24 @@ import { createVault, type Vault } from '../vault'
 import { createActionRegistry } from './actions'
 import { createChat, systemPrompt } from './index'
 import { createUploads, type Uploads } from './uploads'
+import { createTaskStore, type TaskStore } from '../tasks'
 
 let opened: OpenResult
 let vault: Vault
 let uploads: Uploads
+let tasks: TaskStore
 
 beforeEach(async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fb-chat-'))
   opened = await openDatabase({ file: join(dir, 'db'), migrationsFolder: join(__dirname, '../../../drizzle'), backupDir: join(dir, 'b') })
   vault = createVault(join(dir, 'memory'), opened.sqlite)
   uploads = createUploads(join(dir, 'uploads'))
+  tasks = createTaskStore(opened.db)
   return () => opened.sqlite.close()
 })
 
 const chatWith = (settings: Partial<Settings> = {}, getModel = createTestModel) =>
-  createChat({ getModel, getSettings: () => ({ ...DEFAULT_SETTINGS, ...settings }), vault, actions: createActionRegistry(vault), uploads })
+  createChat({ getModel, getSettings: () => ({ ...DEFAULT_SETTINGS, ...settings }), vault, actions: createActionRegistry(vault, tasks), uploads, tasks })
 
 test('plain question gets an answer without actions', async () => {
   const r = await chatWith()([{ role: 'user', text: 'Hallo' }])
@@ -114,4 +117,40 @@ test('invalid note id from the model becomes a tool error, not a crash', async (
   const r = await chatWith({ autoApproveLocal: true }, () => model)([{ role: 'user', text: 'mach was' }])
   expect(r).toMatchObject({ ok: true, actions: [] })
   expect(toolResult).toContain('Ungültige Notiz-ID')
+})
+
+const toolCallModel = (toolName: string, input: object) => {
+  const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } }
+  const results: string[] = []
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      const last = options.prompt.at(-1)!
+      if (last.role === 'tool') {
+        results.push(JSON.stringify(last.content))
+        return { content: [{ type: 'text', text: 'ok' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }
+      }
+      return { content: [{ type: 'tool-call', toolCallId: 't', toolName, input: JSON.stringify(input) }], finishReason: { unified: 'tool-calls', raw: 'tool-calls' }, usage, warnings: [] }
+    }
+  })
+  return { model, results }
+}
+
+test('task proposal waits for confirmation; auto-approve creates it', async () => {
+  const input = { titel: 'Elternbrief unterschreiben', faellig: '2026-12-11', zustaendig: 'shared', wiederholung: null, zusammenfassung: 'Aufgabe anlegen' }
+  const pending = toolCallModel('aufgabe_anlegen', input)
+  const r = await chatWith({}, () => pending.model)([{ role: 'user', text: 'x' }])
+  expect(r.ok && r.actions.map((a) => [a.kind, a.status])).toEqual([['task.create', 'pending']])
+  expect(tasks.list(false)).toEqual([])
+
+  const auto = toolCallModel('aufgabe_anlegen', input)
+  await chatWith({ autoApproveLocal: true }, () => auto.model)([{ role: 'user', text: 'x' }])
+  expect(tasks.list(false)).toMatchObject([{ title: 'Elternbrief unterschreiben', due: '2026-12-11' }])
+})
+
+test('invalid task date from the model becomes a tool error', async () => {
+  const bad = toolCallModel('aufgabe_anlegen', { titel: 'x', faellig: 'Freitag', zustaendig: 'a', wiederholung: null, zusammenfassung: 'x' })
+  const r = await chatWith({ autoApproveLocal: true }, () => bad.model)([{ role: 'user', text: 'x' }])
+  expect(r).toMatchObject({ ok: true, actions: [] })
+  expect(bad.results[0]).toContain('Ungültige Aufgabe')
+  expect(tasks.list(false)).toEqual([])
 })
