@@ -14,6 +14,7 @@ export interface IpcContract {
   'settings:update': { args: [patch: Partial<Settings>]; result: Settings }
   'llm:testKey': { args: [provider: Provider, apiKey: string]; result: KeyTestResult }
   'llm:hasKey': { args: [provider: Provider]; result: boolean }
+  'llm:activate': { args: [provider: Provider]; result: boolean }
   'vault:list': { args: []; result: NoteSummary[] }
   'vault:read': { args: [id: string]; result: string }
   'vault:create': { args: [title: string]; result: string }
@@ -36,6 +37,7 @@ export const IPC_CHANNELS = [
   'settings:update',
   'llm:testKey',
   'llm:hasKey',
+  'llm:activate',
   'vault:list',
   'vault:read',
   'vault:create',
@@ -61,6 +63,7 @@ export interface FamilyBrainApi {
   llm: {
     testKey(provider: Provider, apiKey: string): Promise<KeyTestResult>
     hasKey(provider: Provider): Promise<boolean>
+    activate(provider: Provider): Promise<boolean>
   }
   vault: {
     list(): Promise<NoteSummary[]>

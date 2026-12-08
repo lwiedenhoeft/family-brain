@@ -13,6 +13,10 @@ test('first start shows setup; next is blocked until a key works', async () => {
   await expect(page.getByRole('link', { name: /Key-Seite von Google Gemini/ })).toHaveAttribute('href', /aistudio\.google\.com/)
   await expect(page.getByRole('button', { name: 'Weiter' })).toBeDisabled()
 
+  await page.getByRole('radio', { name: 'OpenAI' }).click()
+  await expect(page.getByRole('link', { name: /Key-Seite von OpenAI/ })).toHaveAttribute('href', /platform\.openai\.com/)
+  await expect(page.getByRole('button', { name: 'Weiter' })).toBeDisabled()
+
   await page.getByRole('button', { name: 'Zurück' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Willkommen')
   await app.close()

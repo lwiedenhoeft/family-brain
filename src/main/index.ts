@@ -39,8 +39,13 @@ async function createWindow(): Promise<BrowserWindow> {
   hardenWindow(win, appUrl)
   win.on('ready-to-show', () => win.show())
   // Awaited so a missing renderer or dead dev server reaches the startup error dialog.
-  if (devUrl) await win.loadURL(devUrl)
-  else await win.loadFile(rendererFile)
+  // Closing the window mid-load also rejects; that is a normal quit, not a startup error.
+  try {
+    if (devUrl) await win.loadURL(devUrl)
+    else await win.loadFile(rendererFile)
+  } catch (error) {
+    if (!win.isDestroyed()) throw error
+  }
   return win
 }
 
@@ -100,6 +105,7 @@ async function start(): Promise<void> {
   handle('settings:update', (patch) => settings.update(patch))
   handle('llm:testKey', (provider, apiKey) => llm.testAndSaveKey(provider, apiKey))
   handle('llm:hasKey', (provider) => llm.hasKey(provider))
+  handle('llm:activate', (provider) => llm.activate(provider))
 
   // Everything the renderer writes is a user action; LLM writes go through the chat's approval flow.
   const vault = createVault(join(userData, 'memory'), sqlite)

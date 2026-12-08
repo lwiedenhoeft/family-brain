@@ -1,8 +1,9 @@
-import { join } from 'node:path'
+import { resolve } from 'node:path'
 import { expect, test } from 'vitest'
 import { InvalidNoteIdError, noteIdFor, resolveNotePath, slugify } from './paths'
 
-const root = join('/data', 'memory')
+// resolve() makes the root absolute on Windows too (adds the drive letter).
+const root = resolve('/data', 'memory')
 
 test.each(['familienkompass.md', 'wissen/schuhgroessen.md', 'wissen/a-2.md'])('accepts %s', (id) => {
   expect(resolveNotePath(root, id).startsWith(root)).toBe(true)

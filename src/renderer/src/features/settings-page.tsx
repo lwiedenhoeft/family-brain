@@ -26,7 +26,11 @@ export function SettingsPage({ settings, onChange }: { settings: Settings; onCha
 
       <section className="space-y-4">
         <h2 className="text-lg font-semibold">KI-Anbieter</h2>
-        <ProviderForm initialProvider={provider} onSaved={() => void window.api.settings.get().then(onChange)} />
+        <ProviderForm
+          provider={provider}
+          onChange={(p) => onChange({ ...settings, provider: p })}
+        />
+        <p className="text-sm text-muted-foreground">Aktiv ist der gewählte Anbieter, sobald für ihn ein Key gespeichert ist.</p>
       </section>
 
       <section className="space-y-4">

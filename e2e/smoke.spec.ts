@@ -1,6 +1,6 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import type { FamilyBrainApi } from '../src/shared/ipc'
-import { launch, onboardedProfile } from './helpers'
+import { launch, newProfile, onboardedProfile } from './helpers'
 
 let app: ElectronApplication
 let page: Page
@@ -92,4 +92,11 @@ test('window.open never creates an app window', async () => {
 
 test('permission requests are denied', async () => {
   expect(await page.evaluate(() => Notification.requestPermission())).toBe('denied')
+})
+
+test('closing during startup quits without an error dialog', async () => {
+  const quick = await launch(newProfile())
+  const win = await quick.firstWindow()
+  await win.close()
+  await quick.close()
 })
