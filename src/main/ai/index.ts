@@ -41,7 +41,8 @@ export function createLlm(settings: SettingsStore, secrets: SecretStore, factory
       const model = factory(provider, apiKey, modelIdFor(settings.getAll(), provider, 'fast'))
       try {
         // Spec: never retry on our own, the user decides.
-        await generateText({ model, prompt: 'ping', maxOutputTokens: 1, maxRetries: 0 })
+        // 16 is OpenAI's minimum for max_output_tokens; lower values reject valid keys.
+        await generateText({ model, prompt: 'ping', maxOutputTokens: 16, maxRetries: 0 })
       } catch (error) {
         return { ok: false, reason: classifyLlmError(error) }
       }
@@ -51,6 +52,13 @@ export function createLlm(settings: SettingsStore, secrets: SecretStore, factory
       return { ok: true }
     },
 
-    hasKey: (provider: Provider): boolean => secrets.has(keyName(provider))
+    hasKey: (provider: Provider): boolean => secrets.has(keyName(provider)),
+
+    /** Switches to a provider whose key is already stored; false if there is none. */
+    activate(provider: Provider): boolean {
+      if (!secrets.has(keyName(provider))) return false
+      settings.update({ provider })
+      return true
+    }
   }
 }

@@ -16,8 +16,8 @@ export function Onboarding({ settings, onDone }: { settings: Settings; onDone: (
   const [crashReports, setCrashReports] = useState(settings.crashReports)
 
   useEffect(() => {
-    void window.api.llm.hasKey(provider).then(setKeyReady)
-  }, [provider])
+    void window.api.llm.activate(settings.provider).then(setKeyReady)
+  }, [settings.provider])
 
   const canContinue = step !== 1 || keyReady
 
@@ -50,10 +50,10 @@ export function Onboarding({ settings, onDone }: { settings: Settings; onDone: (
         )}
         {step === 1 && (
           <ProviderForm
-            initialProvider={provider}
-            onSaved={(p) => {
+            provider={provider}
+            onChange={(p, ready) => {
               setProvider(p)
-              setKeyReady(true)
+              setKeyReady(ready)
             }}
           />
         )}

@@ -104,6 +104,7 @@ async function start(): Promise<void> {
   handle('settings:update', (patch) => settings.update(patch))
   handle('llm:testKey', (provider, apiKey) => llm.testAndSaveKey(provider, apiKey))
   handle('llm:hasKey', (provider) => llm.hasKey(provider))
+  handle('llm:activate', (provider) => llm.activate(provider))
 
   denyAllPermissions(session.defaultSession)
   mainWindow = await createWindow()

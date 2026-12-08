@@ -13,6 +13,7 @@ export interface IpcContract {
   'settings:update': { args: [patch: Partial<Settings>]; result: Settings }
   'llm:testKey': { args: [provider: Provider, apiKey: string]; result: KeyTestResult }
   'llm:hasKey': { args: [provider: Provider]; result: boolean }
+  'llm:activate': { args: [provider: Provider]; result: boolean }
 }
 
 export type IpcChannel = keyof IpcContract
@@ -26,7 +27,8 @@ export const IPC_CHANNELS = [
   'settings:get',
   'settings:update',
   'llm:testKey',
-  'llm:hasKey'
+  'llm:hasKey',
+  'llm:activate'
 ] as const satisfies readonly IpcChannel[]
 
 export interface FamilyBrainApi {
@@ -44,5 +46,6 @@ export interface FamilyBrainApi {
   llm: {
     testKey(provider: Provider, apiKey: string): Promise<KeyTestResult>
     hasKey(provider: Provider): Promise<boolean>
+    activate(provider: Provider): Promise<boolean>
   }
 }

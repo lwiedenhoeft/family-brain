@@ -49,15 +49,36 @@ export function shouldInitCrashReports({ consent, dsn }: Pick<CrashReportOptions
   return consent && Boolean(dsn)
 }
 
+/**
+ * Allowlist of Sentry integrations. Everything else stays off: minidumps (raw memory and paths as
+ * attachments that bypass beforeSend), sessions (usage data on every exit), renderer and breadcrumb hooks.
+ */
+export const ALLOWED_INTEGRATIONS = new Set([
+  'OnUncaughtException',
+  'OnUnhandledRejection',
+  'LinkedErrors',
+  'Dedupe',
+  'FunctionToString',
+  'InboundFilters',
+  'NormalizePaths',
+  'ElectronContext'
+])
+
+export function pickIntegrations<T extends { name: string }>(defaults: T[]): T[] {
+  return defaults.filter((i) => ALLOWED_INTEGRATIONS.has(i.name))
+}
+
 export async function initCrashReports(options: CrashReportOptions): Promise<boolean> {
   if (!shouldInitCrashReports(options)) return false
   const Sentry = await import('@sentry/electron/main')
   Sentry.init({
     dsn: options.dsn,
     release: options.release,
+    // Protocol mode must register before app ready; we init after ready and only report from main.
+    ipcMode: Sentry.IPCMode.Classic,
+    integrations: pickIntegrations,
     tracesSampleRate: 0,
     maxBreadcrumbs: 0,
-    // sendDefaultPii defaults to false in this SDK; beforeSend is the real guard.
     beforeSend: (event) => scrubEvent(event, options.getProvider())
   })
   return true

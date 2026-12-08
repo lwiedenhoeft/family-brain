@@ -34,41 +34,54 @@ const PROVIDERS: { id: Provider; name: string; recommended?: boolean; steps: str
 ]
 
 interface Props {
-  initialProvider: Provider
-  onSaved?: (provider: Provider) => void
+  provider: Provider
+  /** Called on every selection and after a successful key test; `ready` = a key is stored and active. */
+  onChange: (provider: Provider, ready: boolean) => void
   onOpenSettings?: () => void
 }
 
-export function ProviderForm({ initialProvider, onSaved, onOpenSettings }: Props): React.JSX.Element {
-  const [provider, setProvider] = useState<Provider>(initialProvider)
+export function ProviderForm({ provider, onChange, onOpenSettings }: Props): React.JSX.Element {
   const [hasKey, setHasKey] = useState(false)
   const [apiKey, setApiKey] = useState('')
   const [testing, setTesting] = useState(false)
   const [result, setResult] = useState<KeyTestResult | null>(null)
 
   useEffect(() => {
+    let current = true
     setResult(null)
-    void window.api.llm.hasKey(provider).then(setHasKey)
+    setHasKey(false)
+    void window.api.llm.hasKey(provider).then((stored) => current && setHasKey(stored))
+    return () => {
+      current = false
+    }
   }, [provider])
 
   const info = PROVIDERS.find((p) => p.id === provider)!
 
+  async function select(next: Provider): Promise<void> {
+    onChange(next, false)
+    // A provider with a stored key becomes active right away; no need to re-enter it.
+    if (await window.api.llm.activate(next)) onChange(next, true)
+  }
+
   async function test(): Promise<void> {
+    const tested = provider
     setTesting(true)
     setResult(null)
-    const r = await window.api.llm.testKey(provider, apiKey.trim())
+    const r = await window.api.llm.testKey(tested, apiKey.trim())
     setTesting(false)
     setResult(r)
     if (r.ok) {
       setApiKey('')
       setHasKey(true)
-      onSaved?.(provider)
+      onChange(tested, true)
     }
   }
 
   return (
     <div className="space-y-6">
-      <RadioGroup value={provider} onValueChange={(v) => setProvider(v as Provider)} aria-label="KI-Anbieter">
+      {/* Locked while testing so a late result can never land on another provider. */}
+      <RadioGroup value={provider} onValueChange={(v) => void select(v as Provider)} disabled={testing} aria-label="KI-Anbieter">
         {PROVIDERS.map((p) => (
           <div key={p.id} className="flex items-center gap-2">
             <RadioGroupItem value={p.id} id={`provider-${p.id}`} />

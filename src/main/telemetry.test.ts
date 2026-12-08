@@ -1,6 +1,6 @@
 import type { ErrorEvent } from '@sentry/electron/main'
 import { expect, test } from 'vitest'
-import { scrubEvent, shouldInitCrashReports, stripPath } from './telemetry'
+import { pickIntegrations, scrubEvent, shouldInitCrashReports, stripPath } from './telemetry'
 
 const leaky: ErrorEvent = {
   type: undefined,
@@ -54,4 +54,9 @@ test('no init without consent or DSN', () => {
   expect(shouldInitCrashReports({ consent: false, dsn: 'https://x' })).toBe(false)
   expect(shouldInitCrashReports({ consent: true, dsn: undefined })).toBe(false)
   expect(shouldInitCrashReports({ consent: true, dsn: 'https://x' })).toBe(true)
+})
+
+test('drops minidump, session and renderer integrations', () => {
+  const names = ['OnUncaughtException', 'SentryMinidump', 'ElectronMinidump', 'MainProcessSession', 'PreloadInjection', 'Screenshots', 'ElectronBreadcrumbs', 'ElectronNet', 'LinkedErrors']
+  expect(pickIntegrations(names.map((name) => ({ name }))).map((i) => i.name)).toEqual(['OnUncaughtException', 'LinkedErrors'])
 })

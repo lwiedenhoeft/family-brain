@@ -15,7 +15,8 @@ const api: FamilyBrainApi = {
   },
   llm: {
     testKey: (provider, apiKey) => ipcRenderer.invoke('llm:testKey', provider, apiKey),
-    hasKey: (provider) => ipcRenderer.invoke('llm:hasKey', provider)
+    hasKey: (provider) => ipcRenderer.invoke('llm:hasKey', provider),
+    activate: (provider) => ipcRenderer.invoke('llm:activate', provider)
   }
 }
 

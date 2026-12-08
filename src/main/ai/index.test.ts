@@ -96,3 +96,28 @@ test('keys survive provider switch', async () => {
   await llm.testAndSaveKey('openai', 'o')
   expect(llm.hasKey('gemini')).toBe(true)
 })
+
+test('activate switches only to providers with a stored key', async () => {
+  const { llm, settings } = setup(() => okModel())
+  await llm.testAndSaveKey('gemini', 'g')
+  await llm.testAndSaveKey('openai', 'o')
+  expect(llm.activate('gemini')).toBe(true)
+  expect(settings.getAll().provider).toBe('gemini')
+  expect(llm.activate('anthropic')).toBe(false)
+  expect(settings.getAll().provider).toBe('gemini')
+})
+
+test('key test asks for at least 16 output tokens', async () => {
+  let maxOutputTokens: number | undefined
+  const { llm } = setup(
+    () =>
+      new MockLanguageModelV4({
+        doGenerate: async (options) => {
+          maxOutputTokens = options.maxOutputTokens
+          return okModel().doGenerate(options)
+        }
+      })
+  )
+  await llm.testAndSaveKey('openai', 'k')
+  expect(maxOutputTokens).toBeGreaterThanOrEqual(16)
+})
