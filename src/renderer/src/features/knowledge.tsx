@@ -3,8 +3,11 @@ import { Input } from '@renderer/components/ui/input'
 import { Textarea } from '@renderer/components/ui/textarea'
 import { History, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
-import Markdown from 'react-markdown'
+import Markdown, { type Components } from 'react-markdown'
 import type { NoteSummary, SearchHit } from '../../../shared/vault'
+
+// The page title is the only h1; note headings sit one level below it.
+const SHIFTED_HEADINGS: Components = { h1: 'h2', h2: 'h3', h3: 'h4', h4: 'h5', h5: 'h6' }
 
 function Snippet({ text }: { text: string }): React.JSX.Element {
   // Matches arrive wrapped in [ ]; render them bold without ever interpreting HTML.
@@ -133,8 +136,8 @@ export function KnowledgePage(): React.JSX.Element {
             )}
           </div>
           {draft === null ? (
-            <div className="prose-sm max-w-none space-y-3 [&_h1]:text-xl [&_h1]:font-semibold [&_h2]:font-semibold [&_ul]:list-disc [&_ul]:pl-5" data-testid="note-view">
-              <Markdown>{content}</Markdown>
+            <div className="prose-sm max-w-none space-y-3 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-5" data-testid="note-view">
+              <Markdown components={SHIFTED_HEADINGS}>{content}</Markdown>
             </div>
           ) : (
             <Textarea aria-label="Notiztext" className="min-h-96 flex-1 font-mono" value={draft} onChange={(e) => setDraft(e.target.value)} />
