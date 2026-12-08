@@ -13,7 +13,8 @@ export const launch = (userData: string): Promise<ElectronApplication> =>
 export async function onboardedProfile(): Promise<string> {
   const userData = newProfile()
   const app = await launch(userData)
-  await app.firstWindow()
+  // Wait until the UI is up: closing mid-startup is covered by its own test in smoke.spec.ts.
+  await (await app.firstWindow()).getByRole('heading', { level: 1 }).waitFor()
   await app.close()
   const db = new Database(join(userData, 'family-brain.db'))
   db.prepare(`insert or replace into settings (key, value) values ('onboardingDone', 'true')`).run()
