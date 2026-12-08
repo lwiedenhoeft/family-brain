@@ -1,0 +1,105 @@
+import { electronApp, is, optimizer } from '@electron-toolkit/utils'
+import { app, BrowserWindow, dialog, safeStorage, session } from 'electron'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import icon from '../../resources/icon.png?asset'
+import { MigrationError, openDatabase } from './db'
+import { createHandle } from './ipc'
+import { formatError, initLog, log } from './log'
+import { createSecretStore } from './secrets'
+import { denyAllPermissions, hardenWindow } from './security'
+
+const rendererFile = join(__dirname, '../renderer/index.html')
+const devUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
+const appUrl = devUrl ?? pathToFileURL(rendererFile).href
+
+let mainWindow: BrowserWindow | undefined
+
+async function createWindow(): Promise<BrowserWindow> {
+  const win = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    title: 'Family Brain',
+    show: false,
+    autoHideMenuBar: true,
+    ...(process.platform === 'linux' ? { icon } : {}),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true
+    }
+  })
+  hardenWindow(win, appUrl)
+  win.on('ready-to-show', () => win.show())
+  // Awaited so a missing renderer or dead dev server reaches the startup error dialog.
+  if (devUrl) await win.loadURL(devUrl)
+  else await win.loadFile(rendererFile)
+  return win
+}
+
+function focusMainWindow(): void {
+  if (!mainWindow) return
+  if (mainWindow.isMinimized()) mainWindow.restore()
+  mainWindow.focus()
+}
+
+function showStartupError(error: unknown): void {
+  const backupHint =
+    error instanceof MigrationError && error.backupPath
+      ? `\n\nIhre Daten wurden vorher gesichert:\n${error.backupPath}`
+      : ''
+  log.error(`Startup failed: ${formatError(error)}`)
+  dialog.showErrorBox(
+    'Family Brain konnte nicht starten',
+    `Beim Start ist ein Fehler aufgetreten. Details stehen in der Log-Datei:\n${join(app.getPath('userData'), 'logs', 'main.log')}${backupHint}`
+  )
+}
+
+async function start(): Promise<void> {
+  const userData = app.getPath('userData')
+  initLog(join(userData, 'logs'))
+  log.info(`Family Brain ${app.getVersion()} starting`)
+
+  // Packaged builds ship migrations as extraResources; dev reads them from the repo.
+  const migrationsFolder = app.isPackaged
+    ? join(process.resourcesPath, 'drizzle')
+    : join(app.getAppPath(), 'drizzle')
+  const { db, backupPath } = await openDatabase({
+    file: join(userData, 'family-brain.db'),
+    migrationsFolder,
+    backupDir: join(userData, 'backups')
+  })
+  if (backupPath) log.info(`Database backed up before migration: ${backupPath}`)
+
+  const secrets = createSecretStore(db, safeStorage)
+  const handle = createHandle(() => mainWindow?.webContents.id, appUrl)
+  handle('app:version', () => app.getVersion())
+  handle('secrets:set', (name, value) => secrets.set(name, value))
+  handle('secrets:has', (name) => secrets.has(name))
+  handle('secrets:delete', (name) => secrets.delete(name))
+
+  denyAllPermissions(session.defaultSession)
+  mainWindow = await createWindow()
+}
+
+// A second process writing the same SQLite file would risk corruption.
+if (!app.requestSingleInstanceLock()) {
+  app.exit(0)
+} else {
+  app.on('second-instance', focusMainWindow)
+
+  app.whenReady().then(async () => {
+    electronApp.setAppUserModelId('de.familybrain.app')
+    app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
+    try {
+      await start()
+    } catch (error) {
+      showStartupError(error)
+      app.exit(1)
+    }
+  })
+
+  app.on('window-all-closed', () => app.quit())
+}

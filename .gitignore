@@ -165,3 +165,8 @@ release/
 # Local Claude settings
 .claude/settings.local.json
 CLAUDE.local.md
+.eslintcache
+
+# Playwright
+test-results/
+playwright-report/
