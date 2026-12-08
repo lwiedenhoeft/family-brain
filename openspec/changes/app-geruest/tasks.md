@@ -39,15 +39,15 @@
 
 ## 7. CI und Repo-Sicherheit
 
-- [ ] 7.1 `.github/workflows/ci.yml` (Ubuntu + Windows: typecheck, test, build; E2E auf Ubuntu mit xvfb), Actions auf SHA gepinnt; verifiziert durch grünen Lauf auf GitHub
+- [x] 7.1 `.github/workflows/ci.yml` (Ubuntu + Windows: typecheck, test, build; E2E auf Ubuntu mit xvfb), Actions auf SHA gepinnt; verifiziert durch grünen Lauf auf GitHub
 - [ ] 7.2 `.github/dependabot.yml` (npm + github-actions, wöchentlich, gruppiert); verifiziert durch Dependabot-Tab ohne Konfigurationsfehler
-- [ ] 7.3 `.github/workflows/codeql.yml` für `javascript-typescript`; verifiziert durch grünen CodeQL-Lauf
-- [ ] 7.4 Ruleset `protect-main` um Pflicht-Statuschecks (CI) erweitern; verifiziert per `gh api repos/<owner>/family-brain/rulesets`
+- [x] 7.3 `.github/workflows/codeql.yml` für `javascript-typescript`; verifiziert durch grünen CodeQL-Lauf
+- [x] 7.4 Ruleset `protect-main` um Pflicht-Statuschecks (CI) erweitern; verifiziert per `gh api repos/<owner>/family-brain/rulesets`
 
 ## 8. Abschluss
 
-- [ ] 8.1 `AGENTS.md` um Befehle ergänzen (dev, typecheck, test, test:e2e, build) und README-Status aktualisieren; verifiziert durch Ausführen jedes dokumentierten Befehls
-- [ ] 8.2 Alle Spec-Szenarien gegen Tests bzw. manuelle Prüfung abgleichen; verifiziert durch `openspec validate app-geruest --strict` und eine abgehakte Liste in der PR-Beschreibung
+- [x] 8.1 `AGENTS.md` um Befehle ergänzen (dev, typecheck, test, test:e2e, build) und README-Status aktualisieren; verifiziert durch Ausführen jedes dokumentierten Befehls
+- [x] 8.2 Alle Spec-Szenarien gegen Tests bzw. manuelle Prüfung abgleichen; verifiziert durch `openspec validate app-geruest --strict` und eine abgehakte Liste in der PR-Beschreibung
 
 ## Workflow follow-up
 

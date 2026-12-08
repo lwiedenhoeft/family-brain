@@ -70,3 +70,22 @@ test('network from renderer is blocked by CSP', async () => {
   )
   expect(result).toBe('blocked')
 })
+
+test('navigation to foreign URLs is blocked', async () => {
+  const before = page.url()
+  await page.evaluate(() => {
+    window.location.href = 'https://example.org'
+  })
+  await page.waitForTimeout(500)
+  expect(page.url()).toBe(before)
+})
+
+test('window.open never creates an app window', async () => {
+  const opened = await page.evaluate(() => window.open('http://example.org') === null)
+  expect(opened).toBe(true)
+  expect(app.windows()).toHaveLength(1)
+})
+
+test('permission requests are denied', async () => {
+  expect(await page.evaluate(() => Notification.requestPermission())).toBe('denied')
+})

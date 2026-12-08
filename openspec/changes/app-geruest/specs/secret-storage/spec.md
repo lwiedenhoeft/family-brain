@@ -25,12 +25,12 @@ Die Oberfläche SHALL Geheimnisse setzen und deren Vorhandensein prüfen können
 - **THEN** erhält sie nur „ja“ oder „nein“
 
 ### Requirement: Keine Verschlüsselung verfügbar
-Ist die Verschlüsselung des Betriebssystems nicht verfügbar (z. B. Linux ohne Schlüsselbund), SHALL die App das Speichern von Geheimnissen verweigern und eine deutsche Meldung mit Lösungshinweis anzeigen, statt unverschlüsselt zu speichern.
+Ist die Verschlüsselung des Betriebssystems nicht verfügbar (z. B. Linux ohne Schlüsselbund), SHALL die App das Speichern von Geheimnissen verweigern und der Oberfläche den Grund „Verschlüsselung nicht verfügbar“ melden, statt unverschlüsselt zu speichern. Die deutsche Meldung mit Lösungshinweis gehört zu dem Bildschirm, der Geheimnisse setzt (Change `einrichtung-und-llm`).
 
 #### Scenario: Linux ohne Schlüsselbund
 - **WHEN** die Verschlüsselung nicht verfügbar ist und ein Geheimnis gespeichert werden soll
 - **THEN** wird nichts gespeichert
-- **AND** die Oberfläche zeigt eine Meldung mit Hinweis zur Einrichtung eines Schlüsselbunds
+- **AND** die Oberfläche erhält als Ergebnis den Grund „Verschlüsselung nicht verfügbar“
 
 ### Requirement: Geheimnis löschen
 Die App SHALL ein gespeichertes Geheimnis auf Anfrage vollständig entfernen.
