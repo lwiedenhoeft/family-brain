@@ -19,6 +19,7 @@ export default function App(): React.JSX.Element | null {
   const [active, setActive] = useState<Section>('dashboard')
   const [version, setVersion] = useState('')
   const [settings, setSettings] = useState<Settings | null>(null)
+  const [unsaved, setUnsaved] = useState(false)
 
   useEffect(() => {
     void window.api.version().then(setVersion)
@@ -42,7 +43,11 @@ export default function App(): React.JSX.Element | null {
             variant={id === active ? 'secondary' : 'ghost'}
             className="justify-start"
             aria-current={id === active ? 'page' : undefined}
-            onClick={() => setActive(id)}
+            onClick={() => {
+              if (id === active || (unsaved && !window.confirm('Ungespeicherte Änderungen verwerfen?'))) return
+              setUnsaved(false)
+              setActive(id)
+            }}
           >
             <Icon />
             {label}
@@ -55,7 +60,7 @@ export default function App(): React.JSX.Element | null {
         {active === 'einstellungen' ? (
           <SettingsPage settings={settings} onChange={setSettings} />
         ) : active === 'wissen' ? (
-          <KnowledgePage />
+          <KnowledgePage onDirtyChange={setUnsaved} />
         ) : (
           <p className="text-muted-foreground">Dieser Bereich ist noch in Arbeit.</p>
         )}

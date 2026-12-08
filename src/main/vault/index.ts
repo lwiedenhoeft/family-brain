@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { NoteSummary, SearchHit, WriteSource } from '../../shared/vault'
-import { COMPASS_ID, noteIdFor, resolveNotePath } from './paths'
+import { assertNoSymlink, COMPASS_ID, noteIdFor, safeNotePath } from './paths'
 
 export const KEEP_VERSIONS = 20
 
@@ -22,12 +22,15 @@ export function createVault(root: string, sqlite: Database.Database) {
   const historyDir = join(root, '.history')
   mkdirSync(join(root, 'wissen'), { recursive: true })
   mkdirSync(historyDir, { recursive: true })
+  assertNoSymlink(root, join(root, 'wissen'))
+  assertNoSymlink(root, historyDir)
   if (!existsSync(join(root, COMPASS_ID))) writeFileSync(join(root, COMPASS_ID), COMPASS_TEMPLATE)
 
   const ids = (): string[] => [
     COMPASS_ID,
-    ...readdirSync(join(root, 'wissen'))
-      .filter((f) => /^[a-z0-9][a-z0-9-]*\.md$/.test(f))
+    ...readdirSync(join(root, 'wissen'), { withFileTypes: true })
+      .filter((e) => e.isFile() && /^[a-z0-9][a-z0-9-]*\.md$/.test(e.name))
+      .map((e) => e.name)
       .sort()
       .map((f) => `wissen/${f}`)
   ]
@@ -43,7 +46,7 @@ export function createVault(root: string, sqlite: Database.Database) {
       .sort()
 
   function snapshot(id: string, source: WriteSource): void {
-    const file = resolveNotePath(root, id)
+    const file = safeNotePath(root, id)
     if (!existsSync(file)) return
     // Timestamp without ':' so the name is valid on Windows; sorts chronologically.
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')
@@ -57,11 +60,11 @@ export function createVault(root: string, sqlite: Database.Database) {
 
   function reindex(): void {
     sqlite.prepare('delete from notes_fts').run()
-    for (const id of ids()) index(id, readFileSync(resolveNotePath(root, id), 'utf8'))
+    for (const id of ids()) index(id, readFileSync(safeNotePath(root, id), 'utf8'))
   }
 
   function write(id: string, content: string, source: WriteSource): void {
-    const file = resolveNotePath(root, id)
+    const file = safeNotePath(root, id)
     snapshot(id, source)
     writeFileSync(file, content)
     index(id, content)
@@ -74,12 +77,12 @@ export function createVault(root: string, sqlite: Database.Database) {
 
     list(): NoteSummary[] {
       return ids().map((id) => {
-        const file = resolveNotePath(root, id)
+        const file = safeNotePath(root, id)
         return { id, title: titleOf(readFileSync(file, 'utf8'), id), modified: statSync(file).mtimeMs }
       })
     },
 
-    read: (id: string): string => readFileSync(resolveNotePath(root, id), 'utf8'),
+    read: (id: string): string => readFileSync(safeNotePath(root, id), 'utf8'),
 
     create(title: string, source: WriteSource): string {
       const id = noteIdFor(title, (candidate) => existsSync(join(root, candidate)))
@@ -92,7 +95,7 @@ export function createVault(root: string, sqlite: Database.Database) {
     delete(id: string, source: WriteSource): void {
       if (id === COMPASS_ID) throw new Error('The family compass cannot be deleted')
       snapshot(id, source)
-      rmSync(resolveNotePath(root, id))
+      rmSync(safeNotePath(root, id))
       sqlite.prepare('delete from notes_fts where id = ?').run(id)
     },
 

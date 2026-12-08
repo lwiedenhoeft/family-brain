@@ -46,3 +46,24 @@ test('HTML in a note is not rendered', async () => {
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
   await app.close()
 })
+
+test('unsaved draft is protected when switching notes or sections', async () => {
+  const app = await launch(await onboardedProfile())
+  const page = await app.firstWindow()
+  await page.getByRole('button', { name: 'Wissen' }).click()
+  await page.getByLabel('Titel der neuen Notiz').fill('Entwurf')
+  await page.getByRole('button', { name: 'Notiz anlegen' }).click()
+  await page.getByLabel('Notiztext').fill('# Entwurf\n\nnoch nicht gespeichert')
+
+  const prompts: string[] = []
+  page.on('dialog', (d) => {
+    prompts.push(d.message())
+    void d.dismiss()
+  })
+  await page.getByRole('list', { name: 'Notizen' }).getByText('Familienkompass').click()
+  await page.getByRole('navigation').getByRole('button', { name: 'Dashboard' }).click()
+
+  expect(prompts).toEqual(['Ungespeicherte Änderungen verwerfen?', 'Ungespeicherte Änderungen verwerfen?'])
+  await expect(page.getByLabel('Notiztext')).toHaveValue('# Entwurf\n\nnoch nicht gespeichert')
+  await app.close()
+})

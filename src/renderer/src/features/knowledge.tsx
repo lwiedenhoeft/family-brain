@@ -2,7 +2,7 @@ import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
 import { Textarea } from '@renderer/components/ui/textarea'
 import { History, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import type { NoteSummary, SearchHit } from '../../../shared/vault'
 
@@ -20,40 +20,70 @@ function Snippet({ text }: { text: string }): React.JSX.Element {
   )
 }
 
-export function KnowledgePage(): React.JSX.Element {
+const DISCARD_PROMPT = 'Ungespeicherte Änderungen verwerfen?'
+
+/** `onDirtyChange` lets the app ask before navigating away from an unsaved draft. */
+export function KnowledgePage({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }): React.JSX.Element {
   const [notes, setNotes] = useState<NoteSummary[]>([])
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
-  const [selected, setSelected] = useState<string | null>(null)
-  const [content, setContent] = useState('')
+  // Selection and content change together, only once the note has loaded.
+  const [current, setCurrent] = useState<{ id: string; content: string; hasHistory: boolean } | null>(null)
+  const [loading, setLoading] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
-  const [hasHistory, setHasHistory] = useState(false)
   const [newTitle, setNewTitle] = useState('')
+  const openSeq = useRef(0)
+
+  const selected = current?.id ?? null
+  const content = current?.content ?? ''
+  const dirty = draft !== null && draft !== content
+
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange])
 
   const refresh = useCallback(async () => setNotes(await window.api.vault.list()), [])
 
-  const open = useCallback(async (id: string) => {
-    setSelected(id)
-    setDraft(null)
-    setContent(await window.api.vault.read(id))
-    setHasHistory(await window.api.vault.hasHistory(id))
+  const load = useCallback(async (id: string) => {
+    const seq = ++openSeq.current
+    setLoading(true)
+    try {
+      const [text, history] = await Promise.all([window.api.vault.read(id), window.api.vault.hasHistory(id)])
+      if (seq !== openSeq.current) return
+      setCurrent({ id, content: text, hasHistory: history })
+      setDraft(null)
+    } finally {
+      if (seq === openSeq.current) setLoading(false)
+    }
   }, [])
 
-  useEffect(() => {
-    void refresh().then(() => open('familienkompass.md'))
-  }, [refresh, open])
+  const open = (id: string): void => {
+    if (id === selected && draft !== null) return
+    if (dirty && !window.confirm(DISCARD_PROMPT)) return
+    void load(id)
+  }
 
   useEffect(() => {
-    if (!query.trim()) return setHits(null)
-    void window.api.vault.search(query).then(setHits)
+    void refresh().then(() => load('familienkompass.md'))
+  }, [refresh, load])
+
+  useEffect(() => {
+    if (!query.trim()) {
+      setHits(null)
+      return
+    }
+    let stale = false
+    void window.api.vault.search(query).then((r) => !stale && setHits(r))
+    return () => {
+      stale = true
+    }
   }, [query, notes])
 
   async function create(): Promise<void> {
     if (!newTitle.trim()) return
+    if (dirty && !window.confirm(DISCARD_PROMPT)) return
     const id = await window.api.vault.create(newTitle)
     setNewTitle('')
     await refresh()
-    await open(id)
+    await load(id)
     setDraft(await window.api.vault.read(id))
   }
 
@@ -61,21 +91,21 @@ export function KnowledgePage(): React.JSX.Element {
     if (!selected || draft === null) return
     await window.api.vault.write(selected, draft)
     await refresh()
-    await open(selected)
+    await load(selected)
   }
 
   async function remove(): Promise<void> {
     if (!selected || !window.confirm('Diese Notiz löschen? Die letzte Fassung bleibt in der Historie erhalten.')) return
     await window.api.vault.delete(selected)
     await refresh()
-    await open('familienkompass.md')
+    await load('familienkompass.md')
   }
 
   async function restore(): Promise<void> {
     if (!selected) return
     await window.api.vault.restorePrevious(selected)
     await refresh()
-    await open(selected)
+    await load(selected)
   }
 
   return (
@@ -88,7 +118,7 @@ export function KnowledgePage(): React.JSX.Element {
               <button
                 className={`w-full rounded-md px-3 py-2 text-left text-sm hover:bg-accent ${n.id === selected ? 'bg-secondary' : ''}`}
                 aria-current={n.id === selected ? 'true' : undefined}
-                onClick={() => void open(n.id)}
+                onClick={() => open(n.id)}
               >
                 <div className="font-medium">{n.title}</div>
                 {'snippet' in n && (
@@ -113,7 +143,7 @@ export function KnowledgePage(): React.JSX.Element {
         <article className="flex min-w-0 flex-1 flex-col gap-4">
           <div className="flex gap-2">
             {draft === null ? (
-              <Button variant="outline" onClick={() => setDraft(content)}>
+              <Button variant="outline" onClick={() => setDraft(content)} disabled={loading}>
                 <Pencil /> Bearbeiten
               </Button>
             ) : (
@@ -124,13 +154,13 @@ export function KnowledgePage(): React.JSX.Element {
                 </Button>
               </>
             )}
-            {hasHistory && draft === null && (
-              <Button variant="outline" onClick={restore}>
+            {current?.hasHistory && draft === null && (
+              <Button variant="outline" onClick={restore} disabled={loading}>
                 <History /> Vorherige Version wiederherstellen
               </Button>
             )}
             {selected !== 'familienkompass.md' && draft === null && (
-              <Button variant="ghost" onClick={remove} aria-label="Notiz löschen">
+              <Button variant="ghost" onClick={remove} aria-label="Notiz löschen" disabled={loading}>
                 <Trash2 />
               </Button>
             )}
