@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import icon from '../../resources/icon.png?asset'
 import { MigrationError, openDatabase } from './db'
 import { createHandle } from './ipc'
-import { initLog, log } from './log'
+import { formatError, initLog, log } from './log'
 import { createSecretStore } from './secrets'
 import { denyAllPermissions, hardenWindow } from './security'
 
@@ -15,7 +15,7 @@ const appUrl = devUrl ?? pathToFileURL(rendererFile).href
 
 let mainWindow: BrowserWindow | undefined
 
-function createWindow(): BrowserWindow {
+async function createWindow(): Promise<BrowserWindow> {
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -33,8 +33,9 @@ function createWindow(): BrowserWindow {
   })
   hardenWindow(win, appUrl)
   win.on('ready-to-show', () => win.show())
-  if (devUrl) void win.loadURL(devUrl)
-  else void win.loadFile(rendererFile)
+  // Awaited so a missing renderer or dead dev server reaches the startup error dialog.
+  if (devUrl) await win.loadURL(devUrl)
+  else await win.loadFile(rendererFile)
   return win
 }
 
@@ -49,7 +50,7 @@ function showStartupError(error: unknown): void {
     error instanceof MigrationError && error.backupPath
       ? `\n\nIhre Daten wurden vorher gesichert:\n${error.backupPath}`
       : ''
-  log.error(`Startup failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`)
+  log.error(`Startup failed: ${formatError(error)}`)
   dialog.showErrorBox(
     'Family Brain konnte nicht starten',
     `Beim Start ist ein Fehler aufgetreten. Details stehen in der Log-Datei:\n${join(app.getPath('userData'), 'logs', 'main.log')}${backupHint}`
@@ -80,7 +81,7 @@ async function start(): Promise<void> {
   handle('secrets:delete', (name) => secrets.delete(name))
 
   denyAllPermissions(session.defaultSession)
-  mainWindow = createWindow()
+  mainWindow = await createWindow()
 }
 
 // A second process writing the same SQLite file would risk corruption.

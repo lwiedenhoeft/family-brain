@@ -14,7 +14,22 @@ function write(level: string, message: string): void {
   const line = `${new Date().toISOString()} ${level} ${message}\n`
   if (level === 'ERROR') process.stderr.write(line)
   else process.stdout.write(line)
-  if (file) appendFileSync(file, line)
+  // Best effort: a full disk must not stop the startup error dialog from showing.
+  try {
+    if (file) appendFileSync(file, line)
+  } catch (error) {
+    process.stderr.write(`log file write failed: ${String(error)}\n`)
+  }
+}
+
+/** Stack plus the whole `cause` chain, which `Error.stack` leaves out. */
+export function formatError(error: unknown): string {
+  const parts: string[] = []
+  for (let e: unknown = error; e !== undefined && parts.length < 10; e = (e as { cause?: unknown }).cause) {
+    parts.push(e instanceof Error ? (e.stack ?? e.message) : String(e))
+    if (!(e instanceof Error)) break
+  }
+  return parts.join('\nCaused by: ')
 }
 
 export const log = {
