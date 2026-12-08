@@ -29,6 +29,7 @@ Meilenstein: **M1 – Fundament**.
 - `data-folder-check`: Warnung bei Datenordner im Sync-Ordner.
 
 ### Modified Capabilities
+- `app-security`: Externe https-Links öffnen erst nach Bestätigung (Review-Fund: programmatische Navigation konnte Daten an den Browser übergeben).
 
 ## Impact
 
