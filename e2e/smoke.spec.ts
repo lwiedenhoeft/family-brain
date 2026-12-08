@@ -2,6 +2,7 @@ import { _electron as electron, expect, test, type ElectronApplication, type Pag
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { FamilyBrainApi } from '../src/shared/ipc'
 
 let app: ElectronApplication
 let page: Page
@@ -39,10 +40,10 @@ test('renderer has no Node access', async () => {
 })
 
 test('bridge exposes exactly the contracted functions', async () => {
-  const shape = await page.evaluate(() => ({
-    top: Object.keys(window.api).sort(),
-    secrets: Object.keys(window.api.secrets).sort()
-  }))
+  const shape = await page.evaluate(() => {
+    const api = (window as unknown as { api: FamilyBrainApi }).api
+    return { top: Object.keys(api).sort(), secrets: Object.keys(api.secrets).sort() }
+  })
   expect(shape).toEqual({ top: ['secrets', 'version'], secrets: ['delete', 'has', 'set'] })
 })
 
