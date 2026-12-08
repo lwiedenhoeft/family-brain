@@ -2,8 +2,10 @@ import { BookOpen, LayoutDashboard, MessageSquare, Settings as SettingsIcon, typ
 import { useEffect, useState } from 'react'
 import { Button } from '@renderer/components/ui/button'
 import type { Settings } from '../../shared/settings'
+import { ChatPage, useChatSession } from './features/chat'
 import { KnowledgePage } from './features/knowledge'
 import { Onboarding } from './features/onboarding'
+import { ProfileSelect } from './features/profile-select'
 import { SettingsPage } from './features/settings-page'
 
 type Section = 'dashboard' | 'chat' | 'wissen' | 'einstellungen'
@@ -20,6 +22,7 @@ export default function App(): React.JSX.Element | null {
   const [version, setVersion] = useState('')
   const [settings, setSettings] = useState<Settings | null>(null)
   const [unsaved, setUnsaved] = useState(false)
+  const chat = useChatSession()
 
   useEffect(() => {
     void window.api.version().then(setVersion)
@@ -36,7 +39,10 @@ export default function App(): React.JSX.Element | null {
   return (
     <div className="flex h-screen">
       <nav aria-label="Hauptnavigation" className="flex w-56 flex-col gap-1 border-r p-3">
-        <div className="mb-4 px-3 py-2 text-lg font-semibold">Family Brain</div>
+        <div className="px-3 py-2 text-lg font-semibold">Family Brain</div>
+        <div className="mb-4 px-1">
+          <ProfileSelect settings={settings} onChange={setSettings} />
+        </div>
         {sections.map(({ id, label, icon: Icon }) => (
           <Button
             key={id}
@@ -59,6 +65,8 @@ export default function App(): React.JSX.Element | null {
         <h1 className="mb-6 text-2xl font-semibold">{current.label}</h1>
         {active === 'einstellungen' ? (
           <SettingsPage settings={settings} onChange={setSettings} />
+        ) : active === 'chat' ? (
+          <ChatPage session={chat} onOpenSettings={() => setActive('einstellungen')} />
         ) : active === 'wissen' ? (
           <KnowledgePage onDirtyChange={setUnsaved} />
         ) : (

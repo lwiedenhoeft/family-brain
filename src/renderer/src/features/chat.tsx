@@ -1,0 +1,164 @@
+import { Button } from '@renderer/components/ui/button'
+import { Textarea } from '@renderer/components/ui/textarea'
+import { Paperclip, Send, X } from 'lucide-react'
+import { useRef, useState } from 'react'
+import Markdown from 'react-markdown'
+import { MAX_UPLOAD_BYTES, type ActionView, type ChatMessage } from '../../../shared/chat'
+import type { LlmErrorKind } from '../../../shared/settings'
+import { ActionCard } from './action-card'
+import { LlmErrorNotice } from './llm-error'
+
+interface Turn extends ChatMessage {
+  actions?: ActionView[]
+}
+
+interface Attachment {
+  id: string
+  name: string
+}
+
+/**
+ * Chat state lives in the app, not the page, so a detour to the settings (e.g. to fix the key)
+ * keeps the draft. It is never written to disk.
+ */
+export function useChatSession() {
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [input, setInput] = useState('')
+  const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [error, setError] = useState<LlmErrorKind | null>(null)
+  return { turns, setTurns, input, setInput, attachments, setAttachments, error, setError }
+}
+
+export type ChatSession = ReturnType<typeof useChatSession>
+
+const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
+
+export function ChatPage({ session, onOpenSettings }: { session: ChatSession; onOpenSettings: () => void }): React.JSX.Element {
+  const { turns, setTurns, input, setInput, attachments, setAttachments, error, setError } = session
+  const [thinking, setThinking] = useState(false)
+  const [uploading, setUploading] = useState(0)
+  const [uploadError, setUploadError] = useState<string | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  async function attach(file: File): Promise<void> {
+    setUploadError(null)
+    if (file.size > MAX_UPLOAD_BYTES) return setUploadError('Die Datei ist größer als 10 MB.')
+    setUploading((n) => n + 1)
+    try {
+      const r = await window.api.chat.upload(file.name, new Uint8Array(await file.arrayBuffer()))
+      if (!r.ok) {
+        return setUploadError(
+          r.reason === 'too-large' ? 'Die Datei ist größer als 10 MB.' : 'Nur Fotos (JPEG, PNG, WebP) und PDF-Dateien können angehängt werden.'
+        )
+      }
+      setAttachments((a) => [...a, { id: r.id, name: file.name }])
+    } finally {
+      setUploading((n) => n - 1)
+    }
+  }
+
+  const updateAction = (updated: ActionView): void =>
+    setTurns((all) => all.map((t) => (t.actions ? { ...t, actions: t.actions.map((a) => (a.id === updated.id ? updated : a)) } : t)))
+
+  // Sending waits for uploads: a message must never go out without the attachment the user picked.
+  const canSend = input.trim() !== '' && !thinking && uploading === 0
+
+  async function send(): Promise<void> {
+    if (!canSend) return
+    const text = input.trim()
+    const sentIds = attachments.map((a) => a.id)
+    const message: Turn = { role: 'user', text, uploads: sentIds }
+    const history = [...turns, message]
+    setTurns(history)
+    setThinking(true)
+    setError(null)
+    const r = await window.api.chat.send(history.map(({ role, text, uploads, actions }) => ({ role, text, uploads, actionIds: actions?.map((a) => a.id) })))
+    setThinking(false)
+    if (!r.ok && r.actions.length === 0) {
+      // Nothing happened: drop the turn so the kept input can be retried.
+      setTurns(turns)
+      setError(r.reason)
+      return
+    }
+    // Clear only what was sent; text typed or files attached while waiting stay.
+    setInput((current) => (current.trim() === text ? '' : current))
+    setAttachments((current) => current.filter((a) => !sentIds.includes(a.id)))
+    setTurns([...history, { role: 'assistant', text: r.ok ? r.text : '', actions: r.actions }])
+    if (!r.ok) setError(r.reason)
+  }
+
+  return (
+    <div className="flex h-full max-w-3xl flex-col gap-4">
+      <div className="flex-1 space-y-4 overflow-auto" aria-live="polite">
+        {turns.length === 0 && <p className="text-muted-foreground">Fragen Sie etwas oder sagen Sie „Merk dir: …“.</p>}
+        {turns.map((t, i) => (
+          <div key={i} className={t.role === 'user' ? 'ml-12 rounded-lg bg-secondary p-3' : 'mr-12 space-y-3'}>
+            {t.text && (
+              <div className="space-y-2 text-sm" data-role={t.role}>
+                <Markdown>{t.text}</Markdown>
+              </div>
+            )}
+            {t.role === 'user' && (t.uploads?.length ?? 0) > 0 && (
+              <p className="text-xs text-muted-foreground">{t.uploads!.length} Anhang/Anhänge</p>
+            )}
+            {t.actions?.map((a) => <ActionCard key={a.id} action={a} onChange={updateAction} />)}
+          </div>
+        ))}
+        {thinking && <p className="text-sm text-muted-foreground">Denkt nach …</p>}
+        {error && <LlmErrorNotice reason={error} onOpenSettings={onOpenSettings} />}
+      </div>
+
+      {uploadError && (
+        <p role="alert" className="text-sm text-destructive">
+          {uploadError}
+        </p>
+      )}
+      {uploading > 0 && <p className="text-sm text-muted-foreground">Anhang wird geladen …</p>}
+      {attachments.length > 0 && (
+        <ul className="flex flex-wrap gap-2 text-sm" aria-label="Anhänge">
+          {attachments.map((a) => (
+            <li key={a.id} className="flex items-center gap-1 rounded bg-muted px-2 py-1">
+              {a.name}
+              <button aria-label={`${a.name} entfernen`} onClick={() => setAttachments((list) => list.filter((x) => x.id !== a.id))}>
+                <X className="size-3" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex items-end gap-2">
+        <input
+          ref={fileInput}
+          type="file"
+          accept={ACCEPT}
+          className="hidden"
+          aria-label="Datei anhängen"
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (file) void attach(file)
+          }}
+        />
+        <Button variant="outline" size="icon" aria-label="Anhang hinzufügen" onClick={() => fileInput.current?.click()}>
+          <Paperclip />
+        </Button>
+        <Textarea
+          aria-label="Nachricht"
+          placeholder="Nachricht an Family Brain …"
+          className="min-h-12"
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              void send()
+            }
+          }}
+        />
+        <Button aria-label="Senden" onClick={send} disabled={!canSend}>
+          <Send />
+        </Button>
+      </div>
+    </div>
+  )
+}

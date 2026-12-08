@@ -1,0 +1,51 @@
+import type { LanguageModel } from 'ai'
+
+type Prompt = { role: string; content: unknown }[]
+
+const lastUserText = (prompt: Prompt): string => {
+  const user = [...prompt].reverse().find((m) => m.role === 'user')
+  const parts = Array.isArray(user?.content) ? (user.content as { type: string; text?: string }[]) : []
+  return parts
+    .filter((p) => p.type === 'text')
+    .map((p) => p.text)
+    .join(' ')
+}
+
+const usage = {
+  inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+  outputTokens: { total: 1, text: 1, reasoning: 0 }
+}
+
+/**
+ * Deterministic stand-in for a provider, for E2E tests without network or keys.
+ * "merk dir: <text>" → proposes a note; anything else → echoes the question.
+ */
+export function createTestModel(): LanguageModel {
+  return {
+    specificationVersion: 'v4',
+    provider: 'test',
+    modelId: 'scripted',
+    supportedUrls: {},
+    async doGenerate(options: { prompt: Prompt }) {
+      const last = options.prompt.at(-1)
+      if (last?.role === 'tool') {
+        return { content: [{ type: 'text', text: 'Ich habe es als Vorschlag notiert.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }
+      }
+      const text = lastUserText(options.prompt)
+      const remember = text.match(/merk dir:?\s*(.+)/i)
+      if (remember) {
+        const input = JSON.stringify({ titel: 'Merkzettel', inhalt: `# Merkzettel\n\n${remember[1]}`, zusammenfassung: `Notiz „Merkzettel“ anlegen` })
+        return {
+          content: [{ type: 'tool-call', toolCallId: 'call-1', toolName: 'notiz_anlegen', input }],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage,
+          warnings: []
+        }
+      }
+      return { content: [{ type: 'text', text: `Test-Antwort auf: ${text}` }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }
+    },
+    async doStream() {
+      throw new Error('Streaming is not used')
+    }
+  } as unknown as LanguageModel
+}

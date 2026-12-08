@@ -27,6 +27,14 @@ const api: FamilyBrainApi = {
     search: (query) => ipcRenderer.invoke('vault:search', query),
     hasHistory: (id) => ipcRenderer.invoke('vault:hasHistory', id),
     restorePrevious: (id) => ipcRenderer.invoke('vault:restorePrevious', id)
+  },
+  chat: {
+    send: (history) => ipcRenderer.invoke('chat:send', history),
+    upload: (name, bytes) => ipcRenderer.invoke('chat:upload', name, bytes)
+  },
+  actions: {
+    confirm: (id, edited) => ipcRenderer.invoke('actions:confirm', id, edited),
+    discard: (id) => ipcRenderer.invoke('actions:discard', id)
   }
 }
 

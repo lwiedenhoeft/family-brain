@@ -1,0 +1,156 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { MockLanguageModelV4 } from 'ai/test'
+import { beforeEach, expect, test } from 'vitest'
+import { DEFAULT_SETTINGS, type Settings } from '../../shared/settings'
+import { MissingKeyError } from '../ai'
+import { createTestModel } from '../ai/test-model'
+import { openDatabase, type OpenResult } from '../db'
+import { createVault, type Vault } from '../vault'
+import { createActionRegistry } from './actions'
+import { createChat, systemPrompt } from './index'
+import { createUploads, type Uploads } from './uploads'
+
+let opened: OpenResult
+let vault: Vault
+let uploads: Uploads
+
+beforeEach(async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fb-chat-'))
+  opened = await openDatabase({ file: join(dir, 'db'), migrationsFolder: join(__dirname, '../../../drizzle'), backupDir: join(dir, 'b') })
+  vault = createVault(join(dir, 'memory'), opened.sqlite)
+  uploads = createUploads(join(dir, 'uploads'))
+  return () => opened.sqlite.close()
+})
+
+const chatWith = (settings: Partial<Settings> = {}, getModel = createTestModel) =>
+  createChat({ getModel, getSettings: () => ({ ...DEFAULT_SETTINGS, ...settings }), vault, actions: createActionRegistry(vault), uploads })
+
+test('plain question gets an answer without actions', async () => {
+  const r = await chatWith()([{ role: 'user', text: 'Hallo' }])
+  expect(r).toEqual({ ok: true, text: 'Test-Antwort auf: Hallo', actions: [] })
+})
+
+test('tool call becomes a pending action; nothing written yet', async () => {
+  const r = await chatWith()([{ role: 'user', text: 'Merk dir: Kinderärztin ist Dr. Yilmaz' }])
+  expect(r.ok && r.actions.map((a) => [a.kind, a.status])).toEqual([['vault.create', 'pending']])
+  expect(vault.search('Yilmaz')).toEqual([])
+})
+
+test('auto-approve writes directly for own instructions', async () => {
+  const r = await chatWith({ autoApproveLocal: true })([{ role: 'user', text: 'Merk dir: Kinderärztin ist Dr. Yilmaz' }])
+  expect(r.ok && r.actions[0]!.status).toBe('auto-applied')
+  expect(vault.search('Yilmaz')).toHaveLength(1)
+})
+
+test('any upload in the conversation forces confirmation', async () => {
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, ...new Array(32).fill(0)])
+  const up = uploads.save('brief.png', png)
+  if (!up.ok) throw new Error('upload failed')
+  const r = await chatWith({ autoApproveLocal: true })([
+    { role: 'user', text: 'Was steht hier?', uploads: [up.id] },
+    { role: 'assistant', text: 'Ein Elternbrief.' },
+    { role: 'user', text: 'Merk dir: Ausflug am Freitag' }
+  ])
+  expect(r.ok && r.actions[0]!.status).toBe('pending')
+})
+
+test('missing key maps to no-key', async () => {
+  const r = await chatWith({}, () => {
+    throw new MissingKeyError('none')
+  })([{ role: 'user', text: 'Hallo' }])
+  expect(r).toEqual({ ok: false, reason: 'no-key', actions: [] })
+})
+
+test('system prompt names the active profile', () => {
+  const s = { ...DEFAULT_SETTINGS, profiles: { a: 'Anna', b: 'Ben' }, activeProfile: 'a' as const }
+  const p = systemPrompt(s, new Date('2026-12-08T12:00:00Z'))
+  expect(p).toContain('Es schreibt gerade: Anna')
+  expect(p).toContain('Anna und Ben')
+  expect(p).toContain('2026')
+})
+
+test('model answers from the vault via the search and read tools', async () => {
+  const id = vault.create('Kinder', 'user')
+  vault.write(id, '# Kinder\n\nLena trägt Größe 32.', 'user')
+  const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } }
+  const step = (content: unknown[], finish: 'stop' | 'tool-calls') =>
+    ({ content, finishReason: { unified: finish, raw: finish }, usage, warnings: [] }) as unknown as Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>
+  const seen: string[] = []
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      const last = options.prompt.at(-1)!
+      if (last.role === 'tool') seen.push(JSON.stringify(last.content))
+      if (seen.length === 0) return step([{ type: 'tool-call', toolCallId: 'a', toolName: 'wissen_suchen', input: '{"query":"Lena Größe"}' }], 'tool-calls')
+      if (seen.length === 1) return step([{ type: 'tool-call', toolCallId: 'b', toolName: 'wissen_lesen', input: `{"id":"${id}"}` }], 'tool-calls')
+      return step([{ type: 'text', text: 'Lena trägt Größe 32.' }], 'stop')
+    }
+  })
+  const r = await chatWith({}, () => model)([{ role: 'user', text: 'Welche Schuhgröße hat Lena?' }])
+  expect(r).toMatchObject({ ok: true, text: 'Lena trägt Größe 32.', actions: [] })
+  expect(seen[0]).toContain(id)
+  expect(seen[1]).toContain('Größe 32')
+})
+
+test('invalid note id from the model becomes a tool error, not a crash', async () => {
+  const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } }
+  let toolResult = ''
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      const last = options.prompt.at(-1)!
+      if (last.role === 'tool') {
+        toolResult = JSON.stringify(last.content)
+        return { content: [{ type: 'text', text: 'ok' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }
+      }
+      return {
+        content: [{ type: 'tool-call', toolCallId: 'x', toolName: 'notiz_aendern', input: '{"id":"../../family-brain.db","inhalt":"x","zusammenfassung":"x"}' }],
+        finishReason: { unified: 'tool-calls', raw: 'tool-calls' },
+        usage,
+        warnings: []
+      }
+    }
+  })
+  const r = await chatWith({ autoApproveLocal: true }, () => model)([{ role: 'user', text: 'mach was' }])
+  expect(r).toMatchObject({ ok: true, actions: [] })
+  expect(toolResult).toContain('Ungültige Notiz-ID')
+})
+
+const usageV = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } }
+
+test('a failure after a proposal still reports the proposal', async () => {
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      if (options.prompt.at(-1)!.role === 'tool') throw new Error('fetch failed')
+      return {
+        content: [{ type: 'tool-call', toolCallId: 'c', toolName: 'notiz_anlegen', input: '{"titel":"A","inhalt":"# A","zusammenfassung":"A anlegen"}' }],
+        finishReason: { unified: 'tool-calls', raw: 'tool-calls' },
+        usage: usageV,
+        warnings: []
+      }
+    }
+  })
+  const r = await chatWith({ autoApproveLocal: true }, () => model)([{ role: 'user', text: 'x' }])
+  expect(r).toMatchObject({ ok: false, reason: 'unavailable', actions: [{ kind: 'vault.create', status: 'auto-applied' }] })
+})
+
+test('later turns tell the model how earlier proposals were decided', async () => {
+  const actions = createActionRegistry(vault)
+  const a = actions.propose('vault.write', 'Kompass ergänzen', { target: 'familienkompass.md', content: 'KI-Text' }, { external: false, auto: false })
+  actions.confirm(a.id, { target: 'familienkompass.md', content: 'Text der Familie' })
+  let seen = ''
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      seen = JSON.stringify(options.prompt)
+      return { content: [{ type: 'text', text: 'ok' }], finishReason: { unified: 'stop', raw: 'stop' }, usage: usageV, warnings: [] }
+    }
+  })
+  const send = createChat({ getModel: () => model, getSettings: () => DEFAULT_SETTINGS, vault, actions, uploads })
+  await send([
+    { role: 'user', text: 'Ergänze den Kompass' },
+    { role: 'assistant', text: 'Vorschlag gemacht.', actionIds: [a.id] },
+    { role: 'user', text: 'Danke' }
+  ])
+  expect(seen).toContain('von der Familie bestätigt')
+  expect(seen).toContain('Text der Familie')
+})
