@@ -34,8 +34,13 @@ async function createWindow(): Promise<BrowserWindow> {
   hardenWindow(win, appUrl)
   win.on('ready-to-show', () => win.show())
   // Awaited so a missing renderer or dead dev server reaches the startup error dialog.
-  if (devUrl) await win.loadURL(devUrl)
-  else await win.loadFile(rendererFile)
+  // Closing the window mid-load also rejects; that is a normal quit, not a startup error.
+  try {
+    if (devUrl) await win.loadURL(devUrl)
+    else await win.loadFile(rendererFile)
+  } catch (error) {
+    if (!win.isDestroyed()) throw error
+  }
   return win
 }
 
