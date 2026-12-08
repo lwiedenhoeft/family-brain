@@ -10,7 +10,8 @@ export function createSettingsStore(db: Db) {
     return {
       ...DEFAULT_SETTINGS,
       ...stored,
-      models: { ...DEFAULT_SETTINGS.models, ...stored.models }
+      models: { ...DEFAULT_SETTINGS.models, ...stored.models },
+      profiles: { ...DEFAULT_SETTINGS.profiles, ...stored.profiles }
     }
   }
 

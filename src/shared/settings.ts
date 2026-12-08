@@ -8,7 +8,13 @@ export interface Settings {
   models: Record<Provider, Record<Tier, string>>
   crashReports: boolean
   onboardingDone: boolean
+  profiles: { a: string; b: string }
+  activeProfile: ProfileId
+  /** Local writes the user asked for in chat run without a card. Never applies to external actions or uploads. */
+  autoApproveLocal: boolean
 }
+
+export type ProfileId = 'a' | 'b' | 'shared'
 
 export const DEFAULT_SETTINGS: Settings = {
   provider: 'gemini',
@@ -18,7 +24,10 @@ export const DEFAULT_SETTINGS: Settings = {
     anthropic: { fast: '', reasoning: '' }
   },
   crashReports: false,
-  onboardingDone: false
+  onboardingDone: false,
+  profiles: { a: 'Elternteil A', b: 'Elternteil B' },
+  activeProfile: 'shared',
+  autoApproveLocal: false
 }
 
 export const DEFAULT_MODELS: Record<Provider, Record<Tier, string>> = {
@@ -28,5 +37,5 @@ export const DEFAULT_MODELS: Record<Provider, Record<Tier, string>> = {
   anthropic: { fast: 'claude-haiku-5-5', reasoning: 'claude-sonnet-5-5' }
 }
 
-export type LlmErrorKind = 'invalid-key' | 'quota' | 'unavailable' | 'unknown'
+export type LlmErrorKind = 'invalid-key' | 'quota' | 'unavailable' | 'unknown' | 'no-key'
 export type KeyTestResult = { ok: true } | { ok: false; reason: LlmErrorKind | 'encryption-unavailable' }

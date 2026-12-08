@@ -1,0 +1,31 @@
+export type ActionKind = 'vault.create' | 'vault.write'
+export type ActionStatus = 'pending' | 'applied' | 'auto-applied' | 'discarded'
+
+export interface ActionPayload {
+  /** Note id for vault.write, title for vault.create. */
+  target: string
+  content: string
+}
+
+export interface ActionView {
+  id: string
+  kind: ActionKind
+  summary: string
+  payload: ActionPayload
+  external: boolean
+  status: ActionStatus
+}
+
+export interface ChatMessage {
+  role: 'user' | 'assistant'
+  text: string
+  uploads?: string[]
+}
+
+export type ChatResult =
+  | { ok: true; text: string; actions: ActionView[] }
+  | { ok: false; reason: import('./settings').LlmErrorKind }
+
+export type UploadResult = { ok: true; id: string } | { ok: false; reason: 'too-large' | 'unsupported-type' }
+
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024
