@@ -21,6 +21,10 @@ These come from the spec. Code that touches them needs a test proving the invari
 - Before every DB migration: copy the DB file.
 - Secrets live in Electron `safeStorage`, never in plain files.
 - Renderer talks to main only via the preload IPC bridge (`contextIsolation` on).
+- Electron hardening follows the official checklist (https://www.electronjs.org/docs/latest/tutorial/security): `sandbox` on, `nodeIntegration` off, strict CSP, no remote content, IPC handlers validate the sender.
+
+## Secrets
+Public repo: no key, token or client secret is ever committed. Build-time values (Google OAuth client ID/secret, Sentry DSN) come from env vars, documented in `.env.example`. GitHub push protection blocks pushes containing detected secrets; if it fires, remove the secret from the commit rather than bypassing.
 
 ## Commits
 Conventional Commits (`feat:`, `fix:`, `chore:` …).
