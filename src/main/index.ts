@@ -6,7 +6,11 @@ import icon from '../../resources/icon.png?asset'
 import { MigrationError, openDatabase } from './db'
 import { createHandle } from './ipc'
 import { formatError, initLog, log } from './log'
+import { createLlm } from './ai'
 import { createSecretStore } from './secrets'
+import { createSettingsStore } from './settings'
+import { findSyncFolder } from './sync-folder'
+import { initCrashReports } from './telemetry'
 import { denyAllPermissions, hardenWindow } from './security'
 
 const rendererFile = join(__dirname, '../renderer/index.html')
@@ -15,7 +19,7 @@ const appUrl = devUrl ?? pathToFileURL(rendererFile).href
 
 let mainWindow: BrowserWindow | undefined
 
-async function createWindow(): Promise<BrowserWindow> {
+function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -33,10 +37,30 @@ async function createWindow(): Promise<BrowserWindow> {
   })
   hardenWindow(win, appUrl)
   win.on('ready-to-show', () => win.show())
-  // Awaited so a missing renderer or dead dev server reaches the startup error dialog.
-  if (devUrl) await win.loadURL(devUrl)
-  else await win.loadFile(rendererFile)
   return win
+}
+
+// Awaited so a missing renderer or dead dev server reaches the startup error dialog.
+// Closing the window mid-load also rejects; that is a normal quit, not a startup error.
+async function loadRenderer(win: BrowserWindow): Promise<void> {
+  let closing = false
+  const markClosing = (): void => {
+    closing = true
+  }
+  win.once('close', markClosing)
+  win.webContents.once('destroyed', markClosing)
+  app.once('before-quit', markClosing)
+  try {
+    if (devUrl) await win.loadURL(devUrl)
+    else await win.loadFile(rendererFile)
+  } catch (error) {
+    // A window torn down mid-load rejects (ERR_FAILED) before any close event fires;
+    // give the teardown a moment so a normal quit is not reported as a startup error.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    if (!closing && !win.isDestroyed()) throw error
+  } finally {
+    app.removeListener('before-quit', markClosing)
+  }
 }
 
 function focusMainWindow(): void {
@@ -74,14 +98,33 @@ async function start(): Promise<void> {
   if (backupPath) log.info(`Database backed up before migration: ${backupPath}`)
 
   const secrets = createSecretStore(db, safeStorage)
+  const settings = createSettingsStore(db)
+  const llm = createLlm(settings, secrets)
+
+  const crashReports = await initCrashReports({
+    consent: settings.getAll().crashReports,
+    dsn: import.meta.env.MAIN_VITE_SENTRY_DSN,
+    release: app.getVersion(),
+    getProvider: () => settings.getAll().provider
+  })
+  log.info(`Crash reports ${crashReports ? 'enabled' : 'disabled'}`)
+
   const handle = createHandle(() => mainWindow?.webContents.id, appUrl)
   handle('app:version', () => app.getVersion())
+  handle('app:dataFolderWarning', () => findSyncFolder(userData) ?? null)
   handle('secrets:set', (name, value) => secrets.set(name, value))
   handle('secrets:has', (name) => secrets.has(name))
   handle('secrets:delete', (name) => secrets.delete(name))
+  handle('settings:get', () => settings.getAll())
+  handle('settings:update', (patch) => settings.update(patch))
+  handle('llm:testKey', (provider, apiKey) => llm.testAndSaveKey(provider, apiKey))
+  handle('llm:hasKey', (provider) => llm.hasKey(provider))
+  handle('llm:activate', (provider) => llm.activate(provider))
 
   denyAllPermissions(session.defaultSession)
-  mainWindow = await createWindow()
+  // Assigned before loading: the renderer calls IPC while it initialises, and the sender check needs the id.
+  mainWindow = createWindow()
+  await loadRenderer(mainWindow)
 }
 
 // A second process writing the same SQLite file would risk corruption.

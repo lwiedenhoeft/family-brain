@@ -1,16 +1,13 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import type { FamilyBrainApi } from '../src/shared/ipc'
+import { launch, newProfile, onboardedProfile } from './helpers'
 
 let app: ElectronApplication
 let page: Page
 
 test.beforeAll(async () => {
   // Isolated profile so the test never touches a real family's data.
-  const userData = mkdtempSync(join(tmpdir(), 'fb-e2e-'))
-  app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`] })
+  app = await launch(await onboardedProfile())
   page = await app.firstWindow()
 })
 
@@ -44,7 +41,10 @@ test('bridge exposes exactly the contracted functions', async () => {
     const api = (window as unknown as { api: FamilyBrainApi }).api
     return { top: Object.keys(api).sort(), secrets: Object.keys(api.secrets).sort() }
   })
-  expect(shape).toEqual({ top: ['secrets', 'version'], secrets: ['delete', 'has', 'set'] })
+  expect(shape).toEqual({
+    top: ['dataFolderWarning', 'llm', 'secrets', 'settings', 'version'],
+    secrets: ['delete', 'has', 'set']
+  })
 })
 
 test('version is shown via IPC', async () => {
@@ -92,4 +92,31 @@ test('window.open never creates an app window', async () => {
 
 test('permission requests are denied', async () => {
   expect(await page.evaluate(() => Notification.requestPermission())).toBe('denied')
+})
+
+test('closing during startup quits without an error dialog', async () => {
+  const quick = await launch(newProfile())
+  const win = await quick.firstWindow()
+  await win.close()
+  await quick.close()
+})
+
+test('external https links need confirmation; cancel opens nothing', async () => {
+  await app.evaluate(({ dialog, shell }) => {
+    const g = globalThis as unknown as { asked: string[]; opened: string[] }
+    g.asked = []
+    g.opened = []
+    dialog.showMessageBox = (async (_win: unknown, options: { detail?: string }) => {
+      g.asked.push(options.detail ?? '')
+      return { response: 1, checkboxChecked: false }
+    }) as typeof dialog.showMessageBox
+    shell.openExternal = (async (url: string) => {
+      g.opened.push(url)
+    }) as typeof shell.openExternal
+  })
+  await page.evaluate(() => window.open('https://example.org/leak?data=secret'))
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked))
+    .toEqual(['example.org'])
+  expect(await app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)).toEqual([])
 })

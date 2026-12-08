@@ -1,0 +1,64 @@
+import { createAnthropic } from '@ai-sdk/anthropic'
+import { createGoogleGenerativeAI } from '@ai-sdk/google'
+import { createOpenAI } from '@ai-sdk/openai'
+import { generateText, type LanguageModel } from 'ai'
+import { DEFAULT_MODELS, type KeyTestResult, type Provider, type Tier } from '../../shared/settings'
+import type { SecretStore } from '../secrets'
+import type { SettingsStore } from '../settings'
+import { classifyLlmError } from './errors'
+
+export const keyName = (provider: Provider): string => `llm-key:${provider}`
+
+export type ModelFactory = (provider: Provider, apiKey: string, modelId: string) => LanguageModel
+
+export const createProviderModel: ModelFactory = (provider, apiKey, modelId) => {
+  switch (provider) {
+    case 'gemini':
+      return createGoogleGenerativeAI({ apiKey })(modelId)
+    case 'openai':
+      return createOpenAI({ apiKey })(modelId)
+    case 'anthropic':
+      return createAnthropic({ apiKey })(modelId)
+  }
+}
+
+export function modelIdFor(settings: ReturnType<SettingsStore['getAll']>, provider: Provider, tier: Tier): string {
+  return settings.models[provider][tier] || DEFAULT_MODELS[provider][tier]
+}
+
+export class MissingKeyError extends Error {}
+
+export function createLlm(settings: SettingsStore, secrets: SecretStore, factory: ModelFactory = createProviderModel) {
+  return {
+    getModel(tier: Tier): LanguageModel {
+      const s = settings.getAll()
+      const apiKey = secrets.get(keyName(s.provider))
+      if (!apiKey) throw new MissingKeyError(`No key for ${s.provider}`)
+      return factory(s.provider, apiKey, modelIdFor(s, s.provider, tier))
+    },
+
+    async testAndSaveKey(provider: Provider, apiKey: string): Promise<KeyTestResult> {
+      const model = factory(provider, apiKey, modelIdFor(settings.getAll(), provider, 'fast'))
+      try {
+        // Spec: never retry on our own, the user decides.
+        // 16 is OpenAI's minimum for max_output_tokens; lower values reject valid keys.
+        await generateText({ model, prompt: 'ping', maxOutputTokens: 16, maxRetries: 0 })
+      } catch (error) {
+        return { ok: false, reason: classifyLlmError(error) }
+      }
+      const saved = secrets.set(keyName(provider), apiKey)
+      if (!saved.ok) return saved
+      settings.update({ provider })
+      return { ok: true }
+    },
+
+    hasKey: (provider: Provider): boolean => secrets.has(keyName(provider)),
+
+    /** Switches to a provider whose key is already stored; false if there is none. */
+    activate(provider: Provider): boolean {
+      if (!secrets.has(keyName(provider))) return false
+      settings.update({ provider })
+      return true
+    }
+  }
+}

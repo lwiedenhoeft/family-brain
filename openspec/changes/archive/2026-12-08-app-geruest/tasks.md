@@ -40,7 +40,7 @@
 ## 7. CI und Repo-Sicherheit
 
 - [x] 7.1 `.github/workflows/ci.yml` (Ubuntu + Windows: typecheck, test, build; E2E auf Ubuntu mit xvfb), Actions auf SHA gepinnt; verifiziert durch grünen Lauf auf GitHub
-- [ ] 7.2 `.github/dependabot.yml` (npm + github-actions, wöchentlich, gruppiert); verifiziert durch Dependabot-Tab ohne Konfigurationsfehler
+- [x] 7.2 `.github/dependabot.yml` (npm + github-actions, wöchentlich, gruppiert); verifiziert durch Dependabot-Tab ohne Konfigurationsfehler
 - [x] 7.3 `.github/workflows/codeql.yml` für `javascript-typescript`; verifiziert durch grünen CodeQL-Lauf
 - [x] 7.4 Ruleset `protect-main` um Pflicht-Statuschecks (CI) erweitern; verifiziert per `gh api repos/<owner>/family-brain/rulesets`
 

@@ -1,0 +1,123 @@
+import { MockLanguageModelV4 } from 'ai/test'
+import { APICallError } from 'ai'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { beforeEach, expect, test } from 'vitest'
+import { DEFAULT_SETTINGS } from '../../shared/settings'
+import { openDatabase, type OpenResult } from '../db'
+import { createSecretStore, type Crypto } from '../secrets'
+import { createSettingsStore } from '../settings'
+import { createLlm, keyName, type ModelFactory } from './index'
+
+const crypto = (available = true): Crypto => ({
+  isEncryptionAvailable: () => available,
+  getSelectedStorageBackend: () => 'gnome_libsecret',
+  encryptString: (s) => Buffer.from(s),
+  decryptString: (b) => b.toString()
+})
+
+const okModel = () =>
+  new MockLanguageModelV4({
+    doGenerate: async () => ({
+      content: [{ type: 'text', text: 'p' }],
+      finishReason: { unified: 'stop', raw: 'stop' },
+      usage: { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } },
+      warnings: []
+    })
+  })
+
+const failingModel = (statusCode: number) =>
+  new MockLanguageModelV4({
+    doGenerate: async () => {
+      throw new APICallError({ message: 'x', url: 'u', requestBodyValues: {}, statusCode })
+    }
+  })
+
+let opened: OpenResult
+beforeEach(async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fb-llm-'))
+  opened = await openDatabase({ file: join(dir, 'db'), migrationsFolder: join(__dirname, '../../../drizzle'), backupDir: join(dir, 'b') })
+  return () => opened.sqlite.close()
+})
+
+function setup(factory: ModelFactory, encryption = true) {
+  const settings = createSettingsStore(opened.db)
+  const secrets = createSecretStore(opened.db, crypto(encryption), 'linux')
+  return { settings, secrets, llm: createLlm(settings, secrets, factory) }
+}
+
+test('valid key is saved and provider activated', async () => {
+  const { llm, settings, secrets } = setup(() => okModel())
+  expect(await llm.testAndSaveKey('openai', 'sk-1')).toEqual({ ok: true })
+  expect(secrets.get(keyName('openai'))).toBe('sk-1')
+  expect(settings.getAll().provider).toBe('openai')
+})
+
+test('rejected key is not saved', async () => {
+  const { llm, secrets, settings } = setup(() => failingModel(401))
+  expect(await llm.testAndSaveKey('openai', 'bad')).toEqual({ ok: false, reason: 'invalid-key' })
+  expect(secrets.has(keyName('openai'))).toBe(false)
+  expect(settings.getAll().provider).toBe('gemini')
+})
+
+test('no encryption → nothing saved', async () => {
+  const { llm, secrets } = setup(() => okModel(), false)
+  expect(await llm.testAndSaveKey('gemini', 'k')).toEqual({ ok: false, reason: 'encryption-unavailable' })
+  expect(secrets.has(keyName('gemini'))).toBe(false)
+})
+
+test('quota error is not retried', async () => {
+  let calls = 0
+  const { llm } = setup(() => {
+    calls++
+    return failingModel(429)
+  })
+  expect(await llm.testAndSaveKey('gemini', 'k')).toEqual({ ok: false, reason: 'quota' })
+  expect(calls).toBe(1)
+})
+
+test('getModel uses default or overridden model id', async () => {
+  const seen: string[] = []
+  const { llm, settings, secrets } = setup((_p, _k, id) => {
+    seen.push(id)
+    return okModel()
+  })
+  secrets.set(keyName('gemini'), 'k')
+  llm.getModel('reasoning')
+  settings.update({ models: { ...DEFAULT_SETTINGS.models, gemini: { fast: '', reasoning: 'gemini-custom' } } })
+  llm.getModel('reasoning')
+  expect(seen).toEqual(['gemini-pro-latest', 'gemini-custom'])
+})
+
+test('keys survive provider switch', async () => {
+  const { llm } = setup(() => okModel())
+  await llm.testAndSaveKey('gemini', 'g')
+  await llm.testAndSaveKey('openai', 'o')
+  expect(llm.hasKey('gemini')).toBe(true)
+})
+
+test('activate switches only to providers with a stored key', async () => {
+  const { llm, settings } = setup(() => okModel())
+  await llm.testAndSaveKey('gemini', 'g')
+  await llm.testAndSaveKey('openai', 'o')
+  expect(llm.activate('gemini')).toBe(true)
+  expect(settings.getAll().provider).toBe('gemini')
+  expect(llm.activate('anthropic')).toBe(false)
+  expect(settings.getAll().provider).toBe('gemini')
+})
+
+test('key test asks for at least 16 output tokens', async () => {
+  let maxOutputTokens: number | undefined
+  const { llm } = setup(
+    () =>
+      new MockLanguageModelV4({
+        doGenerate: async (options) => {
+          maxOutputTokens = options.maxOutputTokens
+          return okModel().doGenerate(options)
+        }
+      })
+  )
+  await llm.testAndSaveKey('openai', 'k')
+  expect(maxOutputTokens).toBeGreaterThanOrEqual(16)
+})
