@@ -1,4 +1,4 @@
-import { shell, type BrowserWindow, type Session } from 'electron'
+import { dialog, shell, type BrowserWindow, type Session } from 'electron'
 
 /**
  * True if `url` points into the bundled renderer. For `file:` the origin is
@@ -46,18 +46,35 @@ export function isTrustedSender(
   )
 }
 
+/**
+ * External https links open only after the user confirms in a native dialog, so a programmatic
+ * navigation or window.open can never silently carry data out to the browser.
+ */
+async function confirmAndOpenExternal(win: BrowserWindow, url: string): Promise<void> {
+  if (!isAllowedExternalUrl(url) || win.isDestroyed()) return
+  const { response } = await dialog.showMessageBox(win, {
+    type: 'question',
+    buttons: ['Im Browser öffnen', 'Abbrechen'],
+    defaultId: 0,
+    cancelId: 1,
+    message: 'Diese Seite im Browser öffnen?',
+    detail: new URL(url).host
+  })
+  if (response === 0) await shell.openExternal(url)
+}
+
 export function hardenWindow(win: BrowserWindow, appUrl: string): void {
-  // A plain https link without target=_blank lands here, so it opens in the browser like one with it.
+  // A plain https link without target=_blank lands here too.
   win.webContents.on('will-navigate', (event, url) => {
     if (isAppUrl(url, appUrl)) return
     event.preventDefault()
-    if (isAllowedExternalUrl(url)) void shell.openExternal(url)
+    void confirmAndOpenExternal(win, url)
   })
   win.webContents.on('will-redirect', (event, url) => {
     if (!isAppUrl(url, appUrl)) event.preventDefault()
   })
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedExternalUrl(url)) void shell.openExternal(url)
+    void confirmAndOpenExternal(win, url)
     return { action: 'deny' }
   })
 }

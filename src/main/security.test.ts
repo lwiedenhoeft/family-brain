@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 
-vi.mock('electron', () => ({ shell: { openExternal: vi.fn() } }))
+vi.mock('electron', () => ({ shell: { openExternal: vi.fn() }, dialog: { showMessageBox: vi.fn() } }))
 
 const { isAllowedExternalUrl, isAppUrl, isTrustedSender } = await import('./security')
 

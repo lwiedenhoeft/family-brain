@@ -20,7 +20,7 @@ const appUrl = devUrl ?? pathToFileURL(rendererFile).href
 
 let mainWindow: BrowserWindow | undefined
 
-async function createWindow(): Promise<BrowserWindow> {
+function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -38,15 +38,18 @@ async function createWindow(): Promise<BrowserWindow> {
   })
   hardenWindow(win, appUrl)
   win.on('ready-to-show', () => win.show())
-  // Awaited so a missing renderer or dead dev server reaches the startup error dialog.
-  // Closing the window mid-load also rejects; that is a normal quit, not a startup error.
+  return win
+}
+
+// Awaited so a missing renderer or dead dev server reaches the startup error dialog.
+// Closing the window mid-load also rejects; that is a normal quit, not a startup error.
+async function loadRenderer(win: BrowserWindow): Promise<void> {
   try {
     if (devUrl) await win.loadURL(devUrl)
     else await win.loadFile(rendererFile)
   } catch (error) {
     if (!win.isDestroyed()) throw error
   }
-  return win
 }
 
 function focusMainWindow(): void {
@@ -119,7 +122,9 @@ async function start(): Promise<void> {
   handle('vault:restorePrevious', (id) => vault.restorePrevious(id, 'user'))
 
   denyAllPermissions(session.defaultSession)
-  mainWindow = await createWindow()
+  // Assigned before loading: the renderer calls IPC while it initialises, and the sender check needs the id.
+  mainWindow = createWindow()
+  await loadRenderer(mainWindow)
 }
 
 // A second process writing the same SQLite file would risk corruption.

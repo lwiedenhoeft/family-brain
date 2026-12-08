@@ -100,3 +100,23 @@ test('closing during startup quits without an error dialog', async () => {
   await win.close()
   await quick.close()
 })
+
+test('external https links need confirmation; cancel opens nothing', async () => {
+  await app.evaluate(({ dialog, shell }) => {
+    const g = globalThis as unknown as { asked: string[]; opened: string[] }
+    g.asked = []
+    g.opened = []
+    dialog.showMessageBox = (async (_win: unknown, options: { detail?: string }) => {
+      g.asked.push(options.detail ?? '')
+      return { response: 1, checkboxChecked: false }
+    }) as typeof dialog.showMessageBox
+    shell.openExternal = (async (url: string) => {
+      g.opened.push(url)
+    }) as typeof shell.openExternal
+  })
+  await page.evaluate(() => window.open('https://example.org/leak?data=secret'))
+  await expect
+    .poll(() => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked))
+    .toEqual(['example.org'])
+  expect(await app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)).toEqual([])
+})
