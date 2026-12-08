@@ -26,11 +26,13 @@ export interface ChatMessage {
   role: 'user' | 'assistant'
   text: string
   uploads?: string[]
+  /** Proposals made in this assistant turn; main looks up their current outcome for the model. */
+  actionIds?: string[]
 }
 
 export type ChatResult =
   | { ok: true; text: string; actions: ActionView[] }
-  | { ok: false; reason: import('./settings').LlmErrorKind }
+  | { ok: false; reason: import('./settings').LlmErrorKind; actions: ActionView[] }
 
 export type UploadResult = { ok: true; id: string } | { ok: false; reason: 'too-large' | 'unsupported-type' }
 

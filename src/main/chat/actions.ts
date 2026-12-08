@@ -6,9 +6,14 @@ import type { Vault } from '../vault'
 
 export class ActionError extends Error {}
 
+/** The note changed after the proposal was made; confirming would overwrite that change. */
+export class StaleActionError extends ActionError {}
+
 export function createActionRegistry(vault: Vault, tasks?: TaskStore) {
   // Volatile on purpose: like the chat, pending proposals die with the app.
   const actions = new Map<string, ActionView>()
+  // Note content at proposal time, to detect edits made in between.
+  const baselines = new Map<string, string>()
 
   function apply(action: ActionView): void {
     switch (action.kind) {
@@ -44,6 +49,7 @@ export function createActionRegistry(vault: Vault, tasks?: TaskStore) {
     propose(proposal: ActionProposal, summary: string, opts: { external: boolean; auto: boolean }): ActionView {
       const action = { ...proposal, id: randomUUID(), summary, external: opts.external, status: 'pending' } as ActionView
       actions.set(action.id, action)
+      if (proposal.kind === 'vault.write') baselines.set(action.id, vault.read(proposal.payload.target))
       if (opts.auto) {
         apply(action)
         action.status = 'auto-applied'
@@ -53,11 +59,20 @@ export function createActionRegistry(vault: Vault, tasks?: TaskStore) {
 
     confirm(id: string, edited?: ActionPayload): ActionView {
       const action = take(id)
+      const baseline = baselines.get(id)
+      if (action.kind === 'vault.write' && baseline !== undefined && vault.read(action.payload.target) !== baseline) {
+        throw new StaleActionError(`Note ${action.payload.target} changed since action ${id} was proposed`)
+      }
       const final = edited ? merge(action, edited) : action
       apply(final)
       const done = { ...final, status: 'applied' } as ActionView
       actions.set(id, done)
       return { ...done }
+    },
+
+    get: (id: string): ActionView | undefined => {
+      const action = actions.get(id)
+      return action && { ...action }
     },
 
     discard(id: string): ActionView {

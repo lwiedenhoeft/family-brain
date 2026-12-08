@@ -63,7 +63,7 @@ test('missing key maps to no-key', async () => {
   const r = await chatWith({}, () => {
     throw new MissingKeyError('none')
   })([{ role: 'user', text: 'Hallo' }])
-  expect(r).toEqual({ ok: false, reason: 'no-key' })
+  expect(r).toEqual({ ok: false, reason: 'no-key', actions: [] })
 })
 
 test('system prompt names the active profile', () => {
@@ -153,4 +153,43 @@ test('invalid task date from the model becomes a tool error', async () => {
   expect(r).toMatchObject({ ok: true, actions: [] })
   expect(bad.results[0]).toContain('Ungültige Aufgabe')
   expect(tasks.list(false)).toEqual([])
+})
+
+const usageV = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } }
+
+test('a failure after a proposal still reports the proposal', async () => {
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      if (options.prompt.at(-1)!.role === 'tool') throw new Error('fetch failed')
+      return {
+        content: [{ type: 'tool-call', toolCallId: 'c', toolName: 'notiz_anlegen', input: '{"titel":"A","inhalt":"# A","zusammenfassung":"A anlegen"}' }],
+        finishReason: { unified: 'tool-calls', raw: 'tool-calls' },
+        usage: usageV,
+        warnings: []
+      }
+    }
+  })
+  const r = await chatWith({ autoApproveLocal: true }, () => model)([{ role: 'user', text: 'x' }])
+  expect(r).toMatchObject({ ok: false, reason: 'unavailable', actions: [{ kind: 'vault.create', status: 'auto-applied' }] })
+})
+
+test('later turns tell the model how earlier proposals were decided', async () => {
+  const actions = createActionRegistry(vault)
+  const a = actions.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'KI-Text' } }, 'Kompass ergänzen', { external: false, auto: false })
+  actions.confirm(a.id, { target: 'familienkompass.md', content: 'Text der Familie' })
+  let seen = ''
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      seen = JSON.stringify(options.prompt)
+      return { content: [{ type: 'text', text: 'ok' }], finishReason: { unified: 'stop', raw: 'stop' }, usage: usageV, warnings: [] }
+    }
+  })
+  const send = createChat({ getModel: () => model, getSettings: () => DEFAULT_SETTINGS, vault, actions, uploads, tasks })
+  await send([
+    { role: 'user', text: 'Ergänze den Kompass' },
+    { role: 'assistant', text: 'Vorschlag gemacht.', actionIds: [a.id] },
+    { role: 'user', text: 'Danke' }
+  ])
+  expect(seen).toContain('von der Familie bestätigt')
+  expect(seen).toContain('Text der Familie')
 })

@@ -10,20 +10,23 @@ const STATUS_TEXT: Record<Exclude<ActionView['status'], 'pending'>, string> = {
   discarded: 'Verworfen'
 }
 
-export function ActionCard({ action: initial }: { action: ActionView }): React.JSX.Element {
-  const [action, setAction] = useState(initial)
+export function ActionCard({ action, onChange }: { action: ActionView; onChange: (a: ActionView) => void }): React.JSX.Element {
   const [edited, setEdited] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   async function decide(run: () => Promise<ActionView>): Promise<void> {
     setBusy(true)
-    setError(false)
+    setError(null)
     try {
-      setAction(await run())
+      onChange(await run())
       setEdited(null)
-    } catch {
-      setError(true)
+    } catch (e) {
+      setError(
+        String(e).includes('changed since')
+          ? 'Die Notiz wurde inzwischen geändert. Bitte die KI um einen neuen Vorschlag.'
+          : 'Das hat nicht geklappt. Bitte erneut versuchen.'
+      )
     } finally {
       setBusy(false)
     }
@@ -75,7 +78,7 @@ export function ActionCard({ action: initial }: { action: ActionView }): React.J
           {STATUS_TEXT[action.status]}
         </p>
       )}
-      {error && <p className="text-sm text-destructive">Das hat nicht geklappt. Bitte erneut versuchen.</p>}
+      {error && <p className="text-sm text-destructive">{error}</p>}
     </section>
   )
 }

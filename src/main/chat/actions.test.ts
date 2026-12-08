@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { beforeEach, expect, test } from 'vitest'
 import { openDatabase, type OpenResult } from '../db'
 import { createVault, type Vault } from '../vault'
-import { ActionError, createActionRegistry } from './actions'
+import { ActionError, createActionRegistry, StaleActionError } from './actions'
 
 let opened: OpenResult
 let vault: Vault
@@ -67,4 +67,14 @@ test('task proposals create tasks only when confirmed, with edits', async () => 
   expect(tasks.list(false)).toEqual([])
   reg.confirm(a.id, { title: 'Elternbrief unterschreiben', due: '2026-12-10', assignee: 'a', recurrence: null })
   expect(tasks.list(false)).toMatchObject([{ title: 'Elternbrief unterschreiben', due: '2026-12-10', assignee: 'a' }])
+})
+
+test('confirming a stale proposal is rejected instead of overwriting newer changes', () => {
+  const reg = createActionRegistry(vault)
+  const first = reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'Version A' } }, 'eins', { external: false, auto: false })
+  const second = reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'Version B' } }, 'zwei', { external: false, auto: false })
+  reg.confirm(first.id)
+  expect(() => reg.confirm(second.id)).toThrow(StaleActionError)
+  expect(vault.read('familienkompass.md')).toBe('Version A')
+  expect(reg.get(second.id)?.status).toBe('pending')
 })
