@@ -1,6 +1,6 @@
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import type { FamilyBrainApi } from '../src/shared/ipc'
-import { launch, onboardedProfile } from './helpers'
+import { launch, newProfile, onboardedProfile } from './helpers'
 
 let app: ElectronApplication
 let page: Page
@@ -95,7 +95,7 @@ test('permission requests are denied', async () => {
 })
 
 test('closing during startup quits without an error dialog', async () => {
-  const quick = await electron.launch({ args: ['.', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'fb-e2e-'))}`] })
+  const quick = await launch(newProfile())
   const win = await quick.firstWindow()
   await win.close()
   await quick.close()
