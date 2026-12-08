@@ -9,33 +9,33 @@
 
 ## 2. Sicherheitsgrenzen (app-security)
 
-- [ ] 2.1 Fenster-`webPreferences` härten (sandbox, contextIsolation, kein nodeIntegration) und Berechtigungsanfragen pauschal ablehnen; verifiziert durch Start der App ohne Fehler in der Konsole
-- [ ] 2.2 Reine Funktion für erlaubte externe URLs (nur `https:`) plus `setWindowOpenHandler`/`will-navigate`/`will-redirect`; verifiziert durch Unit-Tests für https, http, `file:`, `javascript:` und App-Herkunft
-- [ ] 2.3 CSP-`<meta>` in `index.html` gemäß design.md; verifiziert durch `npm run dev` ohne CSP-Verstöße in der DevTools-Konsole und `npm run build` + Start der gebauten App
-- [ ] 2.4 Typisierter IPC-Vertrag `src/shared/ipc.ts`, Preload-Bridge und `handle()`-Wrapper mit Absenderprüfung als reine Funktion; verifiziert durch Unit-Tests (eigenes Hauptfenster erlaubt, fremde Herkunft/Subframe abgelehnt) und einen `app:version`-Kanal, den die Oberfläche anzeigt
+- [x] 2.1 Fenster-`webPreferences` härten (sandbox, contextIsolation, kein nodeIntegration) und Berechtigungsanfragen pauschal ablehnen; verifiziert durch Start der App ohne Fehler in der Konsole
+- [x] 2.2 Reine Funktion für erlaubte externe URLs (nur `https:`) plus `setWindowOpenHandler`/`will-navigate`/`will-redirect`; verifiziert durch Unit-Tests für https, http, `file:`, `javascript:` und App-Herkunft
+- [x] 2.3 CSP-`<meta>` in `index.html` gemäß design.md; verifiziert durch `npm run dev` ohne CSP-Verstöße in der DevTools-Konsole und `npm run build` + Start der gebauten App
+- [x] 2.4 Typisierter IPC-Vertrag `src/shared/ipc.ts`, Preload-Bridge und `handle()`-Wrapper mit Absenderprüfung als reine Funktion; verifiziert durch Unit-Tests (eigenes Hauptfenster erlaubt, fremde Herkunft/Subframe abgelehnt) und einen `app:version`-Kanal, den die Oberfläche anzeigt
 
 ## 3. Start, Einzelinstanz, Log (app-shell)
 
-- [ ] 3.1 Einzelinstanz-Lock mit Fokussieren des bestehenden Fensters; verifiziert manuell: zweiter Start beendet sich, erstes Fenster kommt nach vorn
-- [ ] 3.2 Einfacher Datei-Logger `<userData>/logs/main.log`; verifiziert durch Log-Einträge nach einem Start
-- [ ] 3.3 Startablauf in fester Reihenfolge (Lock → Log → DB → IPC → Fenster) mit deutschem Fehlerdialog bei Startfehler; verifiziert manuell mit absichtlich defekter Migration: Dialog erscheint, Details im Log
+- [x] 3.1 Einzelinstanz-Lock mit Fokussieren des bestehenden Fensters; verifiziert manuell: zweiter Start beendet sich, erstes Fenster kommt nach vorn
+- [x] 3.2 Einfacher Datei-Logger `<userData>/logs/main.log`; verifiziert durch Log-Einträge nach einem Start
+- [x] 3.3 Startablauf in fester Reihenfolge (Lock → Log → DB → IPC → Fenster) mit deutschem Fehlerdialog bei Startfehler; verifiziert manuell mit absichtlich defekter Migration: Dialog erscheint, Details im Log
 
 ## 4. Lokale Datenbank (local-database)
 
-- [ ] 4.1 DB-Modul: Datei in `userData`, WAL, Fremdschlüssel; Drizzle-Schema mit Tabelle `secrets`; erste Migration mit `drizzle-kit generate`; Migrationen als `extraResources` konfigurieren; verifiziert durch Unit-Test: neue DB enthält Tabelle `secrets`
-- [ ] 4.2 Migrations-Runner: ausstehende Migrationen ermitteln, Sicherung per `db.backup()` nur bei bestehender DB mit ausstehender Migration, Aufräumen auf die neuesten 5; verifiziert durch Unit-Tests für: erste Installation (keine Sicherung), aktuelles Schema (keine Sicherung), neue Migration (Sicherung + Daten erhalten), 6 Sicherungen → 5
-- [ ] 4.3 Rollback bei fehlgeschlagener Migration; verifiziert durch Unit-Test mit absichtlich fehlerhafter Migration: Schema und Daten unverändert, Fehler enthält Sicherungspfad
+- [x] 4.1 DB-Modul: Datei in `userData`, WAL, Fremdschlüssel; Drizzle-Schema mit Tabelle `secrets`; erste Migration mit `drizzle-kit generate`; Migrationen als `extraResources` konfigurieren; verifiziert durch Unit-Test: neue DB enthält Tabelle `secrets`
+- [x] 4.2 Migrations-Runner: ausstehende Migrationen ermitteln, Sicherung per `db.backup()` nur bei bestehender DB mit ausstehender Migration, Aufräumen auf die neuesten 5; verifiziert durch Unit-Tests für: erste Installation (keine Sicherung), aktuelles Schema (keine Sicherung), neue Migration (Sicherung + Daten erhalten), 6 Sicherungen → 5
+- [x] 4.3 Rollback bei fehlgeschlagener Migration; verifiziert durch Unit-Test mit absichtlich fehlerhafter Migration: Schema und Daten unverändert, Fehler enthält Sicherungspfad
 
 ## 5. Geheimnis-Speicher (secret-storage)
 
-- [ ] 5.1 Main-Modul `secrets` mit `set`/`get`/`has`/`delete` über `safeStorage` und Tabelle `secrets`; Verfügbarkeit schließt Backend `basic_text` aus; verifiziert durch Unit-Tests mit gemocktem `safeStorage` (Roundtrip, Löschen, `basic_text` verweigert, Klartext nicht in DB-Datei)
-- [ ] 5.2 IPC-Kanäle `secrets:set`, `secrets:has`, `secrets:delete` (kein `get`); verifiziert durch Typecheck und Unit-Test, dass der Vertrag keinen Lese-Kanal enthält
+- [x] 5.1 Main-Modul `secrets` mit `set`/`get`/`has`/`delete` über `safeStorage` und Tabelle `secrets`; Verfügbarkeit schließt Backend `basic_text` aus; verifiziert durch Unit-Tests mit gemocktem `safeStorage` (Roundtrip, Löschen, `basic_text` verweigert, Klartext nicht in DB-Datei)
+- [x] 5.2 IPC-Kanäle `secrets:set`, `secrets:has`, `secrets:delete` (kein `get`); verifiziert durch Typecheck und Unit-Test, dass der Vertrag keinen Lese-Kanal enthält
 
 ## 6. Oberfläche (app-shell)
 
-- [ ] 6.1 Tailwind CSS v4 und shadcn/ui einrichten; verifiziert durch einen gestylten shadcn-Button im Build
-- [ ] 6.2 Layout mit Seitennavigation (Dashboard, Chat, Wissen, Einstellungen), Startbereich Dashboard, Platzhalter-Inhalte, App-Version in der Fußzeile; verifiziert manuell durch Klicken aller Einträge
-- [ ] 6.3 Playwright-E2E-Smoke-Test: Titel, Navigation, `window.require`/`window.process` undefiniert, Bridge exponiert genau die erwarteten Funktionen; verifiziert durch `npm run test:e2e` grün
+- [x] 6.1 Tailwind CSS v4 und shadcn/ui einrichten; verifiziert durch einen gestylten shadcn-Button im Build
+- [x] 6.2 Layout mit Seitennavigation (Dashboard, Chat, Wissen, Einstellungen), Startbereich Dashboard, Platzhalter-Inhalte, App-Version in der Fußzeile; verifiziert manuell durch Klicken aller Einträge
+- [x] 6.3 Playwright-E2E-Smoke-Test: Titel, Navigation, `window.require`/`window.process` undefiniert, Bridge exponiert genau die erwarteten Funktionen; verifiziert durch `npm run test:e2e` grün
 
 ## 7. CI und Repo-Sicherheit
 
