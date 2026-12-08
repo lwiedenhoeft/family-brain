@@ -1,0 +1,87 @@
+import { Button } from '@renderer/components/ui/button'
+import { Checkbox } from '@renderer/components/ui/checkbox'
+import { Label } from '@renderer/components/ui/label'
+import { useEffect, useState } from 'react'
+import type { Provider, Settings } from '../../../shared/settings'
+import { CrashReportInfo } from './crash-report-info'
+import { ProviderForm } from './provider-form'
+import { SyncFolderWarning } from './sync-warning'
+
+const STEPS = ['Willkommen', 'KI-Anbieter', 'Fehlerberichte', 'Fertig'] as const
+
+export function Onboarding({ settings, onDone }: { settings: Settings; onDone: () => void }): React.JSX.Element {
+  const [step, setStep] = useState(0)
+  const [provider, setProvider] = useState<Provider>(settings.provider)
+  const [keyReady, setKeyReady] = useState(false)
+  const [crashReports, setCrashReports] = useState(settings.crashReports)
+
+  useEffect(() => {
+    void window.api.llm.hasKey(provider).then(setKeyReady)
+  }, [provider])
+
+  const canContinue = step !== 1 || keyReady
+
+  async function finish(): Promise<void> {
+    await window.api.settings.update({ provider, crashReports, onboardingDone: true })
+    onDone()
+  }
+
+  return (
+    <div className="mx-auto flex h-screen max-w-2xl flex-col gap-6 p-8">
+      <ol className="flex gap-2 text-sm" aria-label="Fortschritt">
+        {STEPS.map((name, i) => (
+          <li key={name} aria-current={i === step ? 'step' : undefined} className={i === step ? 'font-semibold' : 'text-muted-foreground'}>
+            {i + 1}. {name}
+          </li>
+        ))}
+      </ol>
+
+      <h1 className="text-2xl font-semibold">{STEPS[step]}</h1>
+
+      <div className="flex-1 space-y-4 overflow-auto">
+        {step === 0 && (
+          <>
+            <p>
+              Willkommen bei Family Brain! In wenigen Schritten richten wir die App ein. Ihre Daten bleiben auf diesem
+              Rechner – nur für KI-Antworten wird der nötige Ausschnitt an den von Ihnen gewählten KI-Anbieter gesendet.
+            </p>
+            <SyncFolderWarning />
+          </>
+        )}
+        {step === 1 && (
+          <ProviderForm
+            initialProvider={provider}
+            onSaved={(p) => {
+              setProvider(p)
+              setKeyReady(true)
+            }}
+          />
+        )}
+        {step === 2 && (
+          <>
+            <p>Sie können uns helfen, Abstürze zu finden. Das ist freiwillig und jederzeit in den Einstellungen änderbar.</p>
+            <CrashReportInfo />
+            <div className="flex items-center gap-2">
+              <Checkbox id="crash-reports" checked={crashReports} onCheckedChange={(v) => setCrashReports(v === true)} />
+              <Label htmlFor="crash-reports">Anonyme Fehlerberichte senden, um die App zu verbessern</Label>
+            </div>
+          </>
+        )}
+        {step === 3 && <p>Alles eingerichtet. Viel Freude mit Family Brain!</p>}
+      </div>
+
+      <div className="flex justify-between">
+        <Button variant="outline" onClick={() => setStep(step - 1)} disabled={step === 0}>
+          Zurück
+        </Button>
+        {step < STEPS.length - 1 ? (
+          <Button onClick={() => setStep(step + 1)} disabled={!canContinue}>
+            Weiter
+          </Button>
+        ) : (
+          <Button onClick={finish}>Los geht’s</Button>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,6 +1,9 @@
-import { BookOpen, LayoutDashboard, MessageSquare, Settings, type LucideIcon } from 'lucide-react'
+import { BookOpen, LayoutDashboard, MessageSquare, Settings as SettingsIcon, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@renderer/components/ui/button'
+import type { Settings } from '../../shared/settings'
+import { Onboarding } from './features/onboarding'
+import { SettingsPage } from './features/settings-page'
 
 type Section = 'dashboard' | 'chat' | 'wissen' | 'einstellungen'
 
@@ -8,16 +11,23 @@ const sections: { id: Section; label: string; icon: LucideIcon }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'chat', label: 'Chat', icon: MessageSquare },
   { id: 'wissen', label: 'Wissen', icon: BookOpen },
-  { id: 'einstellungen', label: 'Einstellungen', icon: Settings }
+  { id: 'einstellungen', label: 'Einstellungen', icon: SettingsIcon }
 ]
 
-export default function App(): React.JSX.Element {
+export default function App(): React.JSX.Element | null {
   const [active, setActive] = useState<Section>('dashboard')
   const [version, setVersion] = useState('')
+  const [settings, setSettings] = useState<Settings | null>(null)
 
   useEffect(() => {
     void window.api.version().then(setVersion)
+    void window.api.settings.get().then(setSettings)
   }, [])
+
+  if (!settings) return null
+  if (!settings.onboardingDone) {
+    return <Onboarding settings={settings} onDone={() => void window.api.settings.get().then(setSettings)} />
+  }
 
   const current = sections.find((s) => s.id === active)!
 
@@ -39,9 +49,13 @@ export default function App(): React.JSX.Element {
         ))}
         <div className="mt-auto px-3 text-xs text-muted-foreground">Version {version}</div>
       </nav>
-      <main className="flex-1 p-8">
-        <h1 className="text-2xl font-semibold">{current.label}</h1>
-        <p className="mt-2 text-muted-foreground">Dieser Bereich ist noch in Arbeit.</p>
+      <main className="flex-1 overflow-auto p-8">
+        <h1 className="mb-6 text-2xl font-semibold">{current.label}</h1>
+        {active === 'einstellungen' ? (
+          <SettingsPage settings={settings} onChange={setSettings} />
+        ) : (
+          <p className="text-muted-foreground">Dieser Bereich ist noch in Arbeit.</p>
+        )}
       </main>
     </div>
   )

@@ -1,16 +1,13 @@
-import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import type { FamilyBrainApi } from '../src/shared/ipc'
+import { launch, onboardedProfile } from './helpers'
 
 let app: ElectronApplication
 let page: Page
 
 test.beforeAll(async () => {
   // Isolated profile so the test never touches a real family's data.
-  const userData = mkdtempSync(join(tmpdir(), 'fb-e2e-'))
-  app = await electron.launch({ args: ['.', `--user-data-dir=${userData}`] })
+  app = await launch(await onboardedProfile())
   page = await app.firstWindow()
 })
 
@@ -44,7 +41,10 @@ test('bridge exposes exactly the contracted functions', async () => {
     const api = (window as unknown as { api: FamilyBrainApi }).api
     return { top: Object.keys(api).sort(), secrets: Object.keys(api.secrets).sort() }
   })
-  expect(shape).toEqual({ top: ['secrets', 'version'], secrets: ['delete', 'has', 'set'] })
+  expect(shape).toEqual({
+    top: ['dataFolderWarning', 'llm', 'secrets', 'settings', 'version'],
+    secrets: ['delete', 'has', 'set']
+  })
 })
 
 test('version is shown via IPC', async () => {

@@ -60,3 +60,17 @@
     @apply bg-background text-foreground antialiased;
   }
 }
+
+:root {
+  --destructive: oklch(0.577 0.245 27.325);
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --input: var(--border);
+}
+
+@theme inline {
+  --color-destructive: var(--destructive);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-input: var(--input);
+}

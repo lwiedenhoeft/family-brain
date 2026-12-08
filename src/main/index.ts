@@ -6,7 +6,11 @@ import icon from '../../resources/icon.png?asset'
 import { MigrationError, openDatabase } from './db'
 import { createHandle } from './ipc'
 import { initLog, log } from './log'
+import { createLlm } from './ai'
 import { createSecretStore } from './secrets'
+import { createSettingsStore } from './settings'
+import { findSyncFolder } from './sync-folder'
+import { initCrashReports } from './telemetry'
 import { denyAllPermissions, hardenWindow } from './security'
 
 const rendererFile = join(__dirname, '../renderer/index.html')
@@ -73,11 +77,27 @@ async function start(): Promise<void> {
   if (backupPath) log.info(`Database backed up before migration: ${backupPath}`)
 
   const secrets = createSecretStore(db, safeStorage)
+  const settings = createSettingsStore(db)
+  const llm = createLlm(settings, secrets)
+
+  const crashReports = await initCrashReports({
+    consent: settings.getAll().crashReports,
+    dsn: import.meta.env.MAIN_VITE_SENTRY_DSN,
+    release: app.getVersion(),
+    getProvider: () => settings.getAll().provider
+  })
+  log.info(`Crash reports ${crashReports ? 'enabled' : 'disabled'}`)
+
   const handle = createHandle(() => mainWindow?.webContents.id, appUrl)
   handle('app:version', () => app.getVersion())
+  handle('app:dataFolderWarning', () => findSyncFolder(userData) ?? null)
   handle('secrets:set', (name, value) => secrets.set(name, value))
   handle('secrets:has', (name) => secrets.has(name))
   handle('secrets:delete', (name) => secrets.delete(name))
+  handle('settings:get', () => settings.getAll())
+  handle('settings:update', (patch) => settings.update(patch))
+  handle('llm:testKey', (provider, apiKey) => llm.testAndSaveKey(provider, apiKey))
+  handle('llm:hasKey', (provider) => llm.hasKey(provider))
 
   denyAllPermissions(session.defaultSession)
   mainWindow = createWindow()

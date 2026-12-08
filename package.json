@@ -29,8 +29,13 @@
     "test:e2e": "electron-vite build && playwright test"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.116",
+    "@ai-sdk/google": "^4.0.134",
+    "@ai-sdk/openai": "^4.0.131",
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
+    "@sentry/electron": "^8.5.0",
+    "ai": "^7.1.2",
     "better-sqlite3": "^13.2.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
