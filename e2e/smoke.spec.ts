@@ -93,3 +93,10 @@ test('window.open never creates an app window', async () => {
 test('permission requests are denied', async () => {
   expect(await page.evaluate(() => Notification.requestPermission())).toBe('denied')
 })
+
+test('closing during startup quits without an error dialog', async () => {
+  const quick = await electron.launch({ args: ['.', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'fb-e2e-'))}`] })
+  const win = await quick.firstWindow()
+  await win.close()
+  await quick.close()
+})
