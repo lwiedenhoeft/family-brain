@@ -14,7 +14,8 @@ export function isAppUrl(url: string, appUrl: string): boolean {
     return false
   }
   if (app.protocol === 'file:') {
-    return candidate.protocol === 'file:' && candidate.pathname === app.pathname
+    // Host matters too: file://other-host/... is a remote (UNC) file, not our bundle.
+    return candidate.protocol === 'file:' && candidate.host === app.host && candidate.pathname === app.pathname
   }
   return candidate.origin === app.origin
 }
@@ -46,11 +47,15 @@ export function isTrustedSender(
 }
 
 export function hardenWindow(win: BrowserWindow, appUrl: string): void {
-  const blockForeign = (event: Electron.Event, url: string): void => {
+  // A plain https link without target=_blank lands here, so it opens in the browser like one with it.
+  win.webContents.on('will-navigate', (event, url) => {
+    if (isAppUrl(url, appUrl)) return
+    event.preventDefault()
+    if (isAllowedExternalUrl(url)) void shell.openExternal(url)
+  })
+  win.webContents.on('will-redirect', (event, url) => {
     if (!isAppUrl(url, appUrl)) event.preventDefault()
-  }
-  win.webContents.on('will-navigate', blockForeign)
-  win.webContents.on('will-redirect', blockForeign)
+  })
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (isAllowedExternalUrl(url)) void shell.openExternal(url)
     return { action: 'deny' }

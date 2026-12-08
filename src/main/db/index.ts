@@ -16,7 +16,7 @@ export class MigrationError extends Error {
     readonly backupPath: string | undefined,
     readonly cause: unknown
   ) {
-    super(`Database migration failed${backupPath ? ` (backup: ${backupPath})` : ''}`)
+    super(`Database migration failed${backupPath ? ` (backup: ${backupPath})` : ''}`, { cause })
   }
 }
 

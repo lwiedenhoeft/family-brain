@@ -62,19 +62,23 @@ test('inline scripts are blocked by CSP', async () => {
 })
 
 test('network from renderer is blocked by CSP', async () => {
-  const result = await page.evaluate(() =>
-    fetch('https://example.org').then(
-      () => 'reached',
-      () => 'blocked'
-    )
+  // Assert the CSP violation itself; a failed fetch alone could also be CORS or no network.
+  const violation = await page.evaluate(
+    () =>
+      new Promise<{ directive: string; blocked: string }>((resolve) => {
+        document.addEventListener('securitypolicyviolation', (e) => resolve({ directive: e.effectiveDirective, blocked: e.blockedURI }), {
+          once: true
+        })
+        void fetch('https://example.org/probe').catch(() => undefined)
+      })
   )
-  expect(result).toBe('blocked')
+  expect(violation).toEqual({ directive: 'connect-src', blocked: 'https://example.org/probe' })
 })
 
 test('navigation to foreign URLs is blocked', async () => {
   const before = page.url()
   await page.evaluate(() => {
-    window.location.href = 'https://example.org'
+    window.location.href = 'http://example.org'
   })
   await page.waitForTimeout(500)
   expect(page.url()).toBe(before)

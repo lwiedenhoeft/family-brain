@@ -23,6 +23,9 @@ describe('isAppUrl', () => {
   test('prod: same file with hash is app', () => {
     expect(isAppUrl(`${prodApp}#chat`, prodApp)).toBe(true)
   })
+  test('prod: same path on another file host is foreign', () => {
+    expect(isAppUrl(prodApp.replace('file:///', 'file://attacker.example/'), prodApp)).toBe(false)
+  })
   test('prod: other local file is foreign', () => {
     expect(isAppUrl('file:///home/user/evil.html', prodApp)).toBe(false)
   })
