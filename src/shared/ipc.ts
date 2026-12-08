@@ -1,4 +1,5 @@
 import type { KeyTestResult, Provider, Settings } from './settings'
+import type { NoteSummary, SearchHit } from './vault'
 
 export type SecretSetResult = { ok: true } | { ok: false; reason: 'encryption-unavailable' }
 
@@ -14,6 +15,14 @@ export interface IpcContract {
   'llm:testKey': { args: [provider: Provider, apiKey: string]; result: KeyTestResult }
   'llm:hasKey': { args: [provider: Provider]; result: boolean }
   'llm:activate': { args: [provider: Provider]; result: boolean }
+  'vault:list': { args: []; result: NoteSummary[] }
+  'vault:read': { args: [id: string]; result: string }
+  'vault:create': { args: [title: string]; result: string }
+  'vault:write': { args: [id: string, content: string]; result: void }
+  'vault:delete': { args: [id: string]; result: void }
+  'vault:search': { args: [query: string]; result: SearchHit[] }
+  'vault:hasHistory': { args: [id: string]; result: boolean }
+  'vault:restorePrevious': { args: [id: string]; result: void }
 }
 
 export type IpcChannel = keyof IpcContract
@@ -28,7 +37,15 @@ export const IPC_CHANNELS = [
   'settings:update',
   'llm:testKey',
   'llm:hasKey',
-  'llm:activate'
+  'llm:activate',
+  'vault:list',
+  'vault:read',
+  'vault:create',
+  'vault:write',
+  'vault:delete',
+  'vault:search',
+  'vault:hasHistory',
+  'vault:restorePrevious'
 ] as const satisfies readonly IpcChannel[]
 
 export interface FamilyBrainApi {
@@ -47,5 +64,15 @@ export interface FamilyBrainApi {
     testKey(provider: Provider, apiKey: string): Promise<KeyTestResult>
     hasKey(provider: Provider): Promise<boolean>
     activate(provider: Provider): Promise<boolean>
+  }
+  vault: {
+    list(): Promise<NoteSummary[]>
+    read(id: string): Promise<string>
+    create(title: string): Promise<string>
+    write(id: string, content: string): Promise<void>
+    delete(id: string): Promise<void>
+    search(query: string): Promise<SearchHit[]>
+    hasHistory(id: string): Promise<boolean>
+    restorePrevious(id: string): Promise<void>
   }
 }

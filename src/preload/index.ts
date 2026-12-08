@@ -17,6 +17,16 @@ const api: FamilyBrainApi = {
     testKey: (provider, apiKey) => ipcRenderer.invoke('llm:testKey', provider, apiKey),
     hasKey: (provider) => ipcRenderer.invoke('llm:hasKey', provider),
     activate: (provider) => ipcRenderer.invoke('llm:activate', provider)
+  },
+  vault: {
+    list: () => ipcRenderer.invoke('vault:list'),
+    read: (id) => ipcRenderer.invoke('vault:read', id),
+    create: (title) => ipcRenderer.invoke('vault:create', title),
+    write: (id, content) => ipcRenderer.invoke('vault:write', id, content),
+    delete: (id) => ipcRenderer.invoke('vault:delete', id),
+    search: (query) => ipcRenderer.invoke('vault:search', query),
+    hasHistory: (id) => ipcRenderer.invoke('vault:hasHistory', id),
+    restorePrevious: (id) => ipcRenderer.invoke('vault:restorePrevious', id)
   }
 }
 

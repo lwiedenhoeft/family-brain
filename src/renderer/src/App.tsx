@@ -2,6 +2,7 @@ import { BookOpen, LayoutDashboard, MessageSquare, Settings as SettingsIcon, typ
 import { useEffect, useState } from 'react'
 import { Button } from '@renderer/components/ui/button'
 import type { Settings } from '../../shared/settings'
+import { KnowledgePage } from './features/knowledge'
 import { Onboarding } from './features/onboarding'
 import { SettingsPage } from './features/settings-page'
 
@@ -18,6 +19,7 @@ export default function App(): React.JSX.Element | null {
   const [active, setActive] = useState<Section>('dashboard')
   const [version, setVersion] = useState('')
   const [settings, setSettings] = useState<Settings | null>(null)
+  const [unsaved, setUnsaved] = useState(false)
 
   useEffect(() => {
     void window.api.version().then(setVersion)
@@ -41,7 +43,11 @@ export default function App(): React.JSX.Element | null {
             variant={id === active ? 'secondary' : 'ghost'}
             className="justify-start"
             aria-current={id === active ? 'page' : undefined}
-            onClick={() => setActive(id)}
+            onClick={() => {
+              if (id === active || (unsaved && !window.confirm('Ungespeicherte Änderungen verwerfen?'))) return
+              setUnsaved(false)
+              setActive(id)
+            }}
           >
             <Icon />
             {label}
@@ -53,6 +59,8 @@ export default function App(): React.JSX.Element | null {
         <h1 className="mb-6 text-2xl font-semibold">{current.label}</h1>
         {active === 'einstellungen' ? (
           <SettingsPage settings={settings} onChange={setSettings} />
+        ) : active === 'wissen' ? (
+          <KnowledgePage onDirtyChange={setUnsaved} />
         ) : (
           <p className="text-muted-foreground">Dieser Bereich ist noch in Arbeit.</p>
         )}

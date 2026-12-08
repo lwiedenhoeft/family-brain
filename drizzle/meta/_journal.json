@@ -15,6 +15,13 @@
       "when": 1796767400083,
       "tag": "0001_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796767862559,
+      "tag": "0002_notes_fts",
+      "breakpoints": true
     }
   ]
 }
