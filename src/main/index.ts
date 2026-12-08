@@ -11,6 +11,7 @@ import { createSecretStore } from './secrets'
 import { createSettingsStore } from './settings'
 import { findSyncFolder } from './sync-folder'
 import { initCrashReports } from './telemetry'
+import { createVault } from './vault'
 import { denyAllPermissions, hardenWindow } from './security'
 
 const rendererFile = join(__dirname, '../renderer/index.html')
@@ -70,7 +71,7 @@ async function start(): Promise<void> {
   const migrationsFolder = app.isPackaged
     ? join(process.resourcesPath, 'drizzle')
     : join(app.getAppPath(), 'drizzle')
-  const { db, backupPath } = await openDatabase({
+  const { db, sqlite, backupPath } = await openDatabase({
     file: join(userData, 'family-brain.db'),
     migrationsFolder,
     backupDir: join(userData, 'backups')
@@ -99,6 +100,17 @@ async function start(): Promise<void> {
   handle('settings:update', (patch) => settings.update(patch))
   handle('llm:testKey', (provider, apiKey) => llm.testAndSaveKey(provider, apiKey))
   handle('llm:hasKey', (provider) => llm.hasKey(provider))
+
+  // Everything the renderer writes is a user action; LLM writes go through the chat's approval flow.
+  const vault = createVault(join(userData, 'memory'), sqlite)
+  handle('vault:list', () => vault.list())
+  handle('vault:read', (id) => vault.read(id))
+  handle('vault:create', (title) => vault.create(title, 'user'))
+  handle('vault:write', (id, content) => vault.write(id, content, 'user'))
+  handle('vault:delete', (id) => vault.delete(id, 'user'))
+  handle('vault:search', (query) => vault.search(query))
+  handle('vault:hasHistory', (id) => vault.hasHistory(id))
+  handle('vault:restorePrevious', (id) => vault.restorePrevious(id, 'user'))
 
   denyAllPermissions(session.defaultSession)
   mainWindow = await createWindow()

@@ -43,6 +43,7 @@
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.89.0",
     "radix-ui": "^1.8.4",
+    "react-markdown": "^10.1.0",
     "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {

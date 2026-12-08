@@ -2,6 +2,7 @@ import { BookOpen, LayoutDashboard, MessageSquare, Settings as SettingsIcon, typ
 import { useEffect, useState } from 'react'
 import { Button } from '@renderer/components/ui/button'
 import type { Settings } from '../../shared/settings'
+import { KnowledgePage } from './features/knowledge'
 import { Onboarding } from './features/onboarding'
 import { SettingsPage } from './features/settings-page'
 
@@ -53,6 +54,8 @@ export default function App(): React.JSX.Element | null {
         <h1 className="mb-6 text-2xl font-semibold">{current.label}</h1>
         {active === 'einstellungen' ? (
           <SettingsPage settings={settings} onChange={setSettings} />
+        ) : active === 'wissen' ? (
+          <KnowledgePage />
         ) : (
           <p className="text-muted-foreground">Dieser Bereich ist noch in Arbeit.</p>
         )}
