@@ -16,6 +16,7 @@ import { createSettingsStore } from './settings'
 import { findSyncFolder } from './sync-folder'
 import { initCrashReports } from './telemetry'
 import { createVault } from './vault'
+import { createTaskStore } from './tasks'
 import { denyAllPermissions, hardenWindow } from './security'
 
 const rendererFile = join(__dirname, '../renderer/index.html')
@@ -140,18 +141,26 @@ async function start(): Promise<void> {
   // E2E tests swap in a scripted model; packaged builds ignore the variable.
   const useTestModel = !app.isPackaged && process.env['FAMILY_BRAIN_TEST_MODEL'] === '1'
   const uploads = createUploads(join(userData, 'uploads'))
-  const actions = createActionRegistry(vault)
+  const tasks = createTaskStore(db)
+  const actions = createActionRegistry(vault, tasks)
   const sendChat = createChat({
     getModel: () => (useTestModel ? createTestModel() : llm.getModel('fast')),
     getSettings: () => settings.getAll(),
     vault,
     actions,
-    uploads
+    uploads,
+    tasks
   })
   handle('chat:send', (history) => sendChat(history))
   handle('chat:upload', (name, bytes) => uploads.save(name, bytes))
   handle('actions:confirm', (id, edited) => actions.confirm(id, edited))
   handle('actions:discard', (id) => actions.discard(id))
+  handle('tasks:list', (includeDone) => tasks.list(includeDone))
+  handle('tasks:create', (draft) => tasks.create(draft))
+  handle('tasks:update', (id, draft) => tasks.update(id, draft))
+  handle('tasks:complete', (id) => tasks.complete(id))
+  handle('tasks:delete', (id) => tasks.delete(id))
+  handle('tasks:dueBuckets', () => tasks.dueBuckets())
 
   denyAllPermissions(session.defaultSession)
   // Assigned before loading: the renderer calls IPC while it initialises, and the sender check needs the id.

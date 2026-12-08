@@ -35,6 +35,14 @@ const api: FamilyBrainApi = {
   actions: {
     confirm: (id, edited) => ipcRenderer.invoke('actions:confirm', id, edited),
     discard: (id) => ipcRenderer.invoke('actions:discard', id)
+  },
+  tasks: {
+    list: (includeDone) => ipcRenderer.invoke('tasks:list', includeDone),
+    create: (draft) => ipcRenderer.invoke('tasks:create', draft),
+    update: (id, draft) => ipcRenderer.invoke('tasks:update', id, draft),
+    complete: (id) => ipcRenderer.invoke('tasks:complete', id),
+    delete: (id) => ipcRenderer.invoke('tasks:delete', id),
+    dueBuckets: () => ipcRenderer.invoke('tasks:dueBuckets')
   }
 }
 

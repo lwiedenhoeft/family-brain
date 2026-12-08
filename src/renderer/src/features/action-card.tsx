@@ -2,6 +2,7 @@ import { Button } from '@renderer/components/ui/button'
 import { Textarea } from '@renderer/components/ui/textarea'
 import { useState } from 'react'
 import type { ActionView } from '../../../shared/chat'
+import { dayText, recurrenceText } from './task-format'
 
 const STATUS_TEXT: Record<Exclude<ActionView['status'], 'pending'>, string> = {
   applied: 'Übernommen',
@@ -32,29 +33,39 @@ export function ActionCard({ action, onChange }: { action: ActionView; onChange:
   }
 
   const pending = action.status === 'pending'
+  const isTask = action.kind === 'task.create'
+  const original = isTask ? action.payload.title : action.payload.content
+
+  function confirm(): Promise<ActionView> {
+    if (edited === null) return window.api.actions.confirm(action.id)
+    return window.api.actions.confirm(
+      action.id,
+      action.kind === 'task.create' ? { ...action.payload, title: edited } : { target: action.payload.target, content: edited }
+    )
+  }
+
   return (
     <section aria-label="Vorschlag" className="space-y-3 rounded-lg border p-4">
       <p className="font-medium">{action.summary}</p>
       <p className="text-xs text-muted-foreground">
-        {action.kind === 'vault.create' ? `Neue Notiz „${action.payload.target}“` : `Notiz ${action.payload.target} ändern`}
+        {action.kind === 'task.create'
+          ? ['Neue Aufgabe', dayText(action.payload.due), recurrenceText(action.payload.recurrence)].filter(Boolean).join(' · ')
+          : action.kind === 'vault.create'
+            ? `Neue Notiz „${action.payload.target}“`
+            : `Notiz ${action.payload.target} ändern`}
       </p>
       {edited === null ? (
-        <pre className="max-h-48 overflow-auto rounded bg-muted p-2 text-sm whitespace-pre-wrap">{action.payload.content}</pre>
+        <pre className="max-h-48 overflow-auto rounded bg-muted p-2 text-sm whitespace-pre-wrap">{original}</pre>
       ) : (
-        <Textarea aria-label="Vorschlag bearbeiten" className="min-h-32 font-mono" value={edited} onChange={(e) => setEdited(e.target.value)} />
+        <Textarea aria-label="Vorschlag bearbeiten" className="min-h-20 font-mono" value={edited} onChange={(e) => setEdited(e.target.value)} />
       )}
       {pending ? (
         <div className="flex gap-2">
-          <Button
-            disabled={busy}
-            onClick={() =>
-              void decide(() => window.api.actions.confirm(action.id, edited === null ? undefined : { target: action.payload.target, content: edited }))
-            }
-          >
+          <Button disabled={busy} onClick={() => void decide(confirm)}>
             Bestätigen
           </Button>
           {edited === null && (
-            <Button variant="outline" disabled={busy} onClick={() => setEdited(action.payload.content)}>
+            <Button variant="outline" disabled={busy} onClick={() => setEdited(original)}>
               Bearbeiten
             </Button>
           )}

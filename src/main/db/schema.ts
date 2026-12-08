@@ -1,4 +1,5 @@
-import { blob, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import { blob, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
+import type { Recurrence } from '../../shared/tasks'
 
 export const secrets = sqliteTable('secrets', {
   name: text('name').primaryKey(),
@@ -8,4 +9,15 @@ export const secrets = sqliteTable('secrets', {
 export const settings = sqliteTable('settings', {
   key: text('key').primaryKey(),
   value: text('value').notNull()
+})
+
+export const tasks = sqliteTable('tasks', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  title: text('title').notNull(),
+  due: text('due'),
+  assignee: text('assignee', { enum: ['a', 'b', 'shared'] }).notNull(),
+  recurrence: text('recurrence', { mode: 'json' }).$type<Recurrence>(),
+  link: text('link'),
+  doneAt: text('done_at'),
+  createdAt: text('created_at').notNull()
 })

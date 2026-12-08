@@ -1,17 +1,23 @@
-export type ActionKind = 'vault.create' | 'vault.write'
+import type { TaskDraft } from './tasks'
+
 export type ActionStatus = 'pending' | 'applied' | 'auto-applied' | 'discarded'
 
-export interface ActionPayload {
+export interface NotePayload {
   /** Note id for vault.write, title for vault.create. */
   target: string
   content: string
 }
 
-export interface ActionView {
+export type ActionProposal =
+  | { kind: 'vault.create' | 'vault.write'; payload: NotePayload }
+  | { kind: 'task.create'; payload: TaskDraft }
+
+export type ActionKind = ActionProposal['kind']
+export type ActionPayload = ActionProposal['payload']
+
+export type ActionView = ActionProposal & {
   id: string
-  kind: ActionKind
   summary: string
-  payload: ActionPayload
   external: boolean
   status: ActionStatus
 }
