@@ -27,4 +27,4 @@
 
 ## 5. Abschluss
 
-- [ ] 5.1 Spec-Szenarien gegen Tests/manuelle Prüfung abgleichen, `openspec validate einrichtung-und-llm --strict`, CI grün; verifiziert durch PR-Beschreibung mit Tabelle
+- [x] 5.1 Spec-Szenarien gegen Tests/manuelle Prüfung abgleichen, `openspec validate einrichtung-und-llm --strict`, CI grün; verifiziert durch PR-Beschreibung mit Tabelle
