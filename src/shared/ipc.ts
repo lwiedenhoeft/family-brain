@@ -1,5 +1,6 @@
 import type { KeyTestResult, Provider, Settings } from './settings'
 import type { NoteSummary, SearchHit } from './vault'
+import type { ActionPayload, ActionView, ChatMessage, ChatResult, UploadResult } from './chat'
 
 export type SecretSetResult = { ok: true } | { ok: false; reason: 'encryption-unavailable' }
 
@@ -23,6 +24,10 @@ export interface IpcContract {
   'vault:search': { args: [query: string]; result: SearchHit[] }
   'vault:hasHistory': { args: [id: string]; result: boolean }
   'vault:restorePrevious': { args: [id: string]; result: void }
+  'chat:send': { args: [history: ChatMessage[]]; result: ChatResult }
+  'chat:upload': { args: [name: string, bytes: Uint8Array]; result: UploadResult }
+  'actions:confirm': { args: [id: string, edited?: ActionPayload]; result: ActionView }
+  'actions:discard': { args: [id: string]; result: ActionView }
 }
 
 export type IpcChannel = keyof IpcContract
@@ -45,7 +50,11 @@ export const IPC_CHANNELS = [
   'vault:delete',
   'vault:search',
   'vault:hasHistory',
-  'vault:restorePrevious'
+  'vault:restorePrevious',
+  'chat:send',
+  'chat:upload',
+  'actions:confirm',
+  'actions:discard'
 ] as const satisfies readonly IpcChannel[]
 
 export interface FamilyBrainApi {
@@ -74,5 +83,13 @@ export interface FamilyBrainApi {
     search(query: string): Promise<SearchHit[]>
     hasHistory(id: string): Promise<boolean>
     restorePrevious(id: string): Promise<void>
+  }
+  chat: {
+    send(history: ChatMessage[]): Promise<ChatResult>
+    upload(name: string, bytes: Uint8Array): Promise<UploadResult>
+  }
+  actions: {
+    confirm(id: string, edited?: ActionPayload): Promise<ActionView>
+    discard(id: string): Promise<ActionView>
   }
 }

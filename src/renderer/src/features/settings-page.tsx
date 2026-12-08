@@ -2,6 +2,7 @@ import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
 import { Input } from '@renderer/components/ui/input'
 import { Label } from '@renderer/components/ui/label'
+import { Switch } from '@renderer/components/ui/switch'
 import { useState } from 'react'
 import { DEFAULT_MODELS, type Settings, type Tier } from '../../../shared/settings'
 import { CrashReportInfo } from './crash-report-info'
@@ -13,6 +14,7 @@ const TIER_LABEL: Record<Tier, string> = { fast: 'Modell „schnell“', reasoni
 export function SettingsPage({ settings, onChange }: { settings: Settings; onChange: (s: Settings) => void }): React.JSX.Element {
   const [models, setModels] = useState(settings.models)
   const [saved, setSaved] = useState(false)
+  const [names, setNames] = useState(settings.profiles)
   const provider = settings.provider
 
   async function saveModels(): Promise<void> {
@@ -52,6 +54,39 @@ export function SettingsPage({ settings, onChange }: { settings: Settings; onCha
         ))}
         <Button onClick={saveModels}>Modelle speichern</Button>
         {saved && <p role="status">Gespeichert.</p>}
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="text-lg font-semibold">Familie</h2>
+        {(['a', 'b'] as const).map((id) => (
+          <div key={id} className="space-y-1">
+            <Label htmlFor={`profile-${id}`}>{id === 'a' ? 'Name Elternteil 1' : 'Name Elternteil 2'}</Label>
+            <Input id={`profile-${id}`} value={names[id]} onChange={(e) => setNames({ ...names, [id]: e.target.value })} />
+          </div>
+        ))}
+        <Button
+          onClick={async () =>
+            onChange(await window.api.settings.update({ profiles: { a: names.a.trim() || 'Elternteil A', b: names.b.trim() || 'Elternteil B' } }))
+          }
+        >
+          Namen speichern
+        </Button>
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="text-lg font-semibold">Änderungen durch die KI</h2>
+        <div className="flex items-center gap-3">
+          <Switch
+            id="auto-approve"
+            checked={settings.autoApproveLocal}
+            onCheckedChange={async (v) => onChange(await window.api.settings.update({ autoApproveLocal: v }))}
+          />
+          <Label htmlFor="auto-approve">Lokale Änderungen ohne Rückfrage übernehmen</Label>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Gilt nur für Notizen, die Sie selbst im Chat beauftragen. Sobald ein Foto oder Dokument angehängt ist und für alles, was den
+          Rechner verlässt (z. B. Kalender), fragt die App immer nach.
+        </p>
       </section>
 
       <section className="space-y-4">

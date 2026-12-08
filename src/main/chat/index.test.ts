@@ -1,6 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { MockLanguageModelV4 } from 'ai/test'
 import { beforeEach, expect, test } from 'vitest'
 import { DEFAULT_SETTINGS, type Settings } from '../../shared/settings'
 import { MissingKeyError } from '../ai'
@@ -68,4 +69,49 @@ test('system prompt names the active profile', () => {
   expect(p).toContain('Es schreibt gerade: Anna')
   expect(p).toContain('Anna und Ben')
   expect(p).toContain('2026')
+})
+
+test('model answers from the vault via the search and read tools', async () => {
+  const id = vault.create('Kinder', 'user')
+  vault.write(id, '# Kinder\n\nLena trägt Größe 32.', 'user')
+  const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } }
+  const step = (content: unknown[], finish: 'stop' | 'tool-calls') =>
+    ({ content, finishReason: { unified: finish, raw: finish }, usage, warnings: [] }) as unknown as Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>
+  const seen: string[] = []
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      const last = options.prompt.at(-1)!
+      if (last.role === 'tool') seen.push(JSON.stringify(last.content))
+      if (seen.length === 0) return step([{ type: 'tool-call', toolCallId: 'a', toolName: 'wissen_suchen', input: '{"query":"Lena Größe"}' }], 'tool-calls')
+      if (seen.length === 1) return step([{ type: 'tool-call', toolCallId: 'b', toolName: 'wissen_lesen', input: `{"id":"${id}"}` }], 'tool-calls')
+      return step([{ type: 'text', text: 'Lena trägt Größe 32.' }], 'stop')
+    }
+  })
+  const r = await chatWith({}, () => model)([{ role: 'user', text: 'Welche Schuhgröße hat Lena?' }])
+  expect(r).toMatchObject({ ok: true, text: 'Lena trägt Größe 32.', actions: [] })
+  expect(seen[0]).toContain(id)
+  expect(seen[1]).toContain('Größe 32')
+})
+
+test('invalid note id from the model becomes a tool error, not a crash', async () => {
+  const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } }
+  let toolResult = ''
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      const last = options.prompt.at(-1)!
+      if (last.role === 'tool') {
+        toolResult = JSON.stringify(last.content)
+        return { content: [{ type: 'text', text: 'ok' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }
+      }
+      return {
+        content: [{ type: 'tool-call', toolCallId: 'x', toolName: 'notiz_aendern', input: '{"id":"../../family-brain.db","inhalt":"x","zusammenfassung":"x"}' }],
+        finishReason: { unified: 'tool-calls', raw: 'tool-calls' },
+        usage,
+        warnings: []
+      }
+    }
+  })
+  const r = await chatWith({ autoApproveLocal: true }, () => model)([{ role: 'user', text: 'mach was' }])
+  expect(r).toMatchObject({ ok: true, actions: [] })
+  expect(toolResult).toContain('Ungültige Notiz-ID')
 })

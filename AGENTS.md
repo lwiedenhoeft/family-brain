@@ -6,7 +6,7 @@ Source of truth for scope and decisions: `projektbeschreibung_family_brain.md`. 
 - Dev app: `npm run dev`
 - Typecheck: `npm run typecheck` (covers `e2e/` too; `npm test` does not typecheck)
 - Unit tests: `npm test`, one file: `npx vitest run src/main/secrets.test.ts`
-- E2E (Electron + Playwright): `npm run test:e2e`
+- E2E (Electron + Playwright): `npm run test:e2e`. `launch(profile, { testModel: true })` in `e2e/helpers.ts` swaps the LLM for the scripted model in `src/main/ai/test-model.ts` (no network, no key).
 - New DB migration after editing `src/main/db/schema.ts`: `npm run db:generate -- --name <what>`
 - Add a shadcn component: `npx shadcn@latest add <name>` (aliases resolve via root `tsconfig.json`)
 
