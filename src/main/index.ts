@@ -43,17 +43,20 @@ function createWindow(): BrowserWindow {
 // Awaited so a missing renderer or dead dev server reaches the startup error dialog.
 // Closing the window mid-load also rejects; that is a normal quit, not a startup error.
 async function loadRenderer(win: BrowserWindow): Promise<void> {
-  // The load can reject (ERR_FAILED) before the window counts as destroyed, so track closing explicitly.
   let closing = false
   const markClosing = (): void => {
     closing = true
   }
   win.once('close', markClosing)
+  win.webContents.once('destroyed', markClosing)
   app.once('before-quit', markClosing)
   try {
     if (devUrl) await win.loadURL(devUrl)
     else await win.loadFile(rendererFile)
   } catch (error) {
+    // A window torn down mid-load rejects (ERR_FAILED) before any close event fires;
+    // give the teardown a moment so a normal quit is not reported as a startup error.
+    await new Promise((resolve) => setTimeout(resolve, 300))
     if (!closing && !win.isDestroyed()) throw error
   } finally {
     app.removeListener('before-quit', markClosing)
