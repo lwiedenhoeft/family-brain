@@ -29,7 +29,7 @@ const api: FamilyBrainApi = {
     restorePrevious: (id) => ipcRenderer.invoke('vault:restorePrevious', id)
   },
   chat: {
-    send: (history) => ipcRenderer.invoke('chat:send', history),
+    send: (history, rampupModule) => ipcRenderer.invoke('chat:send', history, rampupModule),
     upload: (name, bytes) => ipcRenderer.invoke('chat:upload', name, bytes)
   },
   actions: {
@@ -43,6 +43,9 @@ const api: FamilyBrainApi = {
     complete: (id) => ipcRenderer.invoke('tasks:complete', id),
     delete: (id) => ipcRenderer.invoke('tasks:delete', id),
     dueBuckets: () => ipcRenderer.invoke('tasks:dueBuckets')
+  },
+  voice: {
+    transcribe: (audio, mediaType) => ipcRenderer.invoke('voice:transcribe', audio, mediaType)
   },
   calendar: {
     status: () => ipcRenderer.invoke('calendar:status'),

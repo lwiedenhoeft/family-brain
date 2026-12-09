@@ -18,7 +18,7 @@ const usage = {
 
 /**
  * Deterministic stand-in for a provider, for E2E tests without network or keys.
- * "merk dir: <text>" → proposes a note; "aufgabe: <text>" → proposes a task; "termin: <text>" → proposes an event tomorrow 17:00; anything else → echoes.
+ * "merk dir: <text>" → proposes a note; "aufgabe: <text>" → proposes a task; "termin: <text>" → proposes an event tomorrow 17:00; "fertig" in ramp-up → closes the module; anything else → echoes.
  */
 export function createTestModel(): LanguageModel {
   return {
@@ -26,12 +26,21 @@ export function createTestModel(): LanguageModel {
     provider: 'test',
     modelId: 'scripted',
     supportedUrls: {},
-    async doGenerate(options: { prompt: Prompt }) {
+    async doGenerate(options: { prompt: Prompt; tools?: { name: string }[] }) {
       const last = options.prompt.at(-1)
       if (last?.role === 'tool') {
         return { content: [{ type: 'text', text: 'Ich habe es als Vorschlag notiert.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }
       }
       const text = lastUserText(options.prompt)
+      if (/^fertig/i.test(text) && options.tools?.some((t) => t.name === 'modul_abschliessen')) {
+        const input = JSON.stringify({ abschnitt: '## Essen & Haushalt\n\n- Lena: keine Nüsse', zusammenfassung: 'Abschnitt „Essen & Haushalt“ ergänzen' })
+        return {
+          content: [{ type: 'tool-call', toolCallId: 'call-4', toolName: 'modul_abschliessen', input }],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage,
+          warnings: []
+        }
+      }
       const event = text.match(/termin:?\s*(.+)/i)
       if (event) {
         const start = new Date()

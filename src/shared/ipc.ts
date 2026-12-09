@@ -1,6 +1,7 @@
 import type { KeyTestResult, Provider, Settings } from './settings'
 import type { NoteSummary, SearchHit } from './vault'
 import type { DueBuckets, Task, TaskDraft } from './tasks'
+import type { TranscribeResult } from './voice'
 import type { CalendarInfo, CalendarResult, CalendarStatus, EventView } from './calendar'
 import type { ActionPayload, ActionView, ChatMessage, ChatResult, UploadResult } from './chat'
 
@@ -26,7 +27,8 @@ export interface IpcContract {
   'vault:search': { args: [query: string]; result: SearchHit[] }
   'vault:hasHistory': { args: [id: string]; result: boolean }
   'vault:restorePrevious': { args: [id: string]; result: void }
-  'chat:send': { args: [history: ChatMessage[]]; result: ChatResult }
+  'chat:send': { args: [history: ChatMessage[], rampupModule?: number]; result: ChatResult }
+  'voice:transcribe': { args: [audio: Uint8Array, mediaType: string]; result: TranscribeResult }
   'chat:upload': { args: [name: string, bytes: Uint8Array]; result: UploadResult }
   'actions:confirm': { args: [id: string, edited?: ActionPayload]; result: ActionView }
   'actions:discard': { args: [id: string]; result: ActionView }
@@ -65,6 +67,7 @@ export const IPC_CHANNELS = [
   'vault:hasHistory',
   'vault:restorePrevious',
   'chat:send',
+  'voice:transcribe',
   'chat:upload',
   'actions:confirm',
   'actions:discard',
@@ -109,7 +112,7 @@ export interface FamilyBrainApi {
     restorePrevious(id: string): Promise<void>
   }
   chat: {
-    send(history: ChatMessage[]): Promise<ChatResult>
+    send(history: ChatMessage[], rampupModule?: number): Promise<ChatResult>
     upload(name: string, bytes: Uint8Array): Promise<UploadResult>
   }
   actions: {
@@ -123,6 +126,9 @@ export interface FamilyBrainApi {
     complete(id: number): Promise<Task | null>
     delete(id: number): Promise<void>
     dueBuckets(): Promise<DueBuckets>
+  }
+  voice: {
+    transcribe(audio: Uint8Array, mediaType: string): Promise<TranscribeResult>
   }
   calendar: {
     status(): Promise<CalendarStatus>

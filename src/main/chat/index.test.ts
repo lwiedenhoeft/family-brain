@@ -213,3 +213,24 @@ test('calendar tools without a connection answer instead of failing', async () =
   expect(r).toMatchObject({ ok: true, actions: [] })
   expect(m.results[0]).toContain('Kein Google-Kalender verbunden')
 })
+
+test('ramp-up module proposal always asks and marks the module on confirm', async () => {
+  const done: string[] = []
+  const actions = createActionRegistry(vault, { tasks, onApplied: (tag) => done.push(tag) })
+  const m = toolCallModel('modul_abschliessen', { abschnitt: '## Essen & Haushalt\n\n- Lena: keine Nüsse', zusammenfassung: 'Abschnitt ergänzen' })
+  const send = createChat({ getModel: () => m.model, getSettings: () => ({ ...DEFAULT_SETTINGS, autoApproveLocal: true }), vault, actions, uploads, tasks })
+  const r = await send([{ role: 'user', text: 'fertig' }], { rampupModule: 3 })
+  expect(r.ok && r.actions[0]!.status).toBe('pending')
+  expect(vault.read('familienkompass.md')).not.toContain('keine Nüsse')
+  await actions.confirm(r.ok ? r.actions[0]!.id : '')
+  expect(vault.read('familienkompass.md')).toMatch(/# Familienkompass[\s\S]*## Essen & Haushalt\n\n- Lena: keine Nüsse/)
+  expect(done).toEqual(['rampup:3'])
+})
+
+test('ramp-up prompt names the module; normal chat has no closing tool', async () => {
+  const s = { ...DEFAULT_SETTINGS }
+  expect(systemPrompt(s, new Date(), 2)).toContain('Wochenrhythmus & Engpässe')
+  const m = toolCallModel('modul_abschliessen', { abschnitt: 'x', zusammenfassung: 'x' })
+  const r = await chatWith({}, () => m.model)([{ role: 'user', text: 'x' }])
+  expect(r.ok && r.actions).toEqual([])
+})

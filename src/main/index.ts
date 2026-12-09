@@ -10,6 +10,7 @@ import { createHandle } from './ipc'
 import { formatError, initLog, log } from './log'
 import { createLlm } from './ai'
 import { createTestModel } from './ai/test-model'
+import { transcribeAudio } from './ai/transcribe'
 import { createActionRegistry } from './chat/actions'
 import { createChat } from './chat'
 import { createUploads } from './chat/uploads'
@@ -22,7 +23,7 @@ import { createTaskStore } from './tasks'
 import { createGoogleAccount } from './google/account'
 import { CalendarAuthError, createFakeCalendar, createGoogleCalendar, type CalendarApi } from './google/calendar'
 import { loginWithGoogle } from './google/oauth'
-import { denyAllPermissions, hardenWindow } from './security'
+import { hardenWindow, restrictPermissions } from './security'
 
 const rendererFile = join(__dirname, '../renderer/index.html')
 const devUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
@@ -192,6 +193,10 @@ async function start(): Promise<void> {
 
   const actions = createActionRegistry(vault, {
     tasks,
+    onApplied: (tag) => {
+      const n = Number(tag.match(/^rampup:(\d)$/)?.[1])
+      if (n) settings.update({ rampupDone: [...new Set([...settings.getAll().rampupDone, n])].sort() })
+    },
     createEvent: async (draft) => {
       const api = google.api()
       const target = settings.getAll().calendars.writeTo
@@ -208,7 +213,18 @@ async function start(): Promise<void> {
     tasks,
     calendar: () => google.api()
   })
-  handle('chat:send', (history) => sendChat(history))
+  handle('chat:send', (history, rampupModule) =>
+    sendChat(history, rampupModule && rampupModule >= 1 && rampupModule <= 5 ? { rampupModule } : {})
+  )
+  handle('voice:transcribe', (audio, mediaType) =>
+    useTestModel
+      ? Promise.resolve({ ok: true as const, text: 'Morgen Turnbeutel waschen' })
+      : transcribeAudio(
+          { provider: () => settings.getAll().provider, apiKey: (p) => llm.apiKey(p), getModel: () => llm.getModel('fast') },
+          audio,
+          mediaType
+        )
+  )
   handle('chat:upload', (name, bytes) => uploads.save(name, bytes))
   handle('actions:confirm', (id, edited) => actions.confirm(id, edited))
   handle('actions:discard', (id) => actions.discard(id))
@@ -235,7 +251,7 @@ async function start(): Promise<void> {
     return withCalendar((api) => api.listEvents(settings.getAll().calendars.visible, from.toISOString(), to.toISOString()))
   })
 
-  denyAllPermissions(session.defaultSession)
+  restrictPermissions(session.defaultSession, appUrl)
   // Assigned before loading: the renderer calls IPC while it initialises, and the sender check needs the id.
   mainWindow = createWindow()
   await loadRenderer(mainWindow)

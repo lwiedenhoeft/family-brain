@@ -7,6 +7,8 @@ import { MAX_UPLOAD_BYTES, type ActionView, type ChatMessage } from '../../../sh
 import type { LlmErrorKind } from '../../../shared/settings'
 import { ActionCard } from './action-card'
 import { LlmErrorNotice } from './llm-error'
+import { MicButton } from './mic-button'
+import type { Provider } from '../../../shared/settings'
 
 interface Turn extends ChatMessage {
   actions?: ActionView[]
@@ -33,7 +35,19 @@ export type ChatSession = ReturnType<typeof useChatSession>
 
 const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
 
-export function ChatPage({ session, onOpenSettings }: { session: ChatSession; onOpenSettings: () => void }): React.JSX.Element {
+export function ChatPage({
+  session,
+  onOpenSettings,
+  provider,
+  rampupModule,
+  placeholder = 'Fragen Sie etwas oder sagen Sie „Merk dir: …“.'
+}: {
+  session: ChatSession
+  onOpenSettings: () => void
+  provider: Provider
+  rampupModule?: number
+  placeholder?: string
+}): React.JSX.Element {
   const { turns, setTurns, input, setInput, attachments, setAttachments, error, setError } = session
   const [thinking, setThinking] = useState(false)
   const [uploading, setUploading] = useState(0)
@@ -72,7 +86,10 @@ export function ChatPage({ session, onOpenSettings }: { session: ChatSession; on
     setTurns(history)
     setThinking(true)
     setError(null)
-    const r = await window.api.chat.send(history.map(({ role, text, uploads, actions }) => ({ role, text, uploads, actionIds: actions?.map((a) => a.id) })))
+    const r = await window.api.chat.send(
+      history.map(({ role, text, uploads, actions }) => ({ role, text, uploads, actionIds: actions?.map((a) => a.id) })),
+      rampupModule
+    )
     setThinking(false)
     if (!r.ok && r.actions.length === 0) {
       // Nothing happened: drop the turn so the kept input can be retried.
@@ -90,7 +107,7 @@ export function ChatPage({ session, onOpenSettings }: { session: ChatSession; on
   return (
     <div className="flex h-full max-w-3xl flex-col gap-4">
       <div className="flex-1 space-y-4 overflow-auto" aria-live="polite">
-        {turns.length === 0 && <p className="text-muted-foreground">Fragen Sie etwas oder sagen Sie „Merk dir: …“.</p>}
+        {turns.length === 0 && <p className="text-muted-foreground">{placeholder}</p>}
         {turns.map((t, i) => (
           <div key={i} className={t.role === 'user' ? 'ml-12 rounded-lg bg-secondary p-3' : 'mr-12 space-y-3'}>
             {t.text && (
@@ -142,6 +159,7 @@ export function ChatPage({ session, onOpenSettings }: { session: ChatSession; on
         <Button variant="outline" size="icon" aria-label="Anhang hinzufügen" onClick={() => fileInput.current?.click()}>
           <Paperclip />
         </Button>
+        <MicButton provider={provider} onText={(t) => setInput((cur) => (cur ? `${cur} ${t}` : t))} onError={setUploadError} />
         <Textarea
           aria-label="Nachricht"
           placeholder="Nachricht an Family Brain …"

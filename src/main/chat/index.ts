@@ -1,6 +1,8 @@
-import { generateText, isStepCount, tool, type LanguageModel, type ModelMessage, type UserContent } from 'ai'
+import { generateText, isStepCount, tool, type ToolSet, type LanguageModel, type ModelMessage, type UserContent } from 'ai'
 import { z } from 'zod'
 import promptTemplate from '../../../resources/prompts/chief-of-staff.md?raw'
+import rampupTemplate from '../../../resources/prompts/skills/rampup-interviewer.md?raw'
+import { RAMPUP_MODULES } from '../../shared/rampup'
 import type { ActionProposal, ActionView, ChatMessage, ChatResult } from '../../shared/chat'
 import type { Settings } from '../../shared/settings'
 import { MissingKeyError } from '../ai'
@@ -28,9 +30,11 @@ export interface ChatDeps {
   now?: () => Date
 }
 
-export function systemPrompt(settings: Settings, now: Date): string {
+export function systemPrompt(settings: Settings, now: Date, rampupModule?: number): string {
   const profile = settings.activeProfile === 'shared' ? 'beide Eltern gemeinsam' : settings.profiles[settings.activeProfile]
-  return promptTemplate
+  const module = rampupModule ? RAMPUP_MODULES[rampupModule - 1] : undefined
+  const template = module ? rampupTemplate.replaceAll('{{module}}', module.title).replace('{{topic}}', module.topic) : promptTemplate
+  return template
     .replace('{{date}}', now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))
     .replace('{{profile}}', profile)
     .replaceAll('{{parentA}}', settings.profiles.a)
@@ -68,15 +72,20 @@ function toModelMessages(history: ChatMessage[], uploads: Uploads, actions: Acti
   })
 }
 
+export interface ChatMode {
+  /** 1-based ramp-up module; switches prompt and adds the module-closing tool. */
+  rampupModule?: number
+}
+
 export function createChat(deps: ChatDeps) {
-  return async function send(history: ChatMessage[]): Promise<ChatResult> {
+  return async function send(history: ChatMessage[], mode: ChatMode = {}): Promise<ChatResult> {
     const settings = deps.getSettings()
     const conversationHasUpload = history.some((m) => (m.uploads?.length ?? 0) > 0)
     const proposed: ActionView[] = []
 
-    const propose = async (proposal: ActionProposal, summary: string, external = false): Promise<string> => {
-      const auto = decideApproval({ external, autoApproveLocal: settings.autoApproveLocal, conversationHasUpload }) === 'auto'
-      const action = await deps.actions.propose(proposal, summary, { external, auto })
+    const propose = async (proposal: ActionProposal, summary: string, external = false, opts: { forceAsk?: boolean; tag?: string } = {}): Promise<string> => {
+      const auto = !opts.forceAsk && decideApproval({ external, autoApproveLocal: settings.autoApproveLocal, conversationHasUpload }) === 'auto'
+      const action = await deps.actions.propose(proposal, summary, { external, auto, tag: opts.tag })
       proposed.push(action)
       return auto ? 'Ausgeführt.' : 'Vorschlag erstellt, wartet auf Bestätigung der Familie.'
     }
@@ -178,12 +187,29 @@ export function createChat(deps: ChatDeps) {
       })
     }
 
+    const rampupTools: ToolSet = mode.rampupModule
+      ? {
+          modul_abschliessen: tool({
+            description: 'Schließt das Kennenlern-Modul ab: schlägt vor, den Abschnitt an den Familienkompass anzuhängen.',
+            inputSchema: z.object({ abschnitt: z.string().describe('Markdown, beginnt mit "## <Modul>"'), zusammenfassung: z.string() }),
+            execute: async ({ abschnitt, zusammenfassung }) => {
+              const current = deps.vault.read('familienkompass.md').trimEnd()
+              // Ramp-up writes the family's identity document: always confirmed, never auto-applied.
+              return propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: `${current}\n\n${abschnitt.trim()}\n` } }, zusammenfassung, false, {
+                forceAsk: true,
+                tag: `rampup:${mode.rampupModule}`
+              })
+            }
+          })
+        }
+      : {}
+
     try {
       const result = await generateText({
         model: deps.getModel(),
-        system: systemPrompt(settings, deps.now?.() ?? new Date()),
+        system: systemPrompt(settings, deps.now?.() ?? new Date(), mode.rampupModule),
         messages: toModelMessages(history, deps.uploads, deps.actions),
-        tools,
+        tools: { ...tools, ...rampupTools },
         stopWhen: isStepCount(6),
         maxRetries: 0
       })

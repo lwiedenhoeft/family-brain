@@ -79,8 +79,19 @@ export function hardenWindow(win: BrowserWindow, appUrl: string): void {
   })
 }
 
-// Later changes (e.g. voice input) allow individual permissions explicitly.
-export function denyAllPermissions(session: Session): void {
-  session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
-  session.setPermissionCheckHandler(() => false)
+/** Only the microphone, audio only, for our own UI (voice input). Everything else is denied. */
+export function isAllowedPermission(permission: string, origin: string, mediaTypes: readonly string[] | undefined, appUrl: string): boolean {
+  if (permission !== 'media' || !isAppUrl(origin, appUrl)) return false
+  return mediaTypes !== undefined && mediaTypes.length > 0 && mediaTypes.every((t) => t === 'audio')
+}
+
+export function restrictPermissions(session: Session, appUrl: string): void {
+  session.setPermissionRequestHandler((wc, permission, callback, details) => {
+    const media = 'mediaTypes' in details ? details.mediaTypes : undefined
+    callback(isAllowedPermission(permission, details.requestingUrl || wc?.getURL() || '', media, appUrl))
+  })
+  // Checks carry no media type; allow the audio check from our origin so getUserMedia can proceed to the request.
+  session.setPermissionCheckHandler((_wc, permission, origin, details) =>
+    isAllowedPermission(permission, origin, details.mediaType === 'audio' ? ['audio'] : [details.mediaType ?? 'unknown'], appUrl)
+  )
 }

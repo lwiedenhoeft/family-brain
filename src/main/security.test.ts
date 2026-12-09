@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 
 vi.mock('electron', () => ({ shell: { openExternal: vi.fn() }, dialog: { showMessageBox: vi.fn() } }))
 
-const { isAllowedExternalUrl, isAppUrl, isTrustedSender } = await import('./security')
+const { isAllowedExternalUrl, isAllowedPermission, isAppUrl, isTrustedSender } = await import('./security')
 
 const prodApp = 'file:///opt/family-brain/resources/app.asar/out/renderer/index.html'
 const devApp = 'http://localhost:5173'
@@ -57,5 +57,19 @@ describe('isTrustedSender', () => {
   })
   test('no main window yet is rejected', () => {
     expect(isTrustedSender(main, undefined, prodApp)).toBe(false)
+  })
+})
+
+describe('isAllowedPermission', () => {
+  test.each([
+    ['media', prodApp, ['audio'], true],
+    ['media', prodApp, ['video'], false],
+    ['media', prodApp, ['audio', 'video'], false],
+    ['media', prodApp, [], false],
+    ['media', 'https://evil.example', ['audio'], false],
+    ['notifications', prodApp, undefined, false],
+    ['geolocation', prodApp, undefined, false]
+  ] as const)('%s from %s %j → %s', (permission, origin, media, expected) => {
+    expect(isAllowedPermission(permission, origin, media as readonly string[] | undefined, prodApp)).toBe(expected)
   })
 })

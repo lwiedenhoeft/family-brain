@@ -14,6 +14,8 @@ export interface ActionTargets {
   tasks?: TaskStore
   /** Writes an event to the family's chosen calendar. */
   createEvent?: (draft: EventDraft) => Promise<unknown>
+  /** Called after an action carrying a tag was applied (e.g. `rampup:2` marks a ramp-up module done). */
+  onApplied?: (tag: string) => void
 }
 
 export function createActionRegistry(vault: Vault, targets: ActionTargets = {}) {
@@ -22,6 +24,7 @@ export function createActionRegistry(vault: Vault, targets: ActionTargets = {}) 
   const actions = new Map<string, ActionView>()
   // Note content at proposal time, to detect edits made in between.
   const baselines = new Map<string, string>()
+  const tags = new Map<string, string>()
 
   async function apply(action: ActionView): Promise<void> {
     switch (action.kind) {
@@ -59,9 +62,10 @@ export function createActionRegistry(vault: Vault, targets: ActionTargets = {}) 
   }
 
   return {
-    async propose(proposal: ActionProposal, summary: string, opts: { external: boolean; auto: boolean }): Promise<ActionView> {
+    async propose(proposal: ActionProposal, summary: string, opts: { external: boolean; auto: boolean; tag?: string }): Promise<ActionView> {
       const action = { ...proposal, id: randomUUID(), summary, external: opts.external, status: 'pending' } as ActionView
       actions.set(action.id, action)
+      if (opts.tag) tags.set(action.id, opts.tag)
       if (proposal.kind === 'vault.write') baselines.set(action.id, vault.read(proposal.payload.target))
       if (opts.auto) {
         await apply(action)
@@ -80,6 +84,8 @@ export function createActionRegistry(vault: Vault, targets: ActionTargets = {}) 
       await apply(final)
       const done = { ...final, status: 'applied' } as ActionView
       actions.set(id, done)
+      const tag = tags.get(id)
+      if (tag) targets.onApplied?.(tag)
       return { ...done }
     },
 
