@@ -22,13 +22,22 @@ export const createProviderModel: ModelFactory = (provider, apiKey, modelId) => 
   }
 }
 
-export function modelIdFor(settings: ReturnType<SettingsStore['getAll']>, provider: Provider, tier: Tier): string {
+export function modelIdFor(
+  settings: ReturnType<SettingsStore['getAll']>,
+  provider: Provider,
+  tier: Tier
+): string {
   return settings.models[provider][tier] || DEFAULT_MODELS[provider][tier]
 }
 
 export class MissingKeyError extends Error {}
 
-export function createLlm(settings: SettingsStore, secrets: SecretStore, factory: ModelFactory = createProviderModel) {
+export function createLlm(
+  settings: SettingsStore,
+  secrets: SecretStore,
+  factory: ModelFactory = createProviderModel,
+  keyTestMs = 20_000
+) {
   return {
     getModel(tier: Tier): LanguageModel {
       const s = settings.getAll()
@@ -39,10 +48,30 @@ export function createLlm(settings: SettingsStore, secrets: SecretStore, factory
 
     async testAndSaveKey(provider: Provider, apiKey: string): Promise<KeyTestResult> {
       const model = factory(provider, apiKey, modelIdFor(settings.getAll(), provider, 'fast'))
+      // 16 is OpenAI's minimum for max_output_tokens; lower values reject valid keys.
+      // A hung provider ends as 'unavailable' ("timeout" in the error) instead of an endless spinner.
+      const ping = (providerOptions?: {
+        google: { thinkingConfig: { thinkingLevel: 'minimal' } }
+      }) =>
+        generateText({
+          model,
+          prompt: 'ping',
+          maxOutputTokens: 16,
+          maxRetries: 0,
+          abortSignal: AbortSignal.timeout(keyTestMs),
+          providerOptions
+        })
       try {
-        // Spec: never retry on our own, the user decides.
-        // 16 is OpenAI's minimum for max_output_tokens; lower values reject valid keys.
-        await generateText({ model, prompt: 'ping', maxOutputTokens: 16, maxRetries: 0 })
+        if (provider !== 'gemini') await ping()
+        else {
+          // Flash thinks even before "ping"; a model rejecting the option gets one plain ping (the key was not judged yet, so no retry in the spec's sense).
+          await ping({ google: { thinkingConfig: { thinkingLevel: 'minimal' } } }).catch(
+            (error: unknown) => {
+              if (classifyLlmError(error) !== 'unknown') throw error
+              return ping()
+            }
+          )
+        }
       } catch (error) {
         return { ok: false, reason: classifyLlmError(error) }
       }

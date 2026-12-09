@@ -107,12 +107,12 @@ export function createMobileAccess(deps: MobileAccessDeps) {
     /** App start: sync right away instead of waiting for the next interval. */
     start: (): Promise<void> => syncNow(),
 
-    /** Scheduler tick: syncs when connected and the last run is older than five minutes. */
-    tick(): Promise<void> | undefined {
+    /** Syncs when connected and the last run is older than `minAgeMs` (scheduler: five minutes; window focus: less). */
+    tick(minAgeMs = INTERVAL_MS): Promise<void> | undefined {
       // During a login, or while waiting for one, retrying only repeats the auth failure.
       if (!active() || running || settingUp || problem === 'reauth') return undefined
       const last = deps.lastSync.get()
-      if (last && now().getTime() - Date.parse(last) < INTERVAL_MS) return undefined
+      if (last && now().getTime() - Date.parse(last) < minAgeMs) return undefined
       return syncNow()
     },
 

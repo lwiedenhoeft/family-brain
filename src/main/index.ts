@@ -463,6 +463,8 @@ async function start(): Promise<void> {
     void mobileAccess.start()
     const timer = setInterval(tick, 60_000)
     app.on('before-quit', () => clearInterval(timer))
+    // Phone changes only reach us by polling; looking at the app is when they matter.
+    app.on('browser-window-focus', () => void mobileAccess.tick(30_000))
   }
 
   restrictPermissions(session.defaultSession, appUrl, (wc) => wc === mainWindow?.webContents)

@@ -15,12 +15,20 @@ function setup(run: () => Promise<{ notices: SyncNotice[] }> = async () => ({ no
   let writing = false
   const deps: MobileAccessDeps = {
     auth: {
-      login: async (open) => (await open('https://notion.test/authorize'), (connected = true), { ok: true }),
+      login: async (open) => (
+        await open('https://notion.test/authorize'),
+        (connected = true),
+        { ok: true }
+      ),
       logout: async () => void ((connected = false), calls.logout++),
       connected: () => connected
     },
     table: () => fake.table,
-    sync: { run: async () => (calls.run++, run()), writing: () => writing, unlinkAll: () => void calls.unlink++ },
+    sync: {
+      run: async () => (calls.run++, run()),
+      writing: () => writing,
+      unlinkAll: () => void calls.unlink++
+    },
     lastSync: { get: () => last, set: (v) => void (last = v) },
     reset: () => void calls.reset++,
     log: () => undefined,
@@ -45,7 +53,11 @@ test('off until set up; setup syncs once; ticks sync every five minutes', async 
   expect(calls.run).toBe(0)
   await mobile.setup(() => undefined)
   expect(calls.run).toBe(1)
-  expect(mobile.status()).toMatchObject({ state: 'on', problem: null, lastSync: expect.any(String) })
+  expect(mobile.status()).toMatchObject({
+    state: 'on',
+    problem: null,
+    lastSync: expect.any(String)
+  })
   advance(4)
   expect(mobile.tick()).toBeUndefined()
   advance(1)
@@ -75,10 +87,14 @@ test('local edits are debounced into one run', async () => {
   expect(calls.run).toBe(2)
 })
 
-test('an edit during a run gets its own run; the sync\'s own writes do not', async () => {
+test("an edit during a run gets its own run; the sync's own writes do not", async () => {
   let release!: () => void
   let block = false
-  const { mobile, calls, setWriting } = setup(() => (block ? new Promise((r) => (release = () => r({ notices: [] }))) : Promise.resolve({ notices: [] })))
+  const { mobile, calls, setWriting } = setup(() =>
+    block
+      ? new Promise((r) => (release = () => r({ notices: [] })))
+      : Promise.resolve({ notices: [] })
+  )
   await mobile.setup(() => undefined)
   vi.useFakeTimers()
   block = true
@@ -97,7 +113,14 @@ test('an edit during a run gets its own run; the sync\'s own writes do not', asy
 })
 
 test('conflict notices stay until dismissed; invalid rows show per run', async () => {
-  const conflict: SyncNotice = { kind: 'conflict', title: 'T', field: 'due', kept: 'notion', desktop: 'a', notion: 'b' }
+  const conflict: SyncNotice = {
+    kind: 'conflict',
+    title: 'T',
+    field: 'due',
+    kept: 'notion',
+    desktop: 'a',
+    notion: 'b'
+  }
   const invalid: SyncNotice = { kind: 'invalid', title: 'X', reason: 'Titel fehlt' }
   let next: SyncNotice[] = [conflict, invalid]
   const { mobile } = setup(async () => ({ notices: next }))
@@ -155,7 +178,11 @@ test('stop works offline: local teardown happens even if Notion cannot remove th
 test('repair waits for a sync in flight instead of joining it', async () => {
   let release!: () => void
   let block = false
-  const { mobile, fake, calls } = setup(() => (block ? new Promise((r) => (release = () => r({ notices: [] }))) : Promise.resolve({ notices: [] })))
+  const { mobile, fake, calls } = setup(() =>
+    block
+      ? new Promise((r) => (release = () => r({ notices: [] })))
+      : Promise.resolve({ notices: [] })
+  )
   await mobile.setup(() => undefined)
   let repaired = 0
   fake.table.repair = async () => void repaired++
@@ -186,5 +213,15 @@ test('waiting for a new login pauses ticks; stop is refused while the browser lo
   finishLogin()
   await login
   expect(mobile.status()).toMatchObject({ state: 'on', problem: null })
+  expect(calls.run).toBe(2)
+})
+
+test('window focus syncs sooner than the five-minute tick, but not on every focus', async () => {
+  const { mobile, calls, advance } = setup()
+  await mobile.setup(() => undefined)
+  advance(0.25)
+  expect(mobile.tick(30_000)).toBeUndefined()
+  advance(0.5)
+  await mobile.tick(30_000)
   expect(calls.run).toBe(2)
 })
