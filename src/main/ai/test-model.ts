@@ -32,7 +32,7 @@ export function createTestModel(): LanguageModel {
         return { content: [{ type: 'text', text: 'Ich habe es als Vorschlag notiert.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }
       }
       const text = lastUserText(options.prompt)
-      if (text.includes('Wochenbriefing')) {
+      if (text.includes('"kalenderHinweis"')) {
         return { content: [{ type: 'text', text: 'Diese Woche: alles im Griff.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }
       }
       if (/^fertig/i.test(text) && options.tools?.some((t) => t.name === 'modul_abschliessen')) {

@@ -2,7 +2,7 @@ import { generateText, type LanguageModel } from 'ai'
 import { desc, eq } from 'drizzle-orm'
 import template from '../../../resources/prompts/skills/wochenbriefing.md?raw'
 import type { BriefingView } from '../../shared/briefing'
-import type { EventView } from '../../shared/calendar'
+import type { CalendarResult, EventView } from '../../shared/calendar'
 import type { LlmErrorKind, Settings } from '../../shared/settings'
 import { MissingKeyError } from '../ai'
 import { classifyLlmError } from '../ai/errors'
@@ -19,10 +19,16 @@ export interface BriefingDeps {
   getModel: () => LanguageModel
   getSettings: () => Settings
   tasks: TaskStore
-  /** Events of the next 7 days, or undefined without a working calendar. */
-  events: () => Promise<EventView[] | undefined>
+  /** Events of the next 7 days. */
+  events: () => Promise<CalendarResult<EventView[]>>
   now?: () => Date
 }
+
+const CALENDAR_NOTE = {
+  disconnected: 'Kein Google-Kalender verbunden.',
+  reauth: 'Die Verbindung zu Google muss erneuert werden.',
+  unavailable: 'Google-Kalender war nicht erreichbar.'
+} as const
 
 export function createBriefings(deps: BriefingDeps) {
   const now = (): Date => deps.now?.() ?? new Date()
@@ -33,27 +39,39 @@ export function createBriefings(deps: BriefingDeps) {
     const settings = deps.getSettings()
     const today = localToday(now())
     const open = deps.tasks.list(false)
-    const events = await deps.events().catch(() => undefined)
-    const prompt = template
-      .replace('{{date}}', now().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))
-      .replace('{{parentA}}', settings.profiles.a)
-      .replace('{{parentB}}', settings.profiles.b)
-      .replace('{{events}}', JSON.stringify(events ?? []))
-      .replace('{{overdue}}', JSON.stringify(open.filter((t) => t.due && t.due < today)))
-      .replace('{{upcoming}}', JSON.stringify(open.filter((t) => t.due && t.due >= today && t.due <= addDays(today, 7))))
-      .replace('{{calendarNote}}', events ? '' : 'Hinweis: Kein Google-Kalender verbunden – erwähne kurz, dass Termine fehlen.')
+    const events = await deps.events().catch((): CalendarResult<EventView[]> => ({ ok: false, reason: 'unavailable' }))
+    const vars: Record<string, string> = {
+      date: now().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+      parentA: settings.profiles.a,
+      parentB: settings.profiles.b
+    }
+    // One pass with a function: names can't inject placeholders or `$&` patterns.
+    const system = template.replace(/\{\{(\w+)\}\}/g, (_, k: string) => vars[k] ?? '')
+    const who = { a: settings.profiles.a, b: settings.profiles.b, shared: 'gemeinsam' } as const
+    // Only what the text needs leaves the machine: no ids, no calendar ids (often e-mail addresses).
+    const task = (t: (typeof open)[number]): object => ({ titel: t.title, faellig: t.due, zustaendig: who[t.assignee] })
+    // Data goes in the user message, instructions in system: event titles are third-party text.
+    const prompt = JSON.stringify({
+      termine: events.ok ? events.value.map((e) => ({ titel: e.title, beginn: e.start, ende: e.end, ganztaegig: e.allDay })) : [],
+      ueberfaellig: open.filter((t) => t.due && t.due < today).map(task),
+      faellig: open.filter((t) => t.due && t.due >= today && t.due <= addDays(today, 7)).map(task),
+      kalenderHinweis: events.ok ? null : CALENDAR_NOTE[events.reason]
+    })
 
     let text: string | null = null
     let error: LlmErrorKind | null = null
     try {
-      text = (await generateText({ model: deps.getModel(), prompt, maxRetries: 0 })).text.trim()
+      text = (await generateText({ model: deps.getModel(), system, prompt, maxRetries: 0 })).text.trim() || null
+      if (!text) error = 'unknown'
     } catch (e) {
       error = e instanceof MissingKeyError ? 'no-key' : classifyLlmError(e)
     }
     const stamp = now().toISOString()
     // last_run is set even on failure: a missing key must not trigger a retry every minute.
-    deps.db.insert(jobs).values({ name: JOB, lastRun: stamp }).onConflictDoUpdate({ target: jobs.name, set: { lastRun: stamp } }).run()
-    return toView(deps.db.insert(briefings).values({ createdAt: stamp, text, error }).returning().get())
+    return deps.db.transaction((tx) => {
+      tx.insert(jobs).values({ name: JOB, lastRun: stamp }).onConflictDoUpdate({ target: jobs.name, set: { lastRun: stamp } }).run()
+      return toView(tx.insert(briefings).values({ createdAt: stamp, text, error }).returning().get())
+    })
   }
 
   return {
@@ -64,6 +82,8 @@ export function createBriefings(deps: BriefingDeps) {
     },
 
     async tick(): Promise<BriefingView | undefined> {
+      // Before setup there is no key yet; running now would only store a 'no-key' card and skip the week.
+      if (!deps.getSettings().onboardingDone) return undefined
       const row = deps.db.select().from(jobs).where(eq(jobs.name, JOB)).get()
       const s = deps.getSettings().briefing
       if (!isDue(now(), row ? new Date(row.lastRun) : null, s)) return undefined

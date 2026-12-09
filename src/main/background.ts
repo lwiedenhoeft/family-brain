@@ -5,18 +5,22 @@ import { join } from 'node:path'
 
 export const HIDDEN_ARG = '--hidden'
 
+/** Desktop Entry spec: quote-escape the argument, then string-escape the value (so `\` becomes four), `%` doubles. */
 export function linuxDesktopEntry(execPath: string): string {
-  return ['[Desktop Entry]', 'Type=Application', 'Name=Family Brain', `Exec="${execPath}" ${HIDDEN_ARG}`, 'X-GNOME-Autostart-enabled=true', ''].join('\n')
+  if (/[\r\n]/.test(execPath)) throw new Error('Executable path contains a line break')
+  const arg = execPath.replace(/[\\"`$]/g, (c) => `\\${c}`)
+  const exec = `"${arg}" ${HIDDEN_ARG}`.replace(/\\/g, '\\\\').replace(/%/g, '%%')
+  return ['[Desktop Entry]', 'Type=Application', 'Name=Family Brain', `Exec=${exec}`, 'X-GNOME-Autostart-enabled=true', ''].join('\n')
 }
 
 /** Electron's login items do nothing on Linux, so a .desktop file in ~/.config/autostart is used there. */
 export function setAutostart(enabled: boolean): void {
   if (!app.isPackaged) return
   if (process.platform === 'linux') {
-    const dir = join(homedir(), '.config', 'autostart')
+    const dir = join(process.env['XDG_CONFIG_HOME'] || join(homedir(), '.config'), 'autostart')
     const file = join(dir, 'family-brain.desktop')
     // AppImages run from a temp mount; APPIMAGE points at the real file.
-    const exec = process.env['APPIMAGE'] ?? process.execPath
+    const exec = process.env['APPIMAGE'] || process.execPath
     if (enabled) {
       mkdirSync(dir, { recursive: true })
       writeFileSync(file, linuxDesktopEntry(exec))
@@ -28,14 +32,17 @@ export function setAutostart(enabled: boolean): void {
 
 let quitting = false
 
+/** Brings the window back from the tray, the taskbar or a hidden autostart. */
+export function showWindow(win: BrowserWindow | undefined): void {
+  if (!win || win.isDestroyed()) return
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+
 /** Closing the window hides it; the app keeps running for scheduled jobs until "Beenden". */
 export function setupTray(getWindow: () => BrowserWindow | undefined, iconPath: string): Tray {
-  const show = (): void => {
-    const win = getWindow()
-    if (!win) return
-    win.show()
-    win.focus()
-  }
+  const show = (): void => showWindow(getWindow())
   const tray = new Tray(nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 }))
   tray.setToolTip('Family Brain')
   tray.setContextMenu(
