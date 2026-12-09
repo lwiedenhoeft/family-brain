@@ -33,9 +33,11 @@ export async function loopbackLogin<T>({ start, exchange, openBrowser, timeoutMs
         clearTimeout(timer)
         resolve(r)
       }
-      // Resolve only after the page is flushed: the finally below closes all connections.
+      // Resolve only after the page is flushed (the finally below closes all connections), or right away if the browser is gone.
       const reply = (res: ServerResponse, status: number, text: string, r: LoopbackResult<T>): void => {
-        res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE(text), () => finish(r))
+        if (res.destroyed) return finish(r)
+        res.once('close', () => finish(r))
+        res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' }).end(PAGE(text))
       }
 
       server = createServer((req, res) => {

@@ -62,7 +62,7 @@ const provider = (accessToken: string): OAuthClientProvider => ({
 })
 
 test('tool text comes back; a tool error becomes an exception', async () => {
-  const call = connectNotionMcp(await startServer('t1'), provider('t1'), '0.0.0')
+  const { call } = connectNotionMcp(await startServer('t1'), provider('t1'), '0.0.0')
   expect(await call('echo', {})).toBe('{"ok":true}')
   await expect(call('broken', {})).rejects.toThrow('broken: Could not find page')
   // The session is rebuilt after a failure.
@@ -70,7 +70,7 @@ test('tool text comes back; a tool error becomes an exception', async () => {
 })
 
 test('a rejected token surfaces as NotionAuthError', async () => {
-  const call = connectNotionMcp(await startServer('valid'), provider('expired'), '0.0.0')
+  const { call } = connectNotionMcp(await startServer('valid'), provider('expired'), '0.0.0')
   await expect(call('echo', {})).rejects.toThrow(NotionAuthError)
 })
 
@@ -78,7 +78,7 @@ test('an expired access token is refreshed silently and the new grant is stored'
   const url = await startServer('fresh')
   const secrets = memorySecrets()
   secrets.set('notion:oauth', JSON.stringify({ client: { client_id: 'c' }, tokens: { access_token: 'stale', refresh_token: 'r1', token_type: 'Bearer' } }))
-  const call = connectNotionMcp(url, createNotionAuth({ secrets, serverUrl: url }).sessionProvider(), '0.0.0')
+  const { call } = connectNotionMcp(url, createNotionAuth({ secrets, serverUrl: url }).sessionProvider(), '0.0.0')
   expect(await call('echo', {})).toBe('{"ok":true}')
   expect(JSON.parse(secrets.get('notion:oauth')!).tokens).toMatchObject({ access_token: 'fresh', refresh_token: 'r2' })
 })
@@ -87,6 +87,19 @@ test('a refresh token Notion no longer accepts means a new login', async () => {
   const url = await startServer('fresh')
   const secrets = memorySecrets()
   secrets.set('notion:oauth', JSON.stringify({ client: { client_id: 'c' }, tokens: { access_token: 'stale', refresh_token: 'revoked', token_type: 'Bearer' } }))
-  const call = connectNotionMcp(url, createNotionAuth({ secrets, serverUrl: url }).sessionProvider(), '0.0.0')
+  const notion = createNotionAuth({ secrets, serverUrl: url })
+  const { call } = connectNotionMcp(url, notion.sessionProvider(), '0.0.0')
   await expect(call('echo', {})).rejects.toThrow(NotionAuthError)
+  // Mobile access stays on and asks for a new login instead of silently switching off.
+  expect(notion.connected()).toBe(true)
+})
+
+test('a tool error after a silent refresh is not mistaken for an expired login', async () => {
+  const url = await startServer('fresh')
+  const secrets = memorySecrets()
+  secrets.set('notion:oauth', JSON.stringify({ client: { client_id: 'c' }, tokens: { access_token: 'stale', refresh_token: 'r1', token_type: 'Bearer' } }))
+  const { call } = connectNotionMcp(url, createNotionAuth({ secrets, serverUrl: url }).sessionProvider(), '0.0.0')
+  const error = await call('broken', {}).catch((e: unknown) => e)
+  expect(error).toBeInstanceOf(Error)
+  expect(error).not.toBeInstanceOf(NotionAuthError)
 })

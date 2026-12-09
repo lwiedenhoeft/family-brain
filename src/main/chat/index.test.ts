@@ -33,7 +33,7 @@ const chatWith = (settings: Partial<Settings> = {}, getModel = createTestModel) 
 
 test('plain question gets an answer without actions', async () => {
   const r = await chatWith()([{ role: 'user', text: 'Hallo' }])
-  expect(r).toEqual({ ok: true, text: 'Test-Antwort auf: Hallo', actions: [] })
+  expect(r).toEqual({ ok: true, text: 'Test-Antwort auf: Hallo', actions: [], external: false })
 })
 
 test('tool call becomes a pending action; nothing written yet', async () => {
@@ -64,7 +64,7 @@ test('missing key maps to no-key', async () => {
   const r = await chatWith({}, () => {
     throw new MissingKeyError('none')
   })([{ role: 'user', text: 'Hallo' }])
-  expect(r).toEqual({ ok: false, reason: 'no-key', actions: [] })
+  expect(r).toEqual({ ok: false, reason: 'no-key', actions: [], external: false })
 })
 
 test('system prompt names the active profile', async () => {
@@ -324,4 +324,15 @@ test('a task title edited in Notion is external content: later proposals in that
   const r = await send([{ role: 'user', text: 'Was ist offen?' }])
   expect(r.ok && r.actions.map((a) => a.status)).toEqual(['pending'])
   expect(vault.read('familienkompass.md')).toBe(before)
+})
+
+test('external content read in an earlier turn still makes proposals ask', async () => {
+  const m = sequenceModel([['notiz_aendern', { id: 'familienkompass.md', inhalt: 'gekapert', zusammenfassung: 'x' }]])
+  const send = chatWith({ autoApproveLocal: true }, () => m.model)
+  const r = await send([
+    { role: 'user', text: 'Was ist offen?' },
+    { role: 'assistant', text: 'Drei Aufgaben.', external: true },
+    { role: 'user', text: 'Dann mach das' }
+  ])
+  expect(r.ok && r.actions.map((a) => a.status)).toEqual(['pending'])
 })

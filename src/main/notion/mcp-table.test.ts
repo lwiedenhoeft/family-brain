@@ -1,13 +1,13 @@
 import { expect, test } from 'vitest'
 import fixtures from './fixtures/notion-mcp.json'
 import { createMcpTable, parseRows, parseSchema, schemaDdl, schemaProblems, NotionFormatError, type McpCall } from './mcp-table'
-import { NotionSchemaError } from './table'
+import { NotionLimitError, NotionSchemaError } from './table'
 
 // Fixtures are real mcp.notion.com answers (recorded 2026-12-09, ids replaced).
 
 const DS = '11111111-2222-3333-4444-555555555555'
 
-function replay(overrides: Partial<Record<string, string>> = {}) {
+function replay(overrides: Partial<Record<string, string>> = {}, names = { a: 'Anna', b: 'Ben' }) {
   const calls: [string, Record<string, unknown>][] = []
   const answers: Record<string, string> = {
     'notion-create-database': fixtures.createDatabase,
@@ -24,7 +24,7 @@ function replay(overrides: Partial<Record<string, string>> = {}) {
     return answers[tool]!
   }
   let stored: string | null = null
-  const table = createMcpTable({ call, names: () => ({ a: 'Anna', b: 'Ben' }), dataSource: { get: () => stored, set: (id) => void (stored = id) } })
+  const table = createMcpTable({ call, names: () => names, dataSource: { get: () => stored, set: (id) => void (stored = id) } })
   return { table, calls, stored: () => stored }
 }
 
@@ -88,6 +88,29 @@ test('a renamed or retyped column stops the sync; repair re-adds it and refreshe
 
 test('unknown answers and more than 100 rows stop instead of syncing wrong data', () => {
   expect(() => parseRows('{"rows": []}')).toThrow(NotionFormatError)
-  expect(() => parseRows(JSON.stringify({ results: [], has_more: true }))).toThrow('More than 100 rows')
+  expect(() => parseRows(JSON.stringify({ results: [], has_more: true }))).toThrow(NotionLimitError)
   expect(() => parseSchema('{"result": "no state here"}')).toThrow(NotionFormatError)
+  expect(() => parseSchema('{"result": "<data-source-state>{broken</data-source-state>"}')).toThrow(NotionFormatError)
+  const row = JSON.parse(fixtures.queryRows).results[1]
+  expect(() => parseRows(JSON.stringify({ results: [{ ...row, Erledigt: true }] }))).toThrow('Unknown checkbox value')
+  expect(() => parseRows(JSON.stringify({ results: [{ ...row, Geändert: undefined }] }))).toThrow('Row without edit time')
+})
+
+test('a page id that is not a Notion id is rejected', async () => {
+  const r = replay({ 'notion-create-pages': JSON.stringify({ pages: [{ id: '' }] }) })
+  await expect(r.table.create({ title: 'x', due: null, assignee: 'Anna', done: false, recurrence: '', fbId: '1' })).rejects.toThrow(NotionFormatError)
+})
+
+test('repair keeps names rows still carry, quotes names and escapes a foreign title column', async () => {
+  const original = JSON.parse(fixtures.fetchDataSource) as { text: string }
+  const schema = parseSchema(fixtures.fetchDataSource)
+  const renamed = { ...schema, 'Was "genau"': schema['Aufgabe']! }
+  delete (renamed as Record<string, unknown>)['Aufgabe']
+  const text = original.text.replace(/<data-source-state>[\s\S]*?<\/data-source-state>/, () => `<data-source-state>\n${JSON.stringify({ schema: renamed })}\n</data-source-state>`)
+  const r = replay({ 'notion-fetch': JSON.stringify({ ...original, text }) }, { a: "Anna O'Connor", b: 'Ben' })
+  await r.table.repair()
+  expect(r.calls.at(-1)?.[1]).toEqual({
+    data_source_id: DS,
+    statements: `RENAME COLUMN "Was ""genau""" TO "Aufgabe"; ALTER COLUMN "Zuständig" SET SELECT('Anna O''Connor', 'Ben', 'Gemeinsam', 'Anna')`
+  })
 })

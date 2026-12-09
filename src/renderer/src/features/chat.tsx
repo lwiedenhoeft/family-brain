@@ -93,7 +93,7 @@ export function ChatPage({
     setThinking(true)
     setError(null)
     const r = await window.api.chat.send(
-      history.map(({ role, text, uploads, actions }) => ({ role, text, uploads, actionIds: actions?.map((a) => a.id) })),
+      history.map(({ role, text, uploads, actions, external }) => ({ role, text, uploads, external, actionIds: actions?.map((a) => a.id) })),
       rampupModule
     )
     setThinking(false)
@@ -106,7 +106,7 @@ export function ChatPage({
     // Clear only what was sent; text typed or files attached while waiting stay.
     setInput((current) => (current.trim() === text ? '' : current))
     setAttachments((current) => current.filter((a) => !sentIds.includes(a.id)))
-    setTurns([...history, { role: 'assistant', text: r.ok ? r.text : '', actions: r.actions }])
+    setTurns([...history, { role: 'assistant', text: r.ok ? r.text : '', actions: r.actions, external: r.external }])
     if (!r.ok) setError(r.reason)
   }
 

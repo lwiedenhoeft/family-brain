@@ -29,6 +29,9 @@ export interface DueBuckets {
   today: Task[]
 }
 
+/** Same limit on the desktop and for rows coming from Notion, so an exported title always comes back valid. */
+export const MAX_TITLE = 200
+
 /** The task fields mirrored to Notion. */
 export interface SyncedFields {
   title: string

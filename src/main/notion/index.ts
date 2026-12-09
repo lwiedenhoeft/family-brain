@@ -1,8 +1,8 @@
-import type { MobileSetupResult, MobileStatus, SyncNotice, MobileProblem } from '../../shared/mobile'
+import type { MobileSetupResult, MobileStatus, MobileStopResult, SyncNotice, MobileProblem } from '../../shared/mobile'
 import type { NotionLoginResult } from './auth'
 import { NotionAuthError } from './auth'
 import type { NotionSync } from './sync'
-import { NotionSchemaError, type NotionTaskTable } from './table'
+import { NotionFormatError, NotionLimitError, NotionSchemaError, type NotionTaskTable } from './table'
 
 const INTERVAL_MS = 5 * 60_000
 const DEBOUNCE_MS = 5_000
@@ -12,76 +12,156 @@ export interface MobileAccessDeps {
   table: () => NotionTaskTable
   sync: NotionSync
   lastSync: { get: () => string | null; set: (iso: string | null) => void }
+  /** Forgets local Notion state on stop: the database id and the open MCP session. */
+  reset: () => Promise<void> | void
   log: (message: string) => void
   now?: () => Date
 }
 
 const problemOf = (error: unknown): MobileProblem =>
-  error instanceof NotionAuthError ? 'reauth' : error instanceof NotionSchemaError ? 'schema' : 'unavailable'
+  error instanceof NotionAuthError
+    ? 'reauth'
+    : error instanceof NotionSchemaError
+      ? 'schema'
+      : error instanceof NotionLimitError
+        ? 'too-many'
+        : error instanceof NotionFormatError
+          ? 'format'
+          : 'unavailable'
 
 /** Mobile access via the family's Notion: login, when to sync, and what the settings page shows. */
 export function createMobileAccess(deps: MobileAccessDeps) {
   const now = (): Date => deps.now?.() ?? new Date()
   let running: Promise<void> | undefined
-  let notices: SyncNotice[] = []
+  let invalid: SyncNotice[] = []
+  // Conflicts resolve within one run; they stay until the family has seen and dismissed them.
+  let conflicts: SyncNotice[] = []
   let problem: MobileProblem | null = null
   let debounce: ReturnType<typeof setTimeout> | undefined
+  let changedWhileRunning = false
+  let stopping = false
+  let settingUp = false
 
-  // One run at a time: two overlapping runs would both import the same new row.
-  const syncNow = (): Promise<void> =>
-    (running ??= (async () => {
+  const active = (): boolean => deps.auth.connected() && !stopping
+
+  // One job at a time (sync or repair): two overlapping runs would both import the same new row,
+  // and two concurrent token refreshes would burn the single-use refresh token.
+  const exclusive = (job: () => Promise<void>): Promise<void> => {
+    if (!active()) return Promise.resolve()
+    return (running ??= (async () => {
       try {
-        notices = (await deps.sync.run()).notices
+        await job()
         problem = null
-        deps.lastSync.set(now().toISOString())
       } catch (error) {
         problem = problemOf(error)
         deps.log(`Notion sync failed: ${String(error)}`)
       }
-    })().finally(() => (running = undefined)))
+    })().finally(() => {
+      running = undefined
+      if (changedWhileRunning) {
+        changedWhileRunning = false
+        schedule()
+      }
+    }))
+  }
+
+  const sync = async (): Promise<void> => {
+    const notices = (await deps.sync.run()).notices
+    invalid = notices.filter((n) => n.kind === 'invalid')
+    conflicts = [...conflicts, ...notices.filter((n) => n.kind === 'conflict')]
+    deps.lastSync.set(now().toISOString())
+  }
+  const syncNow = (): Promise<void> => exclusive(sync)
+
+  function schedule(): void {
+    clearTimeout(debounce)
+    debounce = setTimeout(() => void syncNow(), DEBOUNCE_MS)
+  }
 
   return {
     status: (): MobileStatus =>
-      deps.auth.connected() ? { state: 'on', lastSync: deps.lastSync.get(), running: running !== undefined, notices, problem } : { state: 'off' },
+      deps.auth.connected()
+        ? { state: 'on', lastSync: deps.lastSync.get(), running: running !== undefined, settingUp, notices: [...conflicts, ...invalid], problem }
+        : { state: 'off', settingUp },
 
     async setup(openBrowser: (url: string) => void | Promise<void>): Promise<MobileSetupResult> {
-      const r = await deps.auth.login(openBrowser)
-      if (r.ok) await syncNow()
-      return r
+      if (settingUp || stopping) return { ok: false, reason: 'failed' }
+      settingUp = true
+      try {
+        const r = await deps.auth.login(openBrowser)
+        if (r.ok) await syncNow()
+        return r
+      } finally {
+        settingUp = false
+      }
     },
 
     syncNow,
 
+    /** App start: sync right away instead of waiting for the next interval. */
+    start: (): Promise<void> => syncNow(),
+
     /** Scheduler tick: syncs when connected and the last run is older than five minutes. */
     tick(): Promise<void> | undefined {
-      if (!deps.auth.connected() || running) return undefined
+      if (!active() || running) return undefined
       const last = deps.lastSync.get()
       if (last && now().getTime() - Date.parse(last) < INTERVAL_MS) return undefined
       return syncNow()
     },
 
-    /** Called after local task changes; a burst of edits becomes one run. */
+    /** Called after local task changes; a burst of edits becomes one run, edits during a run get their own. */
     localChanged(): void {
-      if (!deps.auth.connected() || running) return
-      clearTimeout(debounce)
-      debounce = setTimeout(() => void syncNow(), DEBOUNCE_MS)
+      if (!active() || deps.sync.writing()) return
+      if (running) changedWhileRunning = true
+      else schedule()
     },
 
-    async repair(): Promise<void> {
-      await deps.table().repair()
-      await syncNow()
+    /** Restores columns and the choice of names, then syncs. */
+    repair: (): Promise<void> =>
+      exclusive(async () => {
+        await deps.table().repair()
+        await sync()
+      }),
+
+    dismissNotices(): void {
+      conflicts = []
+      invalid = []
     },
 
-    /** Ends mobile access; the local tasks always stay. */
-    async stop(removeCopy: boolean): Promise<void> {
+    /** Ends mobile access; the local tasks always stay, even when Notion cannot be reached. */
+    async stop(removeCopy: boolean): Promise<MobileStopResult> {
+      if (stopping) return { copyRemoved: false }
+      stopping = true
       clearTimeout(debounce)
-      await running
-      if (removeCopy) await deps.table().drop()
-      deps.sync.unlinkAll()
-      await deps.auth.logout()
-      deps.lastSync.set(null)
-      notices = []
-      problem = null
+      changedWhileRunning = false
+      let copyRemoved = false
+      try {
+        await running
+        if (removeCopy) {
+          try {
+            await deps.table().drop()
+            copyRemoved = true
+          } catch (error) {
+            deps.log(`Removing the Notion copy failed: ${String(error)}`)
+          }
+        }
+        deps.sync.unlinkAll()
+        await deps.reset()
+        await deps.auth.logout()
+        deps.lastSync.set(null)
+        invalid = []
+        conflicts = []
+        problem = null
+      } finally {
+        stopping = false
+      }
+      return { copyRemoved }
+    },
+
+    /** Before quitting or swapping the database: no timer may touch it afterwards. */
+    dispose(): void {
+      stopping = true
+      clearTimeout(debounce)
     }
   }
 }

@@ -5,7 +5,7 @@ import type { TranscribeResult } from './voice'
 import type { BriefingView } from './briefing'
 import type { BackupAction, BackupStatus, UpdateStatus } from './backup'
 import type { CalendarInfo, CalendarResult, CalendarStatus, EventView } from './calendar'
-import type { MobileSetupResult, MobileStatus } from './mobile'
+import type { MobileSetupResult, MobileStatus, MobileStopResult } from './mobile'
 import type { ActionPayload, ActionView, ChatMessage, ChatResult, UploadResult } from './chat'
 
 export type SecretSetResult = { ok: true } | { ok: false; reason: 'encryption-unavailable' }
@@ -14,9 +14,6 @@ export type SecretSetResult = { ok: true } | { ok: false; reason: 'encryption-un
 export interface IpcContract {
   'app:version': { args: []; result: string }
   'app:dataFolderWarning': { args: []; result: string | null }
-  'secrets:set': { args: [name: string, value: string]; result: SecretSetResult }
-  'secrets:has': { args: [name: string]; result: boolean }
-  'secrets:delete': { args: [name: string]; result: void }
   'settings:get': { args: []; result: Settings }
   'settings:update': { args: [patch: Partial<Settings>]; result: Settings }
   'llm:testKey': { args: [provider: Provider, apiKey: string]; result: KeyTestResult }
@@ -57,7 +54,8 @@ export interface IpcContract {
   'mobile:setup': { args: []; result: MobileSetupResult }
   'mobile:syncNow': { args: []; result: MobileStatus }
   'mobile:repair': { args: []; result: MobileStatus }
-  'mobile:stop': { args: [removeCopy: boolean]; result: void }
+  'mobile:stop': { args: [removeCopy: boolean]; result: MobileStopResult }
+  'mobile:dismissNotices': { args: []; result: void }
   'support:copyLog': { args: []; result: void }
   'app:updateStatus': { args: []; result: UpdateStatus }
 }
@@ -67,9 +65,6 @@ export type IpcChannel = keyof IpcContract
 export const IPC_CHANNELS = [
   'app:version',
   'app:dataFolderWarning',
-  'secrets:set',
-  'secrets:has',
-  'secrets:delete',
   'settings:get',
   'settings:update',
   'llm:testKey',
@@ -111,6 +106,7 @@ export const IPC_CHANNELS = [
   'mobile:syncNow',
   'mobile:repair',
   'mobile:stop',
+  'mobile:dismissNotices',
   'support:copyLog',
   'app:updateStatus'
 ] as const satisfies readonly IpcChannel[]
@@ -118,11 +114,6 @@ export const IPC_CHANNELS = [
 export interface FamilyBrainApi {
   version(): Promise<string>
   dataFolderWarning(): Promise<string | null>
-  secrets: {
-    set(name: string, value: string): Promise<SecretSetResult>
-    has(name: string): Promise<boolean>
-    delete(name: string): Promise<void>
-  }
   settings: {
     get(): Promise<Settings>
     update(patch: Partial<Settings>): Promise<Settings>
@@ -184,7 +175,8 @@ export interface FamilyBrainApi {
     setup(): Promise<MobileSetupResult>
     syncNow(): Promise<MobileStatus>
     repair(): Promise<MobileStatus>
-    stop(removeCopy: boolean): Promise<void>
+    stop(removeCopy: boolean): Promise<MobileStopResult>
+    dismissNotices(): Promise<void>
   }
   support: {
     copyLog(): Promise<void>

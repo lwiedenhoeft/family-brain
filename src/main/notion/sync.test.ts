@@ -66,6 +66,76 @@ test('a row we created but never linked (crash) is adopted, not imported twice',
   expect(await rows()).toHaveLength(1)
 })
 
+test('an adopted row does not overwrite a desktop edit made after the crash', async () => {
+  const t = tasks.create(draft)
+  await notion.table.create({ title: t.title, due: t.due, assignee: 'Anna', done: false, recurrence: '', fbId: String(t.id) })
+  tick()
+  tasks.update(t.id, { ...draft, title: 'Nach dem Absturz geändert' })
+  await sync.run()
+  expect(tasks.get(t.id)?.title).toBe('Nach dem Absturz geändert')
+  expect((await rows()).map((r) => r.title)).toEqual(['Nach dem Absturz geändert'])
+})
+
+test('an orphaned row of a task deleted on the desktop is archived, not resurrected', async () => {
+  const t = tasks.create(draft)
+  const row = await notion.table.create({ title: t.title, due: t.due, assignee: 'Anna', done: false, recurrence: '', fbId: String(t.id) })
+  tasks.delete(t.id)
+  await sync.run()
+  expect(tasks.list(true)).toEqual([])
+  expect(notion.archived.has(row.pageId)).toBe(true)
+})
+
+test('a crash while recreating a row removed in Notion leaves one task and one row', async () => {
+  const t = tasks.create(draft)
+  await sync.run()
+  notion.remove((await rows())[0]!.pageId)
+  // The replacement row is created, then the app dies before the link is swapped.
+  const create = notion.table.create
+  notion.table.create = async (f) => {
+    await create(f)
+    throw new Error('crash')
+  }
+  await expect(sync.run()).rejects.toThrow('crash')
+  notion.table.create = create
+  await sync.run()
+  await sync.run()
+  expect(tasks.list(true).map((x) => x.id)).toEqual([t.id])
+  expect(await rows()).toHaveLength(1)
+})
+
+test('a desktop edit made while Notion answers is kept and sent on the next run', async () => {
+  const t = tasks.create(draft)
+  await sync.run()
+  const pageId = (await rows())[0]!.pageId
+  tick()
+  await notion.edit(pageId, { due: '2026-12-20' })
+  tasks.update(t.id, { ...draft, assignee: 'b' })
+  const update = notion.table.update
+  notion.table.update = async (id, f) => {
+    tasks.update(t.id, { ...draft, assignee: 'b', title: 'Während des Abgleichs' })
+    notion.table.update = update
+    return update(id, f)
+  }
+  await sync.run()
+  expect(tasks.get(t.id)).toMatchObject({ title: 'Während des Abgleichs', due: '2026-12-20', assignee: 'b' })
+  await sync.run()
+  expect(notion.rows.get(pageId)).toMatchObject({ title: 'Während des Abgleichs', due: '2026-12-20', assignee: 'Ben' })
+})
+
+test('a task deleted while Notion answers is archived there, not recreated', async () => {
+  const t = tasks.create(draft)
+  const create = notion.table.create
+  notion.table.create = async (f) => {
+    tasks.delete(t.id)
+    return create(f)
+  }
+  await sync.run()
+  notion.table.create = create
+  await sync.run()
+  expect(tasks.list(true)).toEqual([])
+  expect(await rows()).toEqual([])
+})
+
 test('changes flow both ways field by field', async () => {
   const t = tasks.create(draft)
   await sync.run()
@@ -126,12 +196,13 @@ test('invalid rows are not imported and are reported; the recurrence column is r
   await notion.add({ title: 'Oma besuchen', assignee: 'Oma' })
   await notion.add({ title: 'x'.repeat(201) })
   await notion.add({ title: 'Kuchen', due: '2026-02-30' })
+  await notion.add({ title: 'Bitte \u202eetsöl' })
   const t = tasks.create({ ...draft, recurrence: { kind: 'daily' } })
   await sync.run()
   const pageId = (await rows()).find((r) => r.fbId === String(t.id))!.pageId
   await notion.edit(pageId, { recurrence: 'nie' })
   const { notices } = await sync.run()
-  expect(notices.map((n) => n.kind === 'invalid' && n.reason)).toEqual(['Titel fehlt', 'Unbekannte Zuständigkeit: Oma', 'Titel zu lang', 'Ungültiges Datum: 2026-02-30'])
+  expect(notices.map((n) => n.kind === 'invalid' && n.reason)).toEqual(['Titel fehlt', 'Unbekannte Zuständigkeit: Oma', 'Titel zu lang', 'Ungültiges Datum: 2026-02-30', 'Titel enthält Steuerzeichen'])
   expect(tasks.list(false)).toHaveLength(1)
   expect(notion.rows.get(pageId)?.recurrence).toBe('täglich')
 })
@@ -155,11 +226,27 @@ test('imported tasks are marked as external content', async () => {
   await notion.add({ title: 'Vom Handy' })
   await sync.run()
   const fromPhone = tasks.list(false).find((t) => t.title === 'Vom Handy')!
-  expect(sync.importedTaskIds()).toEqual(new Set([fromPhone.id]))
+  expect(tasks.externalIds()).toEqual(new Set([fromPhone.id]))
   tick()
   await notion.edit((await rows()).find((r) => r.fbId === String(own.id))!.pageId, { title: 'Geändert am Handy' })
   await sync.run()
-  expect(sync.importedTaskIds()).toEqual(new Set([fromPhone.id, own.id]))
+  expect(tasks.externalIds()).toEqual(new Set([fromPhone.id, own.id]))
+})
+
+test('the mark survives the next routine instance and the end of mobile access', async () => {
+  await notion.add({ title: 'Vom Handy' })
+  await sync.run()
+  const t = tasks.list(false)[0]!
+  tasks.update(t.id, { title: t.title, due: '2026-12-10', assignee: 'shared', recurrence: { kind: 'daily' } })
+  const next = tasks.complete(t.id)!
+  sync.unlinkAll()
+  expect(tasks.externalIds()).toEqual(new Set([t.id, next.id]))
+})
+
+test('the task link never goes to Notion', async () => {
+  tasks.create({ ...draft, link: 'https://schule.example/elternbrief' })
+  await sync.run()
+  expect(JSON.stringify([...notion.rows.values()])).not.toContain('schule.example')
 })
 
 test('rows of tasks finished more than two weeks ago leave Notion; the task stays local', async () => {
@@ -176,15 +263,28 @@ test('rows of tasks finished more than two weeks ago leave Notion; the task stay
   expect(await rows()).toEqual([])
 })
 
-test('after a profile rename the rows are rewritten to the new name', async () => {
+test('after a profile rename the rows are rewritten to the new name, even across restarts', async () => {
   let names = { a: 'Anna', b: 'Ben' }
-  sync = createNotionSync({ db: opened.db, tasks, table: notion.table, names: () => names, now: () => clock })
+  const make = (): NotionSync => createNotionSync({ db: opened.db, tasks, table: notion.table, names: () => names, now: () => clock })
+  sync = make()
   const t = tasks.create(draft)
   await sync.run()
-  sync.renamed(names)
   names = { a: 'Annika', b: 'Ben' }
+  sync = make()
   const { notices } = await sync.run()
   expect(notices).toEqual([])
   expect(tasks.get(t.id)?.assignee).toBe('a')
   expect((await rows())[0]?.assignee).toBe('Annika')
+})
+
+test('swapping the parent names keeps who is responsible', async () => {
+  let names = { a: 'Anna', b: 'Ben' }
+  sync = createNotionSync({ db: opened.db, tasks, table: notion.table, names: () => names, now: () => clock })
+  const a = tasks.create(draft)
+  const b = tasks.create({ ...draft, title: 'Für Ben', assignee: 'b' })
+  await sync.run()
+  names = { a: 'Ben', b: 'Anna' }
+  expect((await sync.run()).notices).toEqual([])
+  expect([tasks.get(a.id)?.assignee, tasks.get(b.id)?.assignee]).toEqual(['a', 'b'])
+  expect((await rows()).map((r) => [r.title, r.assignee])).toEqual([['Für Ben', 'Anna'], [draft.title, 'Ben']])
 })

@@ -5,6 +5,7 @@ import { Label } from '@renderer/components/ui/label'
 import { Switch } from '@renderer/components/ui/switch'
 import { useState } from 'react'
 import { DEFAULT_MODELS, type Settings, type Tier } from '../../../shared/settings'
+import { SHARED_NAME, validProfileNames } from '../../../shared/mobile'
 import { BackupSection } from './backup-section'
 import { CalendarConnect } from './calendar-connect'
 import { MobileAccessSection } from './mobile-access'
@@ -18,6 +19,7 @@ export function SettingsPage({ settings, onChange }: { settings: Settings; onCha
   const [models, setModels] = useState(settings.models)
   const [saved, setSaved] = useState(false)
   const [names, setNames] = useState(settings.profiles)
+  const profileDraft = { a: names.a.trim() || 'Elternteil A', b: names.b.trim() || 'Elternteil B' }
   const provider = settings.provider
 
   async function saveModels(): Promise<void> {
@@ -116,11 +118,10 @@ export function SettingsPage({ settings, onChange }: { settings: Settings; onCha
             <Input id={`profile-${id}`} value={names[id]} onChange={(e) => setNames({ ...names, [id]: e.target.value })} />
           </div>
         ))}
-        <Button
-          onClick={async () =>
-            onChange(await window.api.settings.update({ profiles: { a: names.a.trim() || 'Elternteil A', b: names.b.trim() || 'Elternteil B' } }))
-          }
-        >
+        {!validProfileNames(profileDraft) && (
+          <p className="text-sm text-destructive">Bitte zwei verschiedene Namen ohne Komma verwenden; „{SHARED_NAME}“ ist für gemeinsame Aufgaben reserviert.</p>
+        )}
+        <Button disabled={!validProfileNames(profileDraft)} onClick={async () => onChange(await window.api.settings.update({ profiles: profileDraft }))}>
           Namen speichern
         </Button>
       </section>

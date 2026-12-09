@@ -19,6 +19,12 @@ export type RowFields = Omit<NotionRow, 'pageId' | 'editedAt'>
 /** Columns were renamed, removed or retyped in Notion; the sync must stop instead of guessing. */
 export class NotionSchemaError extends Error {}
 
+/** Notion answered in a shape the adapter does not know; better to stop than sync wrong data. */
+export class NotionFormatError extends Error {}
+
+/** More rows than one query returns; missing rows would look deleted, so the sync stops. */
+export class NotionLimitError extends NotionFormatError {}
+
 /** The only place that knows how rows are stored in Notion. */
 export interface NotionTaskTable {
   /** Active (not archived) rows. Throws NotionSchemaError when the columns don't match. */
@@ -26,9 +32,9 @@ export interface NotionTaskTable {
   create(fields: RowFields): Promise<NotionRow>
   update(pageId: string, fields: Partial<RowFields>): Promise<void>
   archive(pageId: string): Promise<void>
-  /** Archives the whole database when mobile access ends with "remove copy". */
+  /** Moves the whole database to the trash when mobile access ends with "remove copy". */
   drop(): Promise<void>
-  /** Restores the expected columns after someone changed them in Notion. */
+  /** Restores the expected columns and adds the current parent names to the choices (old names stay until no row uses them). */
   repair(): Promise<void>
 }
 

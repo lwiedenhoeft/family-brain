@@ -46,8 +46,14 @@ async function startFake(): Promise<Fake> {
       return json(201, { ...meta, client_id: `client-${registered.length}` })
     }
     if (url.pathname === '/authorize') {
+      // Like a real server: only a redirect URI the client registered gets the code.
+      const client = registered.find((_, i) => `client-${i + 1}` === url.searchParams.get('client_id'))
+      const redirect = client?.redirect_uris.find((u: string) => u === url.searchParams.get('redirect_uri'))
+      if (!redirect) return json(400, { error: 'invalid_request' })
       challenges.set('code-1', url.searchParams.get('code_challenge')!)
-      res.writeHead(302, { location: `${url.searchParams.get('redirect_uri')}?code=code-1&state=${url.searchParams.get('state')}` }).end()
+      const target = new URL(redirect)
+      target.search = new URLSearchParams({ code: 'code-1', state: url.searchParams.get('state') ?? '' }).toString()
+      res.writeHead(302, { location: target.toString() }).end()
       return
     }
     if (url.pathname === '/token') {
@@ -95,9 +101,42 @@ test('cancelled login and missing keyring store nothing', async () => {
   expect(await createNotionAuth({ secrets: cancelled, serverUrl: fake.url }).login(cancel)).toEqual({ ok: false, reason: 'cancelled' })
   expect(cancelled.map.size).toBe(0)
 
-  const noKeyring = memorySecrets(false)
-  expect(await createNotionAuth({ secrets: noKeyring, serverUrl: fake.url }).login(browser)).toEqual({ ok: false, reason: 'encryption-unavailable' })
-  expect(noKeyring.map.size).toBe(0)
+  // Known up front: the browser never opens, Notion never sees a registration.
+  const opened: string[] = []
+  const registrations = fake.registered.length
+  const noKeyring = createNotionAuth({ secrets: memorySecrets(false), canStore: () => false, serverUrl: fake.url })
+  expect(await noKeyring.login(async (u) => void opened.push(u))).toEqual({ ok: false, reason: 'encryption-unavailable' })
+  expect(opened).toEqual([])
+  expect(fake.registered).toHaveLength(registrations)
+})
+
+test('a grant that cannot be saved is revoked at Notion', async () => {
+  fake = await startFake()
+  const secrets = memorySecrets(false)
+  expect(await createNotionAuth({ secrets, serverUrl: fake.url }).login(browser)).toEqual({ ok: false, reason: 'encryption-unavailable' })
+  expect(secrets.map.size).toBe(0)
+  expect(fake.revoked).toEqual(['rt-1'])
+})
+
+test('rejected tokens keep mobile access on so the family is asked to log in again', async () => {
+  fake = await startFake()
+  const secrets = memorySecrets()
+  const notion = createNotionAuth({ secrets, serverUrl: fake.url })
+  await notion.login(browser)
+  const provider = notion.sessionProvider()
+  await provider.invalidateCredentials!('tokens')
+  expect(notion.connected()).toBe(true)
+  expect(provider.tokens()).toBeUndefined()
+  expect(provider.clientInformation()).toMatchObject({ client_id: 'client-1' })
+})
+
+test('an unreadable grant can still be removed', async () => {
+  const secrets = memorySecrets()
+  secrets.map.set('notion:oauth', 'not json')
+  const notion = createNotionAuth({ secrets })
+  expect(notion.sessionProvider().tokens()).toBeUndefined()
+  await notion.logout()
+  expect(notion.connected()).toBe(false)
 })
 
 test('logout forgets the grant and revokes the refresh token', async () => {

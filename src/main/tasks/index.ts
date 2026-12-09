@@ -1,5 +1,5 @@
 import { and, asc, isNotNull, isNull, lt, eq, sql } from 'drizzle-orm'
-import type { DueBuckets, Task, TaskDraft } from '../../shared/tasks'
+import { MAX_TITLE, type DueBuckets, type Task, type TaskDraft } from '../../shared/tasks'
 import type { Db } from '../db'
 import { tasks } from '../db/schema'
 import { isDay, localToday, nextDue } from './dates'
@@ -9,6 +9,7 @@ export class TaskValidationError extends Error {}
 export function validateTaskDraft(draft: TaskDraft): TaskDraft {
   const title = draft.title.trim()
   if (!title) throw new TaskValidationError('Titel fehlt')
+  if (title.length > MAX_TITLE) throw new TaskValidationError(`Titel länger als ${MAX_TITLE} Zeichen`)
   if (draft.due !== null && !isDay(draft.due)) throw new TaskValidationError(`Ungültiges Datum: ${draft.due}`)
   const r = draft.recurrence
   if (r && ((r.kind === 'weeks' && !(r.n >= 1 && r.n <= 52)) || (r.kind === 'weekday' && !(r.day >= 0 && r.day <= 6)) || (r.kind === 'monthday' && !(r.day >= 1 && r.day <= 31)))) {
@@ -58,7 +59,8 @@ export function createTaskStore(db: Db, now: () => Date = () => new Date(), onCh
         tx.update(tasks).set({ doneAt: stamp, updatedAt: stamp }).where(eq(tasks.id, id)).run()
         if (!row.recurrence) return null
         const due = nextDue(row.recurrence, row.due, localToday(now()))
-        const next = { title: row.title, due, assignee: row.assignee, recurrence: row.recurrence, link: row.link, createdAt: stamp, updatedAt: stamp }
+        // The next instance repeats the title, so it inherits where that text came from.
+        const next = { title: row.title, due, assignee: row.assignee, recurrence: row.recurrence, link: row.link, external: row.external, createdAt: stamp, updatedAt: stamp }
         return toTask(tx.insert(tasks).values(next).returning().get())
       })
       onChange()
@@ -68,6 +70,15 @@ export function createTaskStore(db: Db, now: () => Date = () => new Date(), onCh
     delete(id: number): void {
       db.delete(tasks).where(eq(tasks.id, id)).run()
       onChange()
+    },
+
+    /** Marks text that came in from Notion; the chat then treats the task as external content. */
+    markExternal(id: number): void {
+      db.update(tasks).set({ external: true }).where(eq(tasks.id, id)).run()
+    },
+
+    externalIds(): Set<number> {
+      return new Set(db.select({ id: tasks.id }).from(tasks).where(eq(tasks.external, true)).all().map((r) => r.id))
     },
 
     get(id: number): Task | undefined {

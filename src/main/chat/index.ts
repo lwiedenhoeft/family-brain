@@ -94,7 +94,7 @@ export function createChat(deps: ChatDeps) {
     const settings = deps.getSettings()
     // Calendar events and tasks edited in Notion are third-party text; once read, this turn's proposals need confirmation.
     let externalRead = false
-    const hasExternalContent = (): boolean => externalRead || history.some((m) => (m.uploads?.length ?? 0) > 0)
+    const hasExternalContent = (): boolean => externalRead || history.some((m) => m.external === true || (m.uploads?.length ?? 0) > 0)
     const proposed: ActionView[] = []
 
     const propose = async (proposal: ActionProposal, summary: string, external = false, opts: { forceAsk?: boolean; tag?: string } = {}): Promise<string> => {
@@ -247,11 +247,11 @@ export function createChat(deps: ChatDeps) {
         stopWhen: isStepCount(6),
         maxRetries: 0
       })
-      return { ok: true, text: result.text, actions: proposed }
+      return { ok: true, text: result.text, actions: proposed, external: externalRead }
     } catch (error) {
       // Proposals made before the failure still exist (auto-applied ones are already written), so report them.
-      if (error instanceof MissingKeyError) return { ok: false, reason: 'no-key', actions: proposed }
-      return { ok: false, reason: classifyLlmError(error), actions: proposed }
+      if (error instanceof MissingKeyError) return { ok: false, reason: 'no-key', actions: proposed, external: externalRead }
+      return { ok: false, reason: classifyLlmError(error), actions: proposed, external: externalRead }
     }
   }
 }

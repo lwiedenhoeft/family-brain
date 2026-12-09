@@ -82,7 +82,7 @@ Das System vereint die Stärken von *Kinhold*, *OpenFamily*, *FamilyHub* und *ch
 * **Auto-Approve (optional) – nur für lokale Schreibvorgänge (Vault, Aufgaben)**, und nur wenn die Aktion vom Nutzer selbst im Chat ausgelöst wurde.
 * **Immer Bestätigung nötig (nicht abschaltbar):**
   * jede nach außen wirkende Aktion (Kalendertermin anlegen/ändern, später E-Mail senden),
-  * jede Aktion, die aus externen Inhalten abgeleitet wurde (Upload, Foto, später Mails) – Schutz gegen Prompt-Injection.
+  * jede Aktion, die aus externen Inhalten abgeleitet wurde (Upload, Foto, Kalendereintrag, in Notion angelegte oder geänderte Aufgabe, später Mails) – Schutz gegen Prompt-Injection. Das gilt für das ganze weitere Gespräch, sobald solche Inhalte gelesen wurden.
 
 ### C. Proaktive Jobs & Wochenbriefing
 * **Ausführung:** Jobs laufen nur, während die App geöffnet ist. Die App hat ein **Tray-Icon**, startet **automatisch bei der Anmeldung** und holt beim Start **verpasste Jobs nach** (anhand `last_run` in SQLite). Zeitangaben nutzen die Systemzeitzone.

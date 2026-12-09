@@ -7,9 +7,10 @@ import type { SecretStore } from '../secrets'
 export const NOTION_MCP_URL = 'https://mcp.notion.com/mcp'
 const KEY = 'notion:oauth'
 
+// Both are optional: Notion may reject them, and mobile access then stays on with "log in again" instead of switching itself off.
 interface Stored {
-  client: OAuthClientInformationMixed
-  tokens: OAuthTokens
+  client?: OAuthClientInformationMixed
+  tokens?: OAuthTokens
 }
 
 export type NotionLoginResult = { ok: true } | { ok: false; reason: 'cancelled' | 'timeout' | 'failed' | 'encryption-unavailable' }
@@ -19,6 +20,8 @@ export class NotionAuthError extends Error {}
 
 export interface NotionAuthDeps {
   secrets: SecretStore
+  /** False when secrets cannot be stored safely; checked before the browser opens so no grant is left behind. */
+  canStore?: () => boolean
   serverUrl?: string
   fetchFn?: FetchLike
 }
@@ -27,11 +30,18 @@ export interface NotionAuthDeps {
  * Notion login through the OAuth server of Notion's hosted MCP service: a public client
  * (dynamic registration, PKCE, loopback redirect), so the app ships no client secret.
  */
-export function createNotionAuth({ secrets, serverUrl = NOTION_MCP_URL, fetchFn }: NotionAuthDeps) {
+export function createNotionAuth({ secrets, canStore = () => true, serverUrl = NOTION_MCP_URL, fetchFn }: NotionAuthDeps) {
   const load = (): Stored | undefined => {
-    const raw = secrets.get(KEY)
-    return raw ? (JSON.parse(raw) as Stored) : undefined
+    try {
+      const raw = secrets.get(KEY)
+      const s = raw ? (JSON.parse(raw) as unknown) : undefined
+      return s && typeof s === 'object' ? (s as Stored) : undefined
+    } catch {
+      // Unreadable (e.g. the keyring changed): treated like an expired login, never as a crash.
+      return undefined
+    }
   }
+  const save = (s: Stored): void => void secrets.set(KEY, JSON.stringify(s))
 
   const clientMetadata = (redirectUrl: string): OAuthClientProvider['clientMetadata'] => ({
     client_name: 'Family Brain',
@@ -54,11 +64,8 @@ export function createNotionAuth({ secrets, serverUrl = NOTION_MCP_URL, fetchFn 
       },
       clientInformation: () => load()?.client,
       tokens: () => load()?.tokens,
-      saveTokens: (tokens) => {
-        const s = load()
-        // A failed save keeps the old refresh token; the next refresh then fails and asks for a new login.
-        if (s) secrets.set(KEY, JSON.stringify({ ...s, tokens }))
-      },
+      // A failed save keeps the old refresh token; the next refresh then fails and asks for a new login.
+      saveTokens: (tokens) => save({ ...load(), tokens }),
       redirectToAuthorization: () => {
         throw new NotionAuthError('Notion authorization expired')
       },
@@ -66,13 +73,17 @@ export function createNotionAuth({ secrets, serverUrl = NOTION_MCP_URL, fetchFn 
       codeVerifier: () => {
         throw new NotionAuthError('No login in progress')
       },
+      // The record itself stays: it means "mobile access is on" until the family stops it.
       invalidateCredentials: (scope) => {
-        if (scope === 'all' || scope === 'tokens' || scope === 'client') secrets.delete(KEY)
+        const s = load() ?? {}
+        if (scope === 'all' || scope === 'client') save({})
+        else if (scope === 'tokens') save({ client: s.client })
       }
     }
   }
 
   async function login(openBrowser: (url: string) => void | Promise<void>, timeoutMs?: number): Promise<NotionLoginResult> {
+    if (!canStore()) return { ok: false, reason: 'encryption-unavailable' }
     let redirectUrl = ''
     let state = ''
     let verifier = ''
@@ -112,7 +123,34 @@ export function createNotionAuth({ secrets, serverUrl = NOTION_MCP_URL, fetchFn 
       }
     })
     if (!r.ok) return r
-    return secrets.set(KEY, JSON.stringify(r.value))
+    const saved = secrets.set(KEY, JSON.stringify(r.value))
+    if (!saved.ok) await revoke(r.value)
+    return saved
+  }
+
+  /** Best effort: tells Notion to drop the grant. Only an https endpoint on Notion's own origin gets the token. */
+  async function revoke(s: Stored): Promise<void> {
+    const token = s.tokens?.refresh_token ?? s.tokens?.access_token
+    if (!token || !s.client) return
+    try {
+      const origin = new URL(serverUrl).origin
+      const meta = await discoverAuthorizationServerMetadata(origin, { fetchFn })
+      const endpoint = (meta as { revocation_endpoint?: string } | undefined)?.revocation_endpoint
+      if (!endpoint) return
+      const url = new URL(endpoint)
+      // The server URL is https in production; anything else could leak the token.
+      if (url.origin !== origin) return
+      const body = new URLSearchParams({ token, client_id: s.client.client_id })
+      await (fetchFn ?? fetch)(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body,
+        redirect: 'error',
+        signal: AbortSignal.timeout(5_000)
+      })
+    } catch {
+      // The local grant is gone either way.
+    }
   }
 
   return {
@@ -124,16 +162,7 @@ export function createNotionAuth({ secrets, serverUrl = NOTION_MCP_URL, fetchFn 
     async logout(): Promise<void> {
       const s = load()
       secrets.delete(KEY)
-      if (!s) return
-      try {
-        const meta = await discoverAuthorizationServerMetadata(new URL(serverUrl).origin, { fetchFn })
-        const endpoint = (meta as { revocation_endpoint?: string } | undefined)?.revocation_endpoint
-        if (!endpoint) return
-        const body = new URLSearchParams({ token: s.tokens.refresh_token ?? s.tokens.access_token, client_id: s.client.client_id })
-        await (fetchFn ?? fetch)(endpoint, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body })
-      } catch {
-        // The local grant is gone either way.
-      }
+      if (s) await revoke(s)
     }
   }
 }
