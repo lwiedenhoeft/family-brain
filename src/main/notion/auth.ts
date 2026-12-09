@@ -43,10 +43,14 @@ export function createNotionAuth({ secrets, serverUrl = NOTION_MCP_URL, fetchFn 
 
   /** For the MCP transport: refreshes silently, never opens a browser. */
   function sessionProvider(): OAuthClientProvider {
+    // Must be set: without a redirect URL the SDK assumes a machine client and never uses the refresh token.
+    const redirect = (): string => (load()?.client as { redirect_uris?: string[] } | undefined)?.redirect_uris?.[0] ?? 'http://127.0.0.1/callback'
     return {
-      redirectUrl: undefined,
+      get redirectUrl() {
+        return redirect()
+      },
       get clientMetadata() {
-        return clientMetadata('http://127.0.0.1/callback')
+        return clientMetadata(redirect())
       },
       clientInformation: () => load()?.client,
       tokens: () => load()?.tokens,

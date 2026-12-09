@@ -9,8 +9,8 @@
 ## 2. Notion-Verbindung
 
 - [x] 2.1 `@modelcontextprotocol/sdk` einbinden; OAuth gegen `mcp.notion.com` (Dynamic Client Registration, PKCE, Loopback, state, einmaliger Callback, Refresh, Widerruf) mit Tokens in safeStorage; Tests mit Fake-Autorisierungsserver.
-- [ ] 2.2 Adapter `notion/client.ts` für Datenbank anlegen, Zeilen lesen, Zeile anlegen/ändern/archivieren über die Notion-MCP-Werkzeuge; Tests gegen aufgezeichnete Antworten; unerwartete Formen → klarer Fehler.
-- [ ] 2.3 Schema-Prüfung der Datenbank vor jedem Lauf und „Spalten wiederherstellen“; Test mit umbenannter Spalte.
+- [x] 2.2 Adapter `notion/client.ts` für Datenbank anlegen, Zeilen lesen, Zeile anlegen/ändern/archivieren über die Notion-MCP-Werkzeuge; Tests gegen aufgezeichnete Antworten; unerwartete Formen → klarer Fehler.
+- [x] 2.3 Schema-Prüfung der Datenbank vor jedem Lauf und „Spalten wiederherstellen“; Test mit umbenannter Spalte.
 
 ## 3. Abgleich
 

@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { UnauthorizedError, type OAuthClientProvider } from '@modelcontextprotocol/sdk/client/auth.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js'
 import { NotionAuthError } from './auth'
 import { NotionSchemaError, type NotionRow, type NotionTaskTable, type RowFields } from './table'
 import { SHARED_NAME } from './sync'
@@ -16,12 +17,20 @@ export class NotionFormatError extends Error {}
 
 export function connectNotionMcp(url: string, authProvider: OAuthClientProvider, version: string): McpCall {
   let client: Promise<Client> | undefined
+  // The SDK's own errors after a 401 vary (refresh failed, re-registration needed); a 401 on the wire is the reliable signal.
+  let rejected = false
+  const watch: FetchLike = async (input, init) => {
+    const response = await fetch(input, init)
+    if (response.status === 401) rejected = true
+    return response
+  }
   const connect = async (): Promise<Client> => {
     const c = new Client({ name: 'family-brain', version })
-    await c.connect(new StreamableHTTPClientTransport(new URL(url), { authProvider }))
+    await c.connect(new StreamableHTTPClientTransport(new URL(url), { authProvider, fetch: watch }))
     return c
   }
   return async (tool, args) => {
+    rejected = false
     try {
       const c = await (client ??= connect())
       const r = (await c.callTool({ name: tool, arguments: args })) as { isError?: boolean; content?: { type: string; text?: string }[] }
@@ -31,7 +40,7 @@ export function connectNotionMcp(url: string, authProvider: OAuthClientProvider,
     } catch (error) {
       // A broken session is rebuilt on the next call.
       client = undefined
-      if (error instanceof UnauthorizedError || error instanceof NotionAuthError) throw new NotionAuthError('Notion authorization expired', { cause: error })
+      if (rejected || error instanceof UnauthorizedError || error instanceof NotionAuthError) throw new NotionAuthError('Notion authorization expired', { cause: error })
       throw error
     }
   }
@@ -43,56 +52,80 @@ export const schemaDdl = (names: { a: string; b: string }): string =>
   `CREATE TABLE ("${COL.title}" TITLE, "${COL.due}" DATE, "${COL.assignee}" SELECT(${[names.a, names.b, SHARED_NAME].map(sqlQuote).join(', ')}), ` +
   `"${COL.done}" CHECKBOX, "${COL.recurrence}" RICH_TEXT COMMENT 'Wird von Family Brain gepflegt', "${COL.fbId}" RICH_TEXT COMMENT 'Nicht ändern', "${COL.edited}" LAST_EDITED_TIME)`
 
-const UUID = /([0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12})/i
-const normalizeId = (id: string): string => id.replace(/-/g, '').toLowerCase()
+const COLUMN_TYPES: Record<string, string> = {
+  [COL.title]: 'title',
+  [COL.due]: 'date',
+  [COL.assignee]: 'select',
+  [COL.done]: 'checkbox',
+  [COL.recurrence]: 'text',
+  [COL.fbId]: 'text',
+  [COL.edited]: 'last_edited_time'
+}
+const DDL_TYPES: Record<string, string> = { date: 'DATE', checkbox: 'CHECKBOX', text: 'RICH_TEXT', last_edited_time: 'LAST_EDITED_TIME' }
+
+/** Tool results are JSON, sometimes with the actual text under `result`. */
+function unwrap(text: string): unknown {
+  try {
+    const json = JSON.parse(text) as unknown
+    return typeof (json as { result?: unknown }).result === 'string' ? (json as { result: string }).result : json
+  } catch {
+    return text
+  }
+}
+
+const textOf = (v: unknown): string => (typeof v === 'string' ? v : typeof (v as { text?: unknown })?.text === 'string' ? (v as { text: string }).text : JSON.stringify(v))
 
 export function parseDataSourceId(text: string): string {
-  const m = text.match(/collection:\/\/([0-9a-f-]{32,36})/i)
+  const m = textOf(unwrap(text)).match(/collection:\/\/([0-9a-f-]{32,36})/i)
   if (!m) throw new NotionFormatError('No data source id in create_database result')
   return m[1]!
 }
 
 export function parsePageId(text: string): string {
-  const m = text.match(UUID)
-  if (!m) throw new NotionFormatError('No page id in create_pages result')
-  return normalizeId(m[1]!)
+  const id = (unwrap(text) as { pages?: { id?: unknown }[] })?.pages?.[0]?.id
+  if (typeof id !== 'string') throw new NotionFormatError('No page id in create_pages result')
+  return id.replace(/-/g, '').toLowerCase()
 }
 
-/** The fetched schema must still name every column with the type the sync relies on. */
-export function checkSchema(text: string): void {
-  for (const name of Object.values(COL)) {
-    if (!text.includes(`"${name}"`)) throw new NotionSchemaError(`Column "${name}" is missing`)
-  }
+type Schema = Record<string, { type?: string }>
+
+/** The column definitions Notion reports inside `<data-source-state>` when a data source is fetched or changed. */
+export function parseSchema(text: string): Schema {
+  const m = textOf(unwrap(text)).match(/<data-source-state>\s*([\s\S]*?)\s*<\/data-source-state>/)
+  if (!m) throw new NotionFormatError('No data source state in result')
+  const schema = (JSON.parse(m[1]!) as { schema?: Schema }).schema
+  if (!schema) throw new NotionFormatError('Data source state without schema')
+  return schema
 }
 
-const str = (v: unknown): string => (typeof v === 'string' ? v : Array.isArray(v) ? v.map(str).join('') : v == null ? '' : String(v))
+/** Columns that are missing or have another type than the sync relies on. */
+export function schemaProblems(schema: Schema): string[] {
+  return Object.entries(COLUMN_TYPES)
+    .filter(([name, type]) => schema[name]?.type !== type)
+    .map(([name]) => name)
+}
 
-/** Rows-mode results: JSON with a list of rows, each with its url and properties by name. */
+const str = (v: unknown): string => (typeof v === 'string' ? v : v == null ? '' : String(v))
+
+/** Rows-mode results: flat property values per row, the page url, and Notion's own edit time. */
 export function parseRows(text: string): NotionRow[] {
-  let json: unknown
-  try {
-    json = JSON.parse(text)
-  } catch {
-    throw new NotionFormatError('query_data_sources did not return JSON')
-  }
-  const list = (json as { results?: unknown; rows?: unknown }).results ?? (json as { rows?: unknown }).rows
-  if (!Array.isArray(list)) throw new NotionFormatError('query_data_sources returned no row list')
-  return list.map((item: Record<string, unknown>) => {
-    const props = (item['properties'] as Record<string, unknown> | undefined) ?? item
-    const url = str(item['url'])
-    const id = url.match(/([0-9a-f]{32})(?:[?#].*)?$/i)?.[1] ?? url.match(UUID)?.[1]
+  const json = unwrap(text) as { results?: unknown; has_more?: unknown }
+  if (!Array.isArray(json?.results)) throw new NotionFormatError('query_data_sources returned no row list')
+  // Missing rows would look deleted in Notion and be recreated; better to stop than to duplicate.
+  if (json.has_more) throw new NotionFormatError('More than 100 rows in the Notion task database')
+  return json.results.map((row: Record<string, unknown>) => {
+    const id = str(row['url']).match(/([0-9a-f]{32})(?:[?#].*)?$/i)?.[1]
     if (!id) throw new NotionFormatError('Row without page id')
-    const due = str(props[`date:${COL.due}:start`] ?? props[COL.due]).slice(0, 10)
-    const done = props[COL.done]
+    const due = str(row[`date:${COL.due}:start`]).slice(0, 10)
     return {
-      pageId: normalizeId(id),
-      title: str(props[COL.title]),
+      pageId: id.toLowerCase(),
+      title: str(row[COL.title]),
       due: due || null,
-      assignee: str(props[COL.assignee]),
-      done: done === true || done === '__YES__',
-      recurrence: str(props[COL.recurrence]),
-      fbId: str(props[COL.fbId]),
-      editedAt: str(props[COL.edited])
+      assignee: str(row[COL.assignee]),
+      done: row[COL.done] === '__YES__',
+      recurrence: str(row[COL.recurrence]),
+      fbId: str(row[COL.fbId]),
+      editedAt: str(row[COL.edited])
     }
   })
 }
@@ -131,7 +164,8 @@ export function createMcpTable({ call, dataSource, names }: McpTableDeps): Notio
   return {
     async list() {
       const id = await ensure()
-      checkSchema(await call('notion-fetch', { id: `collection://${id}` }))
+      const broken = schemaProblems(parseSchema(await call('notion-fetch', { id: `collection://${id}` })))
+      if (broken.length > 0) throw new NotionSchemaError(`Columns changed in Notion: ${broken.join(', ')}`)
       return parseRows(await call('notion-query-data-sources', { data: { mode: 'rows', data_source_url: `collection://${id}`, limit: 100 } }))
     },
     async create(fields) {
@@ -157,19 +191,17 @@ export function createMcpTable({ call, dataSource, names }: McpTableDeps): Notio
     },
     async repair() {
       const id = await ensure()
-      const schema = await call('notion-fetch', { id: `collection://${id}` })
+      const schema = parseSchema(await call('notion-fetch', { id: `collection://${id}` }))
       const n = names()
-      const missing = [
-        [COL.due, 'DATE'],
-        [COL.done, 'CHECKBOX'],
-        [COL.recurrence, 'RICH_TEXT'],
-        [COL.fbId, 'RICH_TEXT'],
-        [COL.edited, 'LAST_EDITED_TIME']
-      ].filter(([name]) => !schema.includes(`"${name}"`))
-      const statements = [
-        ...missing.map(([name, type]) => `ADD COLUMN "${name}" ${type}`),
-        `${schema.includes(`"${COL.assignee}"`) ? 'ALTER' : 'ADD'} COLUMN "${COL.assignee}" ${schema.includes(`"${COL.assignee}"`) ? 'SET ' : ''}SELECT(${[n.a, n.b, SHARED_NAME].map(sqlQuote).join(', ')})`
-      ]
+      const statements = schemaProblems(schema)
+        // The title column can be neither added nor retyped; Notion always keeps one.
+        .filter((name) => name !== COL.title && name !== COL.assignee)
+        .map((name) => `${schema[name] ? 'ALTER' : 'ADD'} COLUMN "${name}" ${schema[name] ? 'SET ' : ''}${DDL_TYPES[COLUMN_TYPES[name]!]}`)
+      // A renamed title column can only be renamed back: Notion keeps exactly one title column.
+      const title = Object.entries(schema).find(([, c]) => c.type === 'title')?.[0]
+      if (title && title !== COL.title) statements.push(`RENAME COLUMN "${title}" TO "${COL.title}"`)
+      // Always rewrite the choice list: it follows the current parent names.
+      statements.push(`${schema[COL.assignee] ? 'ALTER' : 'ADD'} COLUMN "${COL.assignee}" ${schema[COL.assignee] ? 'SET ' : ''}SELECT(${[n.a, n.b, SHARED_NAME].map(sqlQuote).join(', ')})`)
       await call('notion-update-data-source', { data_source_id: id, statements: statements.join('; ') })
     }
   }
