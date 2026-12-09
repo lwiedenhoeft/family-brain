@@ -20,7 +20,7 @@
 ## 4. Oberfläche
 
 - [x] 4.1 Gemeinsame Komponente `LlmErrorNotice` (deutsche Texte je Kategorie, Button „Zu den Einstellungen“); verifiziert durch Anzeige im Key-Test
-- [ ] 4.2 Komponente „Anbieter und Key“ (Auswahl mit „Empfohlen“, Anleitung + Link je Anbieter, Key-Feld, „Key testen“, Status „Key gespeichert“, Keyring-Meldung); verifiziert: falscher Key gegen echte Gemini-API abgelehnt (erledigt); gültiger Key steht aus – braucht einen echten Key
+- [ ] 4.2 Komponente „Anbieter und Key“ (Auswahl mit „Empfohlen“, Anleitung + Link je Anbieter, Key-Feld, „Key testen“, Status „Key gespeichert“, Keyring-Meldung); verifiziert: falscher Key gegen echte Gemini-API abgelehnt (erledigt); gültiger Key steht aus – braucht einen echten Key; als manuelle Prüfung in `docs/manuelle-pruefungen.md` geführt
 - [x] 4.3 Einrichtungs-Assistent (Willkommen mit Sync-Warnung, KI-Anbieter, Fehlerberichte mit Datenschutz-Hinweis, Fertig), Fortschritt, Zurück/Weiter, Weiter gesperrt ohne Key; verifiziert durch E2E: erster Start zeigt Assistent, Weiter im Anbieterschritt deaktiviert
 - [x] 4.4 Einstellungsseite (Anbieter/Key, Modellfelder mit Platzhalter = Standard, Fehlerberichte-Schalter mit Hinweis „wirkt ab dem nächsten Start“, Sync-Warnung); verifiziert durch E2E: Modellname speichern und nach Neuladen sehen
 - [x] 4.5 E2E-Testlauf mit vorbelegter Einrichtung (Einstellung `onboardingDone` über Testhilfe), damit die bestehenden Smoke-Tests weiter das Dashboard sehen; verifiziert durch `npm run test:e2e` grün

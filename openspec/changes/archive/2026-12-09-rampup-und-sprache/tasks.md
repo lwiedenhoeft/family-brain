@@ -13,4 +13,4 @@
 
 ## 3. Abschluss
 
-- [ ] 3.1 Spec-Szenarien abgleichen, `openspec validate rampup-und-sprache --strict`, CI grün, Reviews bearbeitet
+- [x] 3.1 Spec-Szenarien abgleichen, `openspec validate rampup-und-sprache --strict`, CI grün, Reviews bearbeitet

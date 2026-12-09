@@ -23,7 +23,7 @@ npm install
 npm run dev
 ```
 
-Weitere Befehle (Tests, Migrationen) stehen in [`AGENTS.md`](AGENTS.md).
+Weitere Befehle (Tests, Migrationen) stehen in [`AGENTS.md`](AGENTS.md). Google-Client, Repo-Secrets, Release und die Prüfungen, die nur ein Mensch machen kann: [`docs/manuelle-pruefungen.md`](docs/manuelle-pruefungen.md).
 
 - Projektbeschreibung: [`projektbeschreibung_family_brain.md`](projektbeschreibung_family_brain.md)
 - Spezifikation: [`openspec/`](openspec/) ([OpenSpec](https://github.com/Fission-AI/OpenSpec))
