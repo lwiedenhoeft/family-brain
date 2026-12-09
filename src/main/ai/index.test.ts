@@ -189,3 +189,47 @@ test('a rejected Gemini key is not tried a second time', async () => {
   expect(await llm.testAndSaveKey('gemini', 'bad')).toEqual({ ok: false, reason: 'invalid-key' })
   expect(calls).toBe(1)
 })
+
+test('Gemini: only a 400 gets the plain ping; a wrong model name (404) is not tried twice', async () => {
+  let calls = 0
+  const { llm } = setup(
+    () =>
+      new MockLanguageModelV4({
+        doGenerate: async () => (
+          calls++,
+          Promise.reject(
+            new APICallError({
+              message: 'not found',
+              url: 'u',
+              requestBodyValues: {},
+              statusCode: 404
+            })
+          )
+        )
+      })
+  )
+  expect(await llm.testAndSaveKey('gemini', 'g-1')).toEqual({ ok: false, reason: 'unknown' })
+  expect(calls).toBe(1)
+})
+
+test('the fallback ping shares the deadline of the first', async () => {
+  const signals: (AbortSignal | undefined)[] = []
+  const model = () =>
+    new MockLanguageModelV4({
+      doGenerate: async (options) => {
+        signals.push(options.abortSignal)
+        if (signals.length === 1)
+          throw new APICallError({
+            message: 'bad option',
+            url: 'u',
+            requestBodyValues: {},
+            statusCode: 400
+          })
+        return (await okModel().doGenerate(options)) as never
+      }
+    })
+  const { llm } = setup(model)
+  expect(await llm.testAndSaveKey('gemini', 'g-1')).toEqual({ ok: true })
+  expect(signals[0]).toBeInstanceOf(AbortSignal)
+  expect(signals[0]).toBe(signals[1])
+})

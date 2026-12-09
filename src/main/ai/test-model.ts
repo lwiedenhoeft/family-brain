@@ -4,7 +4,9 @@ type Prompt = { role: string; content: unknown }[]
 
 const lastUserText = (prompt: Prompt): string => {
   const user = [...prompt].reverse().find((m) => m.role === 'user')
-  const parts = Array.isArray(user?.content) ? (user.content as { type: string; text?: string }[]) : []
+  const parts = Array.isArray(user?.content)
+    ? (user.content as { type: string; text?: string }[])
+    : []
   return parts
     .filter((p) => p.type === 'text')
     .map((p) => p.text)
@@ -29,16 +31,31 @@ export function createTestModel(): LanguageModel {
     async doGenerate(options: { prompt: Prompt; tools?: { name: string }[] }) {
       const last = options.prompt.at(-1)
       if (last?.role === 'tool') {
-        return { content: [{ type: 'text', text: 'Ich habe es als Vorschlag notiert.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }
+        return {
+          content: [{ type: 'text', text: 'Ich habe es als Vorschlag notiert.' }],
+          finishReason: { unified: 'stop', raw: 'stop' },
+          usage,
+          warnings: []
+        }
       }
       const text = lastUserText(options.prompt)
       if (text.includes('"kalenderHinweis"')) {
-        return { content: [{ type: 'text', text: 'Diese Woche: alles im Griff.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }
+        return {
+          content: [{ type: 'text', text: 'Diese Woche: alles im Griff.' }],
+          finishReason: { unified: 'stop', raw: 'stop' },
+          usage,
+          warnings: []
+        }
       }
       if (/^fertig/i.test(text) && options.tools?.some((t) => t.name === 'modul_abschliessen')) {
-        const input = JSON.stringify({ abschnitt: '## Essen & Haushalt\n\n- Lena: keine Nüsse', zusammenfassung: 'Abschnitt „Essen & Haushalt“ ergänzen' })
+        const input = JSON.stringify({
+          abschnitt: '## Essen & Haushalt\n\n- Lena: keine Nüsse',
+          zusammenfassung: 'Abschnitt „Essen & Haushalt“ ergänzen'
+        })
         return {
-          content: [{ type: 'tool-call', toolCallId: 'call-4', toolName: 'modul_abschliessen', input }],
+          content: [
+            { type: 'tool-call', toolCallId: 'call-4', toolName: 'modul_abschliessen', input }
+          ],
           finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
           usage,
           warnings: []
@@ -49,7 +66,13 @@ export function createTestModel(): LanguageModel {
         const start = new Date()
         start.setDate(start.getDate() + 1)
         start.setHours(17, 0, 0, 0)
-        const input = JSON.stringify({ titel: event[1], beginn: start.toISOString(), ende: null, ganztaegig: false, zusammenfassung: 'Termin eintragen' })
+        const input = JSON.stringify({
+          titel: event[1],
+          beginn: start.toISOString(),
+          ende: null,
+          ganztaegig: false,
+          zusammenfassung: 'Termin eintragen'
+        })
         return {
           content: [{ type: 'tool-call', toolCallId: 'call-3', toolName: 'termin_anlegen', input }],
           finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
@@ -59,9 +82,17 @@ export function createTestModel(): LanguageModel {
       }
       const task = text.match(/aufgabe:?\s*(.+)/i)
       if (task) {
-        const input = JSON.stringify({ titel: task[1], faellig: null, zustaendig: 'shared', wiederholung: null, zusammenfassung: 'Aufgabe anlegen' })
+        const input = JSON.stringify({
+          titel: task[1],
+          faellig: null,
+          zustaendig: 'shared',
+          wiederholung: null,
+          zusammenfassung: 'Aufgabe anlegen'
+        })
         return {
-          content: [{ type: 'tool-call', toolCallId: 'call-2', toolName: 'aufgabe_anlegen', input }],
+          content: [
+            { type: 'tool-call', toolCallId: 'call-2', toolName: 'aufgabe_anlegen', input }
+          ],
           finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
           usage,
           warnings: []
@@ -69,7 +100,11 @@ export function createTestModel(): LanguageModel {
       }
       const remember = text.match(/merk dir:?\s*(.+)/i)
       if (remember) {
-        const input = JSON.stringify({ titel: 'Merkzettel', inhalt: `# Merkzettel\n\n${remember[1]}`, zusammenfassung: `Notiz „Merkzettel“ anlegen` })
+        const input = JSON.stringify({
+          titel: 'Merkzettel',
+          inhalt: `# Merkzettel\n\n${remember[1]}`,
+          zusammenfassung: `Notiz „Merkzettel“ anlegen`
+        })
         return {
           content: [{ type: 'tool-call', toolCallId: 'call-1', toolName: 'notiz_anlegen', input }],
           finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
@@ -77,7 +112,12 @@ export function createTestModel(): LanguageModel {
           warnings: []
         }
       }
-      return { content: [{ type: 'text', text: `Test-Antwort auf: ${text}` }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }
+      return {
+        content: [{ type: 'text', text: `Test-Antwort auf: ${text}` }],
+        finishReason: { unified: 'stop', raw: 'stop' },
+        usage,
+        warnings: []
+      }
     },
     async doStream() {
       throw new Error('Streaming is not used')

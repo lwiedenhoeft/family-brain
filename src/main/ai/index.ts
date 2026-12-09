@@ -1,7 +1,7 @@
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
-import { generateText, type LanguageModel } from 'ai'
+import { APICallError, generateText, type LanguageModel } from 'ai'
 import { DEFAULT_MODELS, type KeyTestResult, type Provider, type Tier } from '../../shared/settings'
 import type { SecretStore } from '../secrets'
 import type { SettingsStore } from '../settings'
@@ -49,7 +49,8 @@ export function createLlm(
     async testAndSaveKey(provider: Provider, apiKey: string): Promise<KeyTestResult> {
       const model = factory(provider, apiKey, modelIdFor(settings.getAll(), provider, 'fast'))
       // 16 is OpenAI's minimum for max_output_tokens; lower values reject valid keys.
-      // A hung provider ends as 'unavailable' ("timeout" in the error) instead of an endless spinner.
+      // One deadline for the whole test; a hung provider ends as 'unavailable' ("timeout" in the error).
+      const abortSignal = AbortSignal.timeout(keyTestMs)
       const ping = (providerOptions?: {
         google: { thinkingConfig: { thinkingLevel: 'minimal' } }
       }) =>
@@ -58,16 +59,21 @@ export function createLlm(
           prompt: 'ping',
           maxOutputTokens: 16,
           maxRetries: 0,
-          abortSignal: AbortSignal.timeout(keyTestMs),
+          abortSignal,
           providerOptions
         })
       try {
         if (provider !== 'gemini') await ping()
         else {
-          // Flash thinks even before "ping"; a model rejecting the option gets one plain ping (the key was not judged yet, so no retry in the spec's sense).
+          // Flash thinks even before "ping"; a model rejecting the option (400, key not judged yet) gets one plain ping.
           await ping({ google: { thinkingConfig: { thinkingLevel: 'minimal' } } }).catch(
             (error: unknown) => {
-              if (classifyLlmError(error) !== 'unknown') throw error
+              if (!(
+                APICallError.isInstance(error) &&
+                error.statusCode === 400 &&
+                classifyLlmError(error) === 'unknown'
+              ))
+                throw error
               return ping()
             }
           )

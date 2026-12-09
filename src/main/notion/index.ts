@@ -1,14 +1,29 @@
-import type { MobileSetupResult, MobileStatus, MobileStopResult, SyncNotice, MobileProblem } from '../../shared/mobile'
+import type {
+  MobileSetupResult,
+  MobileStatus,
+  MobileStopResult,
+  SyncNotice,
+  MobileProblem
+} from '../../shared/mobile'
 import type { NotionLoginResult } from './auth'
 import { NotionAuthError } from './auth'
 import type { NotionSync } from './sync'
-import { NotionFormatError, NotionLimitError, NotionSchemaError, type NotionTaskTable } from './table'
+import {
+  NotionFormatError,
+  NotionLimitError,
+  NotionSchemaError,
+  type NotionTaskTable
+} from './table'
 
 const INTERVAL_MS = 5 * 60_000
 const DEBOUNCE_MS = 5_000
 
 export interface MobileAccessDeps {
-  auth: { login: (openBrowser: (url: string) => void | Promise<void>) => Promise<NotionLoginResult>; logout: () => Promise<void>; connected: () => boolean }
+  auth: {
+    login: (openBrowser: (url: string) => void | Promise<void>) => Promise<NotionLoginResult>
+    logout: () => Promise<void>
+    connected: () => boolean
+  }
   table: () => NotionTaskTable
   sync: NotionSync
   lastSync: { get: () => string | null; set: (iso: string | null) => void }
@@ -41,6 +56,8 @@ export function createMobileAccess(deps: MobileAccessDeps) {
   let changedWhileRunning = false
   let stopping = false
   let settingUp = false
+  // Failed runs leave lastSync old; without this every window focus would retry at once.
+  let lastAttempt = 0
 
   const active = (): boolean => deps.auth.connected() && !stopping
 
@@ -66,6 +83,7 @@ export function createMobileAccess(deps: MobileAccessDeps) {
   }
 
   const sync = async (): Promise<void> => {
+    lastAttempt = now().getTime()
     const notices = (await deps.sync.run()).notices
     invalid = notices.filter((n) => n.kind === 'invalid')
     conflicts = [...conflicts, ...notices.filter((n) => n.kind === 'conflict')]
@@ -85,7 +103,14 @@ export function createMobileAccess(deps: MobileAccessDeps) {
   return {
     status: (): MobileStatus =>
       deps.auth.connected()
-        ? { state: 'on', lastSync: deps.lastSync.get(), running: running !== undefined, settingUp, notices: [...conflicts, ...invalid], problem }
+        ? {
+            state: 'on',
+            lastSync: deps.lastSync.get(),
+            running: running !== undefined,
+            settingUp,
+            notices: [...conflicts, ...invalid],
+            problem
+          }
         : { state: 'off', settingUp },
 
     async setup(openBrowser: (url: string) => void | Promise<void>): Promise<MobileSetupResult> {
@@ -107,12 +132,14 @@ export function createMobileAccess(deps: MobileAccessDeps) {
     /** App start: sync right away instead of waiting for the next interval. */
     start: (): Promise<void> => syncNow(),
 
-    /** Syncs when connected and the last run is older than `minAgeMs` (scheduler: five minutes; window focus: less). */
+    /** Syncs when connected and the last attempt is older than `minAgeMs` (scheduler: five minutes; window focus: less). */
     tick(minAgeMs = INTERVAL_MS): Promise<void> | undefined {
+      // A run in flight is returned so a caller can wait for its changes.
+      if (running) return running
       // During a login, or while waiting for one, retrying only repeats the auth failure.
-      if (!active() || running || settingUp || problem === 'reauth') return undefined
-      const last = deps.lastSync.get()
-      if (last && now().getTime() - Date.parse(last) < minAgeMs) return undefined
+      if (!active() || settingUp || problem === 'reauth') return undefined
+      const last = Math.max(Date.parse(deps.lastSync.get() ?? '') || 0, lastAttempt)
+      if (now().getTime() - last < minAgeMs) return undefined
       return syncNow()
     },
 

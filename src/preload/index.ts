@@ -66,7 +66,8 @@ const api: FamilyBrainApi = {
     syncNow: () => ipcRenderer.invoke('mobile:syncNow'),
     repair: () => ipcRenderer.invoke('mobile:repair'),
     stop: (removeCopy: boolean) => ipcRenderer.invoke('mobile:stop', removeCopy),
-    dismissNotices: () => ipcRenderer.invoke('mobile:dismissNotices')
+    dismissNotices: () => ipcRenderer.invoke('mobile:dismissNotices'),
+    syncIfStale: () => ipcRenderer.invoke('mobile:syncIfStale')
   },
   support: {
     copyLog: () => ipcRenderer.invoke('support:copyLog'),

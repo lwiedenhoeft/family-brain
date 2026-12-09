@@ -225,3 +225,29 @@ test('window focus syncs sooner than the five-minute tick, but not on every focu
   await mobile.tick(30_000)
   expect(calls.run).toBe(2)
 })
+
+test('a failed run also starts the focus cooldown; a focus during a run waits for it', async () => {
+  let fail = false
+  let release: (() => void) | undefined
+  const { mobile, calls, advance } = setup(() => {
+    if (fail) return Promise.reject(new Error('ECONNRESET'))
+    return release === undefined
+      ? Promise.resolve({ notices: [] })
+      : new Promise((r) => (release = () => r({ notices: [] })))
+  })
+  await mobile.setup(() => undefined)
+  fail = true
+  advance(1)
+  await mobile.tick(30_000)
+  expect(mobile.status()).toMatchObject({ problem: 'unavailable' })
+  advance(0.25)
+  expect(mobile.tick(30_000)).toBeUndefined()
+  fail = false
+  release = () => undefined
+  advance(0.5)
+  const first = mobile.tick(30_000)
+  expect(mobile.tick(30_000)).toBe(first)
+  release()
+  await first
+  expect(calls.run).toBe(3)
+})

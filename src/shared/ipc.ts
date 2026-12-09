@@ -56,6 +56,7 @@ export interface IpcContract {
   'mobile:repair': { args: []; result: MobileStatus }
   'mobile:stop': { args: [removeCopy: boolean]; result: MobileStopResult }
   'mobile:dismissNotices': { args: []; result: void }
+  'mobile:syncIfStale': { args: []; result: void }
   'support:copyLog': { args: []; result: void }
   'app:updateStatus': { args: []; result: UpdateStatus }
 }
@@ -107,6 +108,7 @@ export const IPC_CHANNELS = [
   'mobile:repair',
   'mobile:stop',
   'mobile:dismissNotices',
+  'mobile:syncIfStale',
   'support:copyLog',
   'app:updateStatus'
 ] as const satisfies readonly IpcChannel[]
@@ -177,6 +179,8 @@ export interface FamilyBrainApi {
     repair(): Promise<MobileStatus>
     stop(removeCopy: boolean): Promise<MobileStopResult>
     dismissNotices(): Promise<void>
+    /** Window focus: syncs if the last attempt is over 30 s old; resolves when Notion changes are in. */
+    syncIfStale(): Promise<void>
   }
   support: {
     copyLog(): Promise<void>
