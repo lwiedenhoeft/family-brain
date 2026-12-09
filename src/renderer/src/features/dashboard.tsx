@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import type { Settings } from '../../../shared/settings'
 import type { DueBuckets } from '../../../shared/tasks'
 import { TaskList } from './task-list'
+import { WeekView } from './week-view'
 
-export function Dashboard({ settings }: { settings: Settings }): React.JSX.Element {
+export function Dashboard({ settings, onOpenSettings }: { settings: Settings; onOpenSettings: () => void }): React.JSX.Element {
   const [buckets, setBuckets] = useState<DueBuckets>({ overdue: [], today: [] })
   const refresh = useCallback(async () => setBuckets(await window.api.tasks.dueBuckets()), [])
   useEffect(() => void refresh(), [refresh])
@@ -15,6 +16,10 @@ export function Dashboard({ settings }: { settings: Settings }): React.JSX.Eleme
 
   return (
     <div className="grid max-w-4xl gap-6 md:grid-cols-2">
+      <section className="space-y-2 rounded-lg border p-4 md:col-span-2">
+        <h2 className="font-semibold">Diese Woche</h2>
+        <WeekView onOpenSettings={onOpenSettings} />
+      </section>
       <section className="space-y-2 rounded-lg border p-4">
         <h2 className="font-semibold">Überfällig</h2>
         {buckets.overdue.length ? (

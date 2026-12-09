@@ -17,4 +17,4 @@
 
 ## 4. Abschluss
 
-- [ ] 4.1 Spec-Szenarien abgleichen, `openspec validate aufgaben-routinen --strict`, CI grün, Review-Kommentare bearbeitet
+- [x] 4.1 Spec-Szenarien abgleichen, `openspec validate aufgaben-routinen --strict`, CI grün, Review-Kommentare bearbeitet

@@ -43,6 +43,13 @@ const api: FamilyBrainApi = {
     complete: (id) => ipcRenderer.invoke('tasks:complete', id),
     delete: (id) => ipcRenderer.invoke('tasks:delete', id),
     dueBuckets: () => ipcRenderer.invoke('tasks:dueBuckets')
+  },
+  calendar: {
+    status: () => ipcRenderer.invoke('calendar:status'),
+    login: () => ipcRenderer.invoke('calendar:login'),
+    disconnect: () => ipcRenderer.invoke('calendar:disconnect'),
+    list: () => ipcRenderer.invoke('calendar:list'),
+    week: () => ipcRenderer.invoke('calendar:week')
   }
 }
 

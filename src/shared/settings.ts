@@ -12,6 +12,7 @@ export interface Settings {
   activeProfile: ProfileId
   /** Local writes the user asked for in chat run without a card. Never applies to external actions or uploads. */
   autoApproveLocal: boolean
+  calendars: { visible: string[]; writeTo: string | null }
 }
 
 export type ProfileId = 'a' | 'b' | 'shared'
@@ -27,7 +28,8 @@ export const DEFAULT_SETTINGS: Settings = {
   onboardingDone: false,
   profiles: { a: 'Elternteil A', b: 'Elternteil B' },
   activeProfile: 'shared',
-  autoApproveLocal: false
+  autoApproveLocal: false,
+  calendars: { visible: ['primary'], writeTo: 'primary' }
 }
 
 export const DEFAULT_MODELS: Record<Provider, Record<Tier, string>> = {

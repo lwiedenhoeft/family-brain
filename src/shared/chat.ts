@@ -1,3 +1,4 @@
+import type { EventDraft } from './calendar'
 import type { TaskDraft } from './tasks'
 
 export type ActionStatus = 'pending' | 'applied' | 'auto-applied' | 'discarded'
@@ -11,6 +12,7 @@ export interface NotePayload {
 export type ActionProposal =
   | { kind: 'vault.create' | 'vault.write'; payload: NotePayload }
   | { kind: 'task.create'; payload: TaskDraft }
+  | { kind: 'calendar.create'; payload: EventDraft }
 
 export type ActionKind = ActionProposal['kind']
 export type ActionPayload = ActionProposal['payload']

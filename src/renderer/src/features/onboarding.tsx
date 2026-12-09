@@ -3,11 +3,12 @@ import { Checkbox } from '@renderer/components/ui/checkbox'
 import { Label } from '@renderer/components/ui/label'
 import { useEffect, useState } from 'react'
 import type { Provider, Settings } from '../../../shared/settings'
+import { CalendarConnect } from './calendar-connect'
 import { CrashReportInfo } from './crash-report-info'
 import { ProviderForm } from './provider-form'
 import { SyncFolderWarning } from './sync-warning'
 
-const STEPS = ['Willkommen', 'KI-Anbieter', 'Fehlerberichte', 'Fertig'] as const
+const STEPS = ['Willkommen', 'KI-Anbieter', 'Google-Kalender', 'Fehlerberichte', 'Fertig'] as const
 
 export function Onboarding({ settings, onDone }: { settings: Settings; onDone: () => void }): React.JSX.Element {
   const [step, setStep] = useState(0)
@@ -59,6 +60,15 @@ export function Onboarding({ settings, onDone }: { settings: Settings; onDone: (
         )}
         {step === 2 && (
           <>
+            <p>
+              Verbinden Sie Ihren Google-Kalender, damit Family Brain Ihre Termine zeigt und neue Termine vorschlagen kann. Termine werden
+              nur nach Ihrer Bestätigung eingetragen. Das geht auch später in den Einstellungen.
+            </p>
+            <CalendarConnect settings={settings} onSettings={() => undefined} showChoice={false} />
+          </>
+        )}
+        {step === 3 && (
+          <>
             <p>Sie können uns helfen, Abstürze zu finden. Das ist freiwillig und jederzeit in den Einstellungen änderbar.</p>
             <CrashReportInfo />
             <div className="flex items-center gap-2">
@@ -67,7 +77,7 @@ export function Onboarding({ settings, onDone }: { settings: Settings; onDone: (
             </div>
           </>
         )}
-        {step === 3 && <p>Alles eingerichtet. Viel Freude mit Family Brain!</p>}
+        {step === 4 && <p>Alles eingerichtet. Viel Freude mit Family Brain!</p>}
       </div>
 
       <div className="flex justify-between">
@@ -75,9 +85,16 @@ export function Onboarding({ settings, onDone }: { settings: Settings; onDone: (
           Zurück
         </Button>
         {step < STEPS.length - 1 ? (
-          <Button onClick={() => setStep(step + 1)} disabled={!canContinue}>
-            Weiter
-          </Button>
+          <div className="flex gap-2">
+            {step === 2 && (
+              <Button variant="ghost" onClick={() => setStep(step + 1)}>
+                Später
+              </Button>
+            )}
+            <Button onClick={() => setStep(step + 1)} disabled={!canContinue}>
+              Weiter
+            </Button>
+          </div>
         ) : (
           <Button onClick={finish}>Los geht’s</Button>
         )}

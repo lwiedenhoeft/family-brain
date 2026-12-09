@@ -1,6 +1,7 @@
 import type { KeyTestResult, Provider, Settings } from './settings'
 import type { NoteSummary, SearchHit } from './vault'
 import type { DueBuckets, Task, TaskDraft } from './tasks'
+import type { CalendarInfo, CalendarResult, CalendarStatus, EventView } from './calendar'
 import type { ActionPayload, ActionView, ChatMessage, ChatResult, UploadResult } from './chat'
 
 export type SecretSetResult = { ok: true } | { ok: false; reason: 'encryption-unavailable' }
@@ -35,6 +36,11 @@ export interface IpcContract {
   'tasks:complete': { args: [id: number]; result: Task | null }
   'tasks:delete': { args: [id: number]; result: void }
   'tasks:dueBuckets': { args: []; result: DueBuckets }
+  'calendar:status': { args: []; result: CalendarStatus }
+  'calendar:login': { args: []; result: { ok: true } | { ok: false; reason: 'cancelled' | 'timeout' | 'failed' | 'encryption-unavailable' } }
+  'calendar:disconnect': { args: []; result: void }
+  'calendar:list': { args: []; result: CalendarResult<CalendarInfo[]> }
+  'calendar:week': { args: []; result: CalendarResult<EventView[]> }
 }
 
 export type IpcChannel = keyof IpcContract
@@ -67,7 +73,12 @@ export const IPC_CHANNELS = [
   'tasks:update',
   'tasks:complete',
   'tasks:delete',
-  'tasks:dueBuckets'
+  'tasks:dueBuckets',
+  'calendar:status',
+  'calendar:login',
+  'calendar:disconnect',
+  'calendar:list',
+  'calendar:week'
 ] as const satisfies readonly IpcChannel[]
 
 export interface FamilyBrainApi {
@@ -112,5 +123,12 @@ export interface FamilyBrainApi {
     complete(id: number): Promise<Task | null>
     delete(id: number): Promise<void>
     dueBuckets(): Promise<DueBuckets>
+  }
+  calendar: {
+    status(): Promise<CalendarStatus>
+    login(): Promise<IpcContract['calendar:login']['result']>
+    disconnect(): Promise<void>
+    list(): Promise<CalendarResult<CalendarInfo[]>>
+    week(): Promise<CalendarResult<EventView[]>>
   }
 }

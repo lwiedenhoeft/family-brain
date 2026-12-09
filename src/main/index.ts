@@ -1,9 +1,11 @@
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
-import { app, BrowserWindow, dialog, safeStorage, session } from 'electron'
+import { app, BrowserWindow, dialog, safeStorage, session, shell } from 'electron'
+import { OAuth2Client } from 'google-auth-library'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import icon from '../../resources/icon.png?asset'
 import { MigrationError, openDatabase } from './db'
+import type { CalendarResult } from '../shared/calendar'
 import { createHandle } from './ipc'
 import { formatError, initLog, log } from './log'
 import { createLlm } from './ai'
@@ -13,10 +15,14 @@ import { createChat } from './chat'
 import { createUploads } from './chat/uploads'
 import { createSecretStore } from './secrets'
 import { createSettingsStore } from './settings'
+import { DEFAULT_SETTINGS } from '../shared/settings'
 import { findSyncFolder } from './sync-folder'
 import { initCrashReports } from './telemetry'
 import { createVault } from './vault'
 import { createTaskStore } from './tasks'
+import { createGoogleAccount } from './google/account'
+import { CalendarAuthError, createFakeCalendar, createGoogleCalendar, type CalendarApi } from './google/calendar'
+import { loginWithGoogle } from './google/oauth'
 import { denyAllPermissions, hardenWindow } from './security'
 
 const rendererFile = join(__dirname, '../renderer/index.html')
@@ -142,14 +148,66 @@ async function start(): Promise<void> {
   const useTestModel = !app.isPackaged && process.env['FAMILY_BRAIN_TEST_MODEL'] === '1'
   const uploads = createUploads(join(userData, 'uploads'))
   const tasks = createTaskStore(db)
-  const actions = createActionRegistry(vault, tasks)
+
+  // E2E tests use an in-memory calendar and skip the browser login; packaged builds ignore this.
+  const useTestCalendar = !app.isPackaged && process.env['FAMILY_BRAIN_TEST_CALENDAR'] === '1'
+  const clientId = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_ID
+  const clientSecret = import.meta.env.MAIN_VITE_GOOGLE_CLIENT_SECRET
+  const oauthClient = (): OAuth2Client => new OAuth2Client({ clientId, clientSecret })
+  const fakeCalendar = useTestCalendar ? createFakeCalendar() : undefined
+  // The fake account keeps its token in memory: CI machines have no keyring, and it holds no real secret.
+  const memory = new Map<string, string>()
+  const testSecrets: typeof secrets = {
+    set: (k, v) => (memory.set(k, v), { ok: true }),
+    get: (k) => memory.get(k),
+    has: (k) => memory.has(k),
+    delete: (k) => void memory.delete(k)
+  }
+  const google = createGoogleAccount({
+    configured: useTestCalendar || Boolean(clientId && clientSecret),
+    secrets: useTestCalendar ? testSecrets : secrets,
+    connect: (refreshToken) => {
+      if (fakeCalendar) return fakeCalendar
+      const auth = oauthClient()
+      auth.setCredentials({ refresh_token: refreshToken })
+      return createGoogleCalendar(auth, () => google.markReauth())
+    },
+    revoke: async (token) => {
+      if (!fakeCalendar) await oauthClient().revokeToken(token)
+    }
+  })
+  const withCalendar = async <T>(fn: (api: CalendarApi) => Promise<T>): Promise<CalendarResult<T>> => {
+    const api = google.api()
+    if (!api) return { ok: false, reason: 'disconnected' }
+    try {
+      return { ok: true, value: await fn(api) }
+    } catch (error) {
+      if (error instanceof CalendarAuthError) {
+        google.markReauth()
+        return { ok: false, reason: 'reauth' }
+      }
+      log.warn(`Calendar request failed: ${formatError(error)}`)
+      return { ok: false, reason: 'unavailable' }
+    }
+  }
+
+  const actions = createActionRegistry(vault, {
+    tasks,
+    createEvent: async (draft) => {
+      const api = google.api()
+      const target = settings.getAll().calendars.writeTo
+      if (!api || !target) throw new Error('Calendar is not connected')
+      return api.createEvent(target, draft)
+    }
+  })
   const sendChat = createChat({
     getModel: () => (useTestModel ? createTestModel() : llm.getModel('fast')),
     getSettings: () => settings.getAll(),
     vault,
     actions,
     uploads,
-    tasks
+    tasks,
+    calendar: () => google.api()
   })
   handle('chat:send', (history) => sendChat(history))
   handle('chat:upload', (name, bytes) => uploads.save(name, bytes))
@@ -161,6 +219,36 @@ async function start(): Promise<void> {
   handle('tasks:complete', (id) => tasks.complete(id))
   handle('tasks:delete', (id) => tasks.delete(id))
   handle('tasks:dueBuckets', () => tasks.dueBuckets())
+  handle('calendar:status', () => google.status())
+  let loginRunning = false
+  handle('calendar:login', async () => {
+    if (useTestCalendar) return google.save('test-token', 'familie@example.org')
+    if (google.status().state === 'unconfigured' || loginRunning) return { ok: false, reason: 'failed' }
+    loginRunning = true
+    try {
+      const r = await loginWithGoogle(oauthClient(), async (url) => {
+        if (new URL(url).origin !== 'https://accounts.google.com') throw new Error(`Unexpected auth URL ${url}`)
+        await shell.openExternal(url)
+      })
+      if (!r.ok) return r
+      return google.save(r.refreshToken, r.email)
+    } finally {
+      loginRunning = false
+    }
+  })
+  handle('calendar:disconnect', async () => {
+    await google.disconnect()
+    // Calendar ids belong to the old account; a different login must not inherit them.
+    settings.update({ calendars: DEFAULT_SETTINGS.calendars })
+  })
+  handle('calendar:list', () => withCalendar((api) => api.listCalendars()))
+  handle('calendar:week', () => {
+    const from = new Date()
+    from.setHours(0, 0, 0, 0)
+    const to = new Date(from)
+    to.setDate(to.getDate() + 7)
+    return withCalendar((api) => api.listEvents(settings.getAll().calendars.visible, from.toISOString(), to.toISOString()))
+  })
 
   denyAllPermissions(session.defaultSession)
   // Assigned before loading: the renderer calls IPC while it initialises, and the sender check needs the id.

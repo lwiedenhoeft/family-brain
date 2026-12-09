@@ -19,6 +19,7 @@ test('first start shows setup; next is blocked until a key works', async () => {
 
   await page.getByRole('button', { name: 'Zurück' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Willkommen')
+  await expect(page.getByRole('list', { name: 'Fortschritt' })).toContainText('3. Google-Kalender')
   await app.close()
 })
 

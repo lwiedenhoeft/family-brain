@@ -69,7 +69,7 @@ export default function App(): React.JSX.Element | null {
         {active === 'einstellungen' ? (
           <SettingsPage settings={settings} onChange={setSettings} />
         ) : active === 'dashboard' ? (
-          <Dashboard settings={settings} />
+          <Dashboard settings={settings} onOpenSettings={() => setActive('einstellungen')} />
         ) : active === 'aufgaben' ? (
           <TasksPage settings={settings} />
         ) : active === 'chat' ? (

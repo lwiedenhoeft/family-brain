@@ -3,6 +3,13 @@ import { Textarea } from '@renderer/components/ui/textarea'
 import { useState } from 'react'
 import type { ActionView } from '../../../shared/chat'
 import { dayText, recurrenceText } from './task-format'
+import type { EventDraft } from '../../../shared/calendar'
+
+const eventWhen = (e: EventDraft): string => {
+  if (e.allDay) return `${dayText(e.start)} (ganztägig)`
+  const start = new Date(e.start).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return e.end ? `${start} – ${new Date(e.end).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : start
+}
 
 const STATUS_TEXT: Record<Exclude<ActionView['status'], 'pending'>, string> = {
   applied: 'Übernommen',
@@ -22,10 +29,13 @@ export function ActionCard({ action, onChange }: { action: ActionView; onChange:
       onChange(await run())
       setEdited(null)
     } catch (e) {
+      const text = String(e)
       setError(
-        String(e).includes('changed since')
+        text.includes('changed since')
           ? 'Die Notiz wurde inzwischen geändert. Bitte die KI um einen neuen Vorschlag.'
-          : 'Das hat nicht geklappt. Bitte erneut versuchen.'
+          : text.includes('Google authorization expired')
+            ? 'Die Verbindung zu Google muss erneuert werden. Bitte in den Einstellungen neu anmelden.'
+            : 'Das hat nicht geklappt. Bitte erneut versuchen.'
       )
     } finally {
       setBusy(false)
@@ -33,14 +43,13 @@ export function ActionCard({ action, onChange }: { action: ActionView; onChange:
   }
 
   const pending = action.status === 'pending'
-  const isTask = action.kind === 'task.create'
-  const original = isTask ? action.payload.title : action.payload.content
+  const original = 'content' in action.payload ? action.payload.content : action.payload.title
 
   function confirm(): Promise<ActionView> {
     if (edited === null) return window.api.actions.confirm(action.id)
     return window.api.actions.confirm(
       action.id,
-      action.kind === 'task.create' ? { ...action.payload, title: edited } : { target: action.payload.target, content: edited }
+      action.kind === 'vault.create' || action.kind === 'vault.write' ? { target: action.payload.target, content: edited } : { ...action.payload, title: edited }
     )
   }
 
@@ -48,7 +57,9 @@ export function ActionCard({ action, onChange }: { action: ActionView; onChange:
     <section aria-label="Vorschlag" className="space-y-3 rounded-lg border p-4">
       <p className="font-medium">{action.summary}</p>
       <p className="text-xs text-muted-foreground">
-        {action.kind === 'task.create'
+        {action.kind === 'calendar.create'
+          ? `Neuer Termin im Google-Kalender · ${eventWhen(action.payload)}`
+          : action.kind === 'task.create'
           ? ['Neue Aufgabe', dayText(action.payload.due), recurrenceText(action.payload.recurrence)].filter(Boolean).join(' · ')
           : action.kind === 'vault.create'
             ? `Neue Notiz „${action.payload.target}“`
@@ -61,7 +72,7 @@ export function ActionCard({ action, onChange }: { action: ActionView; onChange:
       )}
       {pending ? (
         <div className="flex gap-2">
-          <Button disabled={busy} onClick={() => void decide(confirm)}>
+          <Button disabled={busy || edited?.trim() === ''} onClick={() => void decide(confirm)}>
             Bestätigen
           </Button>
           {edited === null && (
