@@ -30,13 +30,17 @@ export function endOf(draft: EventDraft): string {
   return new Date(new Date(draft.start).getTime() + 60 * 60_000).toISOString()
 }
 
+/** All-day dates count from local midnight; timed events carry their own offset, so strings don't sort across zones. */
+export const startTime = (e: Pick<EventView, 'start' | 'allDay'>): number => Date.parse(e.allDay ? `${e.start}T00:00:00` : e.start)
+const endTime = (e: Pick<EventView, 'end' | 'allDay'>): number => Date.parse(e.allDay ? `${e.end}T00:00:00` : e.end)
+
 /** A deleted or unshared calendar must not hide the others; auth errors and total failure still surface. */
 export function mergeEventLists(lists: PromiseSettledResult<EventView[]>[]): EventView[] {
   const failed = lists.filter((l): l is PromiseRejectedResult => l.status === 'rejected')
   const authFailure = failed.find((l) => isAuthError(l.reason))
   if (authFailure) throw authFailure.reason
   if (failed.length > 0 && failed.length === lists.length) throw failed[0]!.reason
-  return lists.flatMap((l) => (l.status === 'fulfilled' ? l.value : [])).sort((a, b) => a.start.localeCompare(b.start))
+  return lists.flatMap((l) => (l.status === 'fulfilled' ? l.value : [])).sort((a, b) => startTime(a) - startTime(b))
 }
 
 const toView = (calendarId: string, e: calendar_v3.Schema$Event): EventView => ({
@@ -106,7 +110,9 @@ export function createFakeCalendar(seed: EventView[] = []): CalendarApi & { even
       { id: 'feiertage', name: 'Feiertage', primary: false, writable: false }
     ],
     listEvents: async (ids, from, to) =>
-      events.filter((e) => ids.includes(e.calendarId) && e.end > from && e.start < to).sort((a, b) => a.start.localeCompare(b.start)),
+      events
+        .filter((e) => ids.includes(e.calendarId) && endTime(e) > Date.parse(from) && startTime(e) < Date.parse(to))
+        .sort((a, b) => startTime(a) - startTime(b)),
     createEvent: async (calendarId, draft) => {
       const e = { id: `fake-${events.length + 1}`, calendarId, title: draft.title, start: draft.start, end: endOf(draft), allDay: draft.allDay }
       events.push(e)

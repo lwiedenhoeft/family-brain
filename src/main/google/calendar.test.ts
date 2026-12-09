@@ -39,3 +39,9 @@ test('one failing calendar does not hide the others; auth errors and total failu
   expect(() => mergeEventLists([gone])).toThrow()
   expect(mergeEventLists([])).toEqual([])
 })
+
+test('events sort by actual time across UTC offsets', () => {
+  const ev = (title: string, start: string): EventView => ({ id: title, calendarId: 'c', title, start, end: start, allDay: false })
+  const sorted = mergeEventLists([{ status: 'fulfilled', value: [ev('09:30 UTC', '2026-12-10T10:30:00+01:00'), ev('10:00 UTC', '2026-12-10T10:00:00Z')] }])
+  expect(sorted.map((e) => e.title)).toEqual(['09:30 UTC', '10:00 UTC'])
+})

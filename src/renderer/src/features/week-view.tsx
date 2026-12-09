@@ -31,11 +31,16 @@ export function WeekView({ onOpenSettings }: { onOpenSettings: () => void }): Re
   }
   if (result.value.length === 0) return <p className="text-sm text-muted-foreground">Keine Termine in den nächsten 7 Tagen.</p>
 
+  // Events that began before today (multi-day, ongoing) belong under today, not a past heading.
+  const today = new Date().toLocaleDateString('sv-SE')
   const days = new Map<string, EventView[]>()
-  for (const e of result.value) days.set(dayKey(e), [...(days.get(dayKey(e)) ?? []), e])
+  for (const e of result.value) {
+    const key = dayKey(e) < today ? today : dayKey(e)
+    days.set(key, [...(days.get(key) ?? []), e])
+  }
   return (
     <div className="space-y-3" aria-label="Termine der Woche">
-      {[...days].map(([key, events]) => (
+      {[...days].sort(([a], [b]) => a.localeCompare(b)).map(([key, events]) => (
         <div key={key}>
           <h3 className="text-sm font-medium">{dayLabel(key)}</h3>
           <ul className="text-sm" aria-label={dayLabel(key)}>
