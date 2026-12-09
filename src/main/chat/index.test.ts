@@ -214,6 +214,27 @@ test('calendar tools without a connection answer instead of failing', async () =
   expect(m.results[0]).toContain('Kein Google-Kalender verbunden')
 })
 
+test('ramp-up module proposal always asks and marks the module on confirm', async () => {
+  const done: string[] = []
+  const actions = createActionRegistry(vault, { tasks, onApplied: (tag) => done.push(tag) })
+  const m = toolCallModel('modul_abschliessen', { abschnitt: '## Essen & Haushalt\n\n- Lena: keine Nüsse', zusammenfassung: 'Abschnitt ergänzen' })
+  const send = createChat({ getModel: () => m.model, getSettings: () => ({ ...DEFAULT_SETTINGS, autoApproveLocal: true }), vault, actions, uploads, tasks })
+  const r = await send([{ role: 'user', text: 'fertig' }], { rampupModule: 3 })
+  expect(r.ok && r.actions[0]!.status).toBe('pending')
+  expect(vault.read('familienkompass.md')).not.toContain('keine Nüsse')
+  await actions.confirm(r.ok ? r.actions[0]!.id : '')
+  expect(vault.read('familienkompass.md')).toMatch(/# Familienkompass[\s\S]*## Essen & Haushalt\n\n- Lena: keine Nüsse/)
+  expect(done).toEqual(['rampup:3'])
+})
+
+test('ramp-up prompt names the module; normal chat has no closing tool', async () => {
+  const s = { ...DEFAULT_SETTINGS }
+  expect(systemPrompt(s, new Date(), 2)).toContain('Wochenrhythmus & Engpässe')
+  const m = toolCallModel('modul_abschliessen', { abschnitt: 'x', zusammenfassung: 'x' })
+  const r = await chatWith({}, () => m.model)([{ role: 'user', text: 'x' }])
+  expect(r.ok && r.actions).toEqual([])
+})
+
 /** Plays the given tool calls one per step, then answers; collects each tool result. */
 const sequenceModel = (calls: [string, object][]) => {
   const results: string[] = []
@@ -270,4 +291,16 @@ test.each([
   const send = createChat({ getModel: () => m.model, getSettings: () => DEFAULT_SETTINGS, vault, actions: createActionRegistry(vault, { tasks }), uploads, tasks, calendar: () => createFakeCalendar() })
   expect(await send([{ role: 'user', text: 'x' }])).toMatchObject({ ok: true, actions: [] })
   expect(m.results[0]).toContain(message)
+})
+
+test('ramp-up offers only knowledge lookup and the module-closing tool', async () => {
+  let offered: string[] = []
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      offered = (options.tools ?? []).map((t) => t.name)
+      return { content: [{ type: 'text', text: 'ok' }], finishReason: { unified: 'stop', raw: 'stop' }, usage: usageV, warnings: [] }
+    }
+  })
+  await chatWith({ autoApproveLocal: true }, () => model)([{ role: 'user', text: 'x' }], { rampupModule: 1 })
+  expect(offered.sort()).toEqual(['modul_abschliessen', 'wissen_lesen', 'wissen_suchen'])
 })

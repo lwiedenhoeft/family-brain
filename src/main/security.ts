@@ -1,4 +1,4 @@
-import { dialog, shell, type BrowserWindow, type Session } from 'electron'
+import { dialog, shell, type BrowserWindow, type Session, type WebContents } from 'electron'
 
 /**
  * True if `url` points into the bundled renderer. For `file:` the origin is
@@ -79,8 +79,21 @@ export function hardenWindow(win: BrowserWindow, appUrl: string): void {
   })
 }
 
-// Later changes (e.g. voice input) allow individual permissions explicitly.
-export function denyAllPermissions(session: Session): void {
-  session.setPermissionRequestHandler((_wc, _permission, callback) => callback(false))
-  session.setPermissionCheckHandler(() => false)
+/** Only the microphone, audio only, for our own UI (voice input). Everything else is denied. */
+export function isAllowedPermission(permission: string, origin: string, mediaTypes: readonly string[] | undefined, appUrl: string): boolean {
+  if (permission !== 'media' || !isAppUrl(origin, appUrl)) return false
+  return mediaTypes !== undefined && mediaTypes.length > 0 && mediaTypes.every((t) => t === 'audio')
+}
+
+/** `isMainWindow` limits grants to our own window's top frame; a subframe's URL never borrows the window's. */
+export function restrictPermissions(session: Session, appUrl: string, isMainWindow: (wc: WebContents) => boolean): void {
+  session.setPermissionRequestHandler((wc, permission, callback, details) => {
+    const media = 'mediaTypes' in details ? details.mediaTypes : undefined
+    callback(details.isMainFrame && isMainWindow(wc) && isAllowedPermission(permission, details.requestingUrl, media, appUrl))
+  })
+  // Checks carry no media type and, under file://, an opaque origin; judge by the window's own URL instead.
+  session.setPermissionCheckHandler(
+    (wc, permission, _origin, details) =>
+      !!wc && details.isMainFrame !== false && isMainWindow(wc) && isAllowedPermission(permission, wc.getURL(), [details.mediaType ?? 'unknown'], appUrl)
+  )
 }

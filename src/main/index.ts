@@ -10,12 +10,14 @@ import { createHandle } from './ipc'
 import { formatError, initLog, log } from './log'
 import { createLlm } from './ai'
 import { createTestModel } from './ai/test-model'
+import { transcribeAudio } from './ai/transcribe'
 import { createActionRegistry } from './chat/actions'
 import { createChat } from './chat'
 import { createUploads } from './chat/uploads'
 import { createSecretStore } from './secrets'
 import { createSettingsStore } from './settings'
 import { DEFAULT_SETTINGS } from '../shared/settings'
+import { isRampupModule } from '../shared/rampup'
 import { findSyncFolder } from './sync-folder'
 import { initCrashReports } from './telemetry'
 import { createVault } from './vault'
@@ -23,7 +25,7 @@ import { createTaskStore } from './tasks'
 import { createGoogleAccount } from './google/account'
 import { CalendarAuthError, createFakeCalendar, createGoogleCalendar, type CalendarApi } from './google/calendar'
 import { loginWithGoogle } from './google/oauth'
-import { denyAllPermissions, hardenWindow } from './security'
+import { hardenWindow, restrictPermissions } from './security'
 
 const rendererFile = join(__dirname, '../renderer/index.html')
 const devUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
@@ -193,6 +195,10 @@ async function start(): Promise<void> {
 
   const actions = createActionRegistry(vault, {
     tasks,
+    onApplied: (tag) => {
+      const n = Number(tag.match(/^rampup:(\d+)$/)?.[1])
+      if (isRampupModule(n)) settings.update({ rampupDone: [...new Set([...settings.getAll().rampupDone, n])].sort((a, b) => a - b) })
+    },
     createEvent: async (draft) => {
       const api = google.api()
       const target = settings.getAll().calendars.writeTo
@@ -209,7 +215,19 @@ async function start(): Promise<void> {
     tasks,
     calendar: () => google.api()
   })
-  handle('chat:send', (history) => sendChat(history))
+  handle('chat:send', (history, rampupModule) =>
+    sendChat(history, isRampupModule(rampupModule) ? { rampupModule } : {})
+  )
+  handle('voice:transcribe', (audio, mediaType) =>
+    // The fake still requires real bytes, so E2E proves MediaRecorder captured audio.
+    useTestModel
+      ? Promise.resolve(audio.byteLength > 0 ? { ok: true as const, text: 'Morgen Turnbeutel waschen' } : { ok: false as const, reason: 'unknown' as const })
+      : transcribeAudio(
+          { provider: () => settings.getAll().provider, apiKey: (p) => llm.apiKey(p), getModel: () => llm.getModel('fast') },
+          audio,
+          mediaType
+        )
+  )
   handle('chat:upload', (name, bytes) => uploads.save(name, bytes))
   handle('actions:confirm', (id, edited) => actions.confirm(id, edited))
   handle('actions:discard', (id) => actions.discard(id))
@@ -250,7 +268,7 @@ async function start(): Promise<void> {
     return withCalendar((api) => api.listEvents(settings.getAll().calendars.visible, from.toISOString(), to.toISOString()))
   })
 
-  denyAllPermissions(session.defaultSession)
+  restrictPermissions(session.defaultSession, appUrl, (wc) => wc === mainWindow?.webContents)
   // Assigned before loading: the renderer calls IPC while it initialises, and the sender check needs the id.
   mainWindow = createWindow()
   await loadRenderer(mainWindow)

@@ -8,7 +8,8 @@ export const newProfile = (): string => mkdtempSync(join(tmpdir(), 'fb-e2e-'))
 
 export const launch = (userData: string, opts: { testModel?: boolean; testCalendar?: boolean } = {}): Promise<ElectronApplication> =>
   electron.launch({
-    args: ['.', `--user-data-dir=${userData}`],
+    // Fake media device: a synthetic microphone, no permission UI, no real audio hardware needed.
+    args: ['.', `--user-data-dir=${userData}`, '--use-fake-device-for-media-stream'],
     env: {
       ...process.env,
       ...(opts.testModel ? { FAMILY_BRAIN_TEST_MODEL: '1' } : {}),

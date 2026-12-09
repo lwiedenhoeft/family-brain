@@ -54,6 +54,8 @@ export function createLlm(settings: SettingsStore, secrets: SecretStore, factory
 
     hasKey: (provider: Provider): boolean => secrets.has(keyName(provider)),
 
+    apiKey: (provider: Provider): string | undefined => secrets.get(keyName(provider)),
+
     /** Switches to a provider whose key is already stored; false if there is none. */
     activate(provider: Provider): boolean {
       if (!secrets.has(keyName(provider))) return false

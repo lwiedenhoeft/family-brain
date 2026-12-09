@@ -1,4 +1,4 @@
-import { BookOpen, ListChecks, LayoutDashboard, MessageSquare, Settings as SettingsIcon, type LucideIcon } from 'lucide-react'
+import { BookOpen, HeartHandshake, ListChecks, LayoutDashboard, MessageSquare, Settings as SettingsIcon, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@renderer/components/ui/button'
 import type { Settings } from '../../shared/settings'
@@ -7,16 +7,18 @@ import { Dashboard } from './features/dashboard'
 import { TasksPage } from './features/tasks-page'
 import { KnowledgePage } from './features/knowledge'
 import { Onboarding } from './features/onboarding'
+import { RampupPage } from './features/rampup'
 import { ProfileSelect } from './features/profile-select'
 import { SettingsPage } from './features/settings-page'
 
-type Section = 'dashboard' | 'chat' | 'aufgaben' | 'wissen' | 'einstellungen'
+type Section = 'dashboard' | 'chat' | 'aufgaben' | 'wissen' | 'kennenlernen' | 'einstellungen'
 
 const sections: { id: Section; label: string; icon: LucideIcon }[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'chat', label: 'Chat', icon: MessageSquare },
   { id: 'aufgaben', label: 'Aufgaben', icon: ListChecks },
   { id: 'wissen', label: 'Wissen', icon: BookOpen },
+  { id: 'kennenlernen', label: 'Kennenlernen', icon: HeartHandshake },
   { id: 'einstellungen', label: 'Einstellungen', icon: SettingsIcon }
 ]
 
@@ -34,7 +36,16 @@ export default function App(): React.JSX.Element | null {
 
   if (!settings) return null
   if (!settings.onboardingDone) {
-    return <Onboarding settings={settings} onDone={() => void window.api.settings.get().then(setSettings)} />
+    return (
+      <Onboarding
+        settings={settings}
+        onDone={() => {
+          // First stop after setup: getting to know the family.
+          setActive('kennenlernen')
+          void window.api.settings.get().then(setSettings)
+        }}
+      />
+    )
   }
 
   const current = sections.find((s) => s.id === active)!
@@ -73,7 +84,13 @@ export default function App(): React.JSX.Element | null {
         ) : active === 'aufgaben' ? (
           <TasksPage settings={settings} />
         ) : active === 'chat' ? (
-          <ChatPage session={chat} onOpenSettings={() => setActive('einstellungen')} />
+          <ChatPage session={chat} provider={settings.provider} onOpenSettings={() => setActive('einstellungen')} />
+        ) : active === 'kennenlernen' ? (
+          <RampupPage
+            settings={settings}
+            onOpenSettings={() => setActive('einstellungen')}
+            onRefresh={() => void window.api.settings.get().then(setSettings)}
+          />
         ) : active === 'wissen' ? (
           <KnowledgePage onDirtyChange={setUnsaved} />
         ) : (

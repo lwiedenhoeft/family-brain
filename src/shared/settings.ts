@@ -13,6 +13,8 @@ export interface Settings {
   /** Local writes the user asked for in chat run without a card. Never applies to external actions or uploads. */
   autoApproveLocal: boolean
   calendars: { visible: string[]; writeTo: string | null }
+  /** 1-based ids of finished ramp-up modules. */
+  rampupDone: number[]
 }
 
 export type ProfileId = 'a' | 'b' | 'shared'
@@ -29,7 +31,8 @@ export const DEFAULT_SETTINGS: Settings = {
   profiles: { a: 'Elternteil A', b: 'Elternteil B' },
   activeProfile: 'shared',
   autoApproveLocal: false,
-  calendars: { visible: ['primary'], writeTo: 'primary' }
+  calendars: { visible: ['primary'], writeTo: 'primary' },
+  rampupDone: []
 }
 
 export const DEFAULT_MODELS: Record<Provider, Record<Tier, string>> = {
