@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { DEFAULT_MODELS, type Settings, type Tier } from '../../../shared/settings'
 import { BackupSection } from './backup-section'
 import { CalendarConnect } from './calendar-connect'
+import { MobileAccessSection } from './mobile-access'
 import { CrashReportInfo } from './crash-report-info'
 import { ProviderForm } from './provider-form'
 import { SyncFolderWarning } from './sync-warning'
@@ -61,6 +62,11 @@ export function SettingsPage({ settings, onChange }: { settings: Settings; onCha
       <section className="space-y-4">
         <h2 className="text-lg font-semibold">Google-Kalender</h2>
         <CalendarConnect settings={settings} onSettings={onChange} />
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="text-lg font-semibold">Mobiler Zugriff (Pilot)</h2>
+        <MobileAccessSection />
       </section>
 
       <section className="space-y-4">

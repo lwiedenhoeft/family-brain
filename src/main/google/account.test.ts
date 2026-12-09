@@ -1,16 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { createGoogleAccount } from './account'
 import { createFakeCalendar } from './calendar'
-
-function memorySecrets(encryption = true) {
-  const m = new Map<string, string>()
-  return {
-    set: (k: string, v: string) => (encryption ? (m.set(k, v), { ok: true as const }) : { ok: false as const, reason: 'encryption-unavailable' as const }),
-    get: (k: string) => m.get(k),
-    has: (k: string) => m.has(k),
-    delete: (k: string) => void m.delete(k)
-  }
-}
+import { memorySecrets } from '../test/memory-secrets'
 
 test('connect, status, reauth and disconnect with revoke', async () => {
   const secrets = memorySecrets()

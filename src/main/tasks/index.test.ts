@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, expect, test } from 'vitest'
@@ -21,7 +21,17 @@ const draft = { title: 'Turnbeutel waschen', due: '2026-12-06', assignee: 'a' as
 test('create and list open tasks', () => {
   const s = store()
   const t = s.create(draft)
-  expect(s.list(false)).toEqual([{ ...draft, id: t.id, link: null, doneAt: null }])
+  expect(s.list(false)).toEqual([{ ...draft, id: t.id, link: null, doneAt: null, updatedAt: clock.toISOString() }])
+})
+
+test('every change stamps updatedAt', () => {
+  const s = store()
+  const t = s.create(draft)
+  clock = new Date(2026, 11, 5, 11)
+  expect(s.update(t.id, { ...draft, title: 'Neu' }).updatedAt).toBe(clock.toISOString())
+  clock = new Date(2026, 11, 5, 12)
+  s.complete(t.id)
+  expect(s.get(t.id)?.updatedAt).toBe(clock.toISOString())
 })
 
 test('empty title and invalid date are rejected', () => {
@@ -55,4 +65,22 @@ test('due buckets split overdue and today', () => {
   const b = s.dueBuckets()
   expect(b.overdue.map((t) => t.title)).toEqual(['gestern'])
   expect(b.today.map((t) => t.title)).toEqual(['heute'])
+})
+
+test('upgrading an existing database backfills updatedAt from createdAt', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fb-tasks-up-'))
+  const folder = join(dir, 'drizzle')
+  cpSync(join(__dirname, '../../../drizzle'), folder, { recursive: true })
+  const journalFile = join(folder, 'meta/_journal.json')
+  const journal = JSON.parse(readFileSync(journalFile, 'utf8'))
+  const before = journal.entries.findIndex((e: { tag: string }) => e.tag.endsWith('notion_sync'))
+  writeFileSync(journalFile, JSON.stringify({ ...journal, entries: journal.entries.slice(0, before) }))
+  const file = join(dir, 'db')
+  let db = await openDatabase({ file, migrationsFolder: folder, backupDir: join(dir, 'b') })
+  db.sqlite.prepare("insert into tasks (title, assignee, created_at) values ('alt', 'a', '2026-01-01T00:00:00.000Z')").run()
+  db.sqlite.close()
+  writeFileSync(journalFile, JSON.stringify(journal))
+  db = await openDatabase({ file, migrationsFolder: folder, backupDir: join(dir, 'b') })
+  expect(createTaskStore(db.db).list(false)[0]?.updatedAt).toBe('2026-01-01T00:00:00.000Z')
+  db.sqlite.close()
 })

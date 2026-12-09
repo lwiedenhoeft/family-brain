@@ -5,6 +5,7 @@ import type { TranscribeResult } from './voice'
 import type { BriefingView } from './briefing'
 import type { BackupAction, BackupStatus, UpdateStatus } from './backup'
 import type { CalendarInfo, CalendarResult, CalendarStatus, EventView } from './calendar'
+import type { MobileSetupResult, MobileStatus } from './mobile'
 import type { ActionPayload, ActionView, ChatMessage, ChatResult, UploadResult } from './chat'
 
 export type SecretSetResult = { ok: true } | { ok: false; reason: 'encryption-unavailable' }
@@ -52,6 +53,11 @@ export interface IpcContract {
   'backup:restore': { args: []; result: BackupAction }
   'backup:chooseFolder': { args: []; result: BackupStatus }
   'backup:status': { args: []; result: BackupStatus }
+  'mobile:status': { args: []; result: MobileStatus }
+  'mobile:setup': { args: []; result: MobileSetupResult }
+  'mobile:syncNow': { args: []; result: MobileStatus }
+  'mobile:repair': { args: []; result: MobileStatus }
+  'mobile:stop': { args: [removeCopy: boolean]; result: void }
   'support:copyLog': { args: []; result: void }
   'app:updateStatus': { args: []; result: UpdateStatus }
 }
@@ -100,6 +106,11 @@ export const IPC_CHANNELS = [
   'backup:restore',
   'backup:chooseFolder',
   'backup:status',
+  'mobile:status',
+  'mobile:setup',
+  'mobile:syncNow',
+  'mobile:repair',
+  'mobile:stop',
   'support:copyLog',
   'app:updateStatus'
 ] as const satisfies readonly IpcChannel[]
@@ -167,6 +178,13 @@ export interface FamilyBrainApi {
     restore(): Promise<BackupAction>
     chooseFolder(): Promise<BackupStatus>
     status(): Promise<BackupStatus>
+  }
+  mobile: {
+    status(): Promise<MobileStatus>
+    setup(): Promise<MobileSetupResult>
+    syncNow(): Promise<MobileStatus>
+    repair(): Promise<MobileStatus>
+    stop(removeCopy: boolean): Promise<void>
   }
   support: {
     copyLog(): Promise<void>

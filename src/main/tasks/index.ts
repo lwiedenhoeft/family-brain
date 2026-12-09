@@ -24,13 +24,18 @@ const toTask = (row: typeof tasks.$inferSelect): Task => ({
   assignee: row.assignee,
   recurrence: row.recurrence ?? null,
   link: row.link,
-  doneAt: row.doneAt
+  doneAt: row.doneAt,
+  updatedAt: row.updatedAt
 })
 
-export function createTaskStore(db: Db, now: () => Date = () => new Date()) {
+/** `onChange` runs after every write, e.g. to schedule a Notion sync. */
+export function createTaskStore(db: Db, now: () => Date = () => new Date(), onChange: () => void = () => undefined) {
   const insert = (draft: TaskDraft): Task => {
     const d = validateTaskDraft(draft)
-    return toTask(db.insert(tasks).values({ ...d, createdAt: now().toISOString() }).returning().get())
+    const stamp = now().toISOString()
+    const task = toTask(db.insert(tasks).values({ ...d, createdAt: stamp, updatedAt: stamp }).returning().get())
+    onChange()
+    return task
   }
 
   return {
@@ -38,26 +43,36 @@ export function createTaskStore(db: Db, now: () => Date = () => new Date()) {
 
     update(id: number, draft: TaskDraft): Task {
       const d = validateTaskDraft(draft)
-      const row = db.update(tasks).set(d).where(eq(tasks.id, id)).returning().get()
+      const row = db.update(tasks).set({ ...d, updatedAt: now().toISOString() }).where(eq(tasks.id, id)).returning().get()
       if (!row) throw new TaskValidationError(`Unbekannte Aufgabe ${id}`)
+      onChange()
       return toTask(row)
     },
 
     /** Marks done; a routine gets its next instance in the same transaction. Returns the next instance, if any. */
     complete(id: number): Task | null {
-      return db.transaction((tx) => {
+      const next = db.transaction((tx) => {
         const row = tx.select().from(tasks).where(and(eq(tasks.id, id), isNull(tasks.doneAt))).get()
         if (!row) throw new TaskValidationError(`Offene Aufgabe ${id} nicht gefunden`)
-        tx.update(tasks).set({ doneAt: now().toISOString() }).where(eq(tasks.id, id)).run()
+        const stamp = now().toISOString()
+        tx.update(tasks).set({ doneAt: stamp, updatedAt: stamp }).where(eq(tasks.id, id)).run()
         if (!row.recurrence) return null
         const due = nextDue(row.recurrence, row.due, localToday(now()))
-        const next = { title: row.title, due, assignee: row.assignee, recurrence: row.recurrence, link: row.link, createdAt: now().toISOString() }
+        const next = { title: row.title, due, assignee: row.assignee, recurrence: row.recurrence, link: row.link, createdAt: stamp, updatedAt: stamp }
         return toTask(tx.insert(tasks).values(next).returning().get())
       })
+      onChange()
+      return next
     },
 
     delete(id: number): void {
       db.delete(tasks).where(eq(tasks.id, id)).run()
+      onChange()
+    },
+
+    get(id: number): Task | undefined {
+      const row = db.select().from(tasks).where(eq(tasks.id, id)).get()
+      return row && toTask(row)
     },
 
     list(includeDone: boolean): Task[] {

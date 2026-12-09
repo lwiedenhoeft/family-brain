@@ -26,3 +26,7 @@ Diese Punkte decken die automatischen Tests nicht ab, weil sie echte Konten, ech
 | Backup | Backup-Ordner auf USB-Stick wählen, Stick abziehen | Einstellungen zeigen „Backup-Ordner nicht erreichbar“ |
 | Updates | Zweites Release veröffentlichen, App mit erstem laufen lassen | „Update auf … wird beim Beenden installiert“; nach Neustart neue Version |
 | Installer | Windows-Setup und AppImage/.deb auf frischem System | Start ohne Fehlermeldung, Einrichtung erscheint |
+| Mobiler Zugriff | „Mobilen Zugriff einrichten“ mit echtem Notion-Konto | Datenbank „Family Brain – Aufgaben“ entsteht mit allen offenen Aufgaben |
+| Mobiler Zugriff | Am Handy (Claude, dann ChatGPT) Aufgabe anlegen, ändern, abhaken; Termine fragen (Anleitung: `docs/mobiler-zugriff.md`) | Nach dem nächsten Abgleich genau einmal am Rechner; Folgeaufgabe bei Routinen |
+| Mobiler Zugriff | Spalte „Fällig“ in Notion umbenennen, abgleichen, „Spalten wiederherstellen“ | Meldung erscheint; danach läuft der Abgleich wieder |
+| Mobiler Zugriff | „Mobilen Zugriff beenden“ mit „Kopie in Notion entfernen“ | Datenbank liegt im Notion-Papierkorb; Aufgaben bleiben am Rechner |

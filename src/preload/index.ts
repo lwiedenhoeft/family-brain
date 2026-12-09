@@ -65,6 +65,13 @@ const api: FamilyBrainApi = {
     chooseFolder: () => ipcRenderer.invoke('backup:chooseFolder'),
     status: () => ipcRenderer.invoke('backup:status')
   },
+  mobile: {
+    status: () => ipcRenderer.invoke('mobile:status'),
+    setup: () => ipcRenderer.invoke('mobile:setup'),
+    syncNow: () => ipcRenderer.invoke('mobile:syncNow'),
+    repair: () => ipcRenderer.invoke('mobile:repair'),
+    stop: (removeCopy: boolean) => ipcRenderer.invoke('mobile:stop', removeCopy)
+  },
   support: {
     copyLog: () => ipcRenderer.invoke('support:copyLog'),
     updateStatus: () => ipcRenderer.invoke('app:updateStatus')

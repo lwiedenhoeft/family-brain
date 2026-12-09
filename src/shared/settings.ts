@@ -21,6 +21,8 @@ export interface Settings {
   trayHintShown: boolean
   /** Folder for the weekly automatic backup; null = off. */
   backupFolder: string | null
+  /** Notion data source of the mobile task database; set by the app, never by the renderer. */
+  notionDataSource: string | null
 }
 
 export type ProfileId = 'a' | 'b' | 'shared'
@@ -42,7 +44,8 @@ export const DEFAULT_SETTINGS: Settings = {
   briefing: { weekday: 0, time: '18:00' },
   autostart: true,
   trayHintShown: false,
-  backupFolder: null
+  backupFolder: null,
+  notionDataSource: null
 }
 
 export const DEFAULT_MODELS: Record<Provider, Record<Tier, string>> = {

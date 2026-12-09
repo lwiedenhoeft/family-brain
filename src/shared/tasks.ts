@@ -20,9 +20,35 @@ export interface TaskDraft {
 export interface Task extends TaskDraft {
   id: number
   doneAt: string | null
+  /** ISO time of the last local change. */
+  updatedAt: string
 }
 
 export interface DueBuckets {
   overdue: Task[]
   today: Task[]
+}
+
+/** The task fields mirrored to Notion. */
+export interface SyncedFields {
+  title: string
+  due: Day | null
+  assignee: ProfileId
+  done: boolean
+}
+
+const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag']
+
+export function recurrenceText(r: Recurrence | null): string {
+  if (!r) return ''
+  switch (r.kind) {
+    case 'daily':
+      return 'täglich'
+    case 'weeks':
+      return r.n === 1 ? 'jede Woche' : `alle ${r.n} Wochen`
+    case 'weekday':
+      return `jeden ${WEEKDAYS[r.day]}`
+    case 'monthday':
+      return `monatlich am ${r.day}.`
+  }
 }
