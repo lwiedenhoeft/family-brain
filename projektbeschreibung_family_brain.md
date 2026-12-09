@@ -25,7 +25,8 @@ Es reduziert den täglichen „Mental Load“, indem es verstreute Informationen
 Das System vereint die Stärken von *Kinhold*, *OpenFamily*, *FamilyHub* und *chief-of-staff-2*:
 1. **Lokal & Datensouverän:** Alle persönlichen Daten, Notizen, Uploads und Einstellungen liegen lokal (SQLite + Markdown-Dateien) im App-Datenordner. Daten verlassen den Rechner nur
    * als Kontext eines LLM-Aufrufs – so wenig wie nötig (nur relevante Ausschnitte, nicht der komplette Vault),
-   * als anonymer Fehlerbericht, falls aktiv zugestimmt (siehe 5).
+   * als anonymer Fehlerbericht, falls aktiv zugestimmt (siehe 5),
+   * als Aufgabenkopie im **eigenen Notion-Konto der Familie**, falls der Pilot „Mobiler Zugriff“ aktiv eingeschaltet wurde (standardmäßig aus). Übertragen werden nur Titel, Fälligkeit, Zuständigkeit, Erledigt und Wiederholung (als Text); Notion speichert in den USA. Unterwegs bestätigt die Chat-App (Claude/ChatGPT) Schreibvorgänge über ihre eigene Werkzeugfreigabe – eine Family-Brain-Aktionskarte gibt es dort nicht.
 2. **Google Kalender ist führend:** Termine bleiben im **Google Kalender**; das Family Brain liest und schreibt über die offizielle API. Diese Daten liegen ohnehin bei Google – die Anbindung ist eine Integration, kein zusätzlicher Datenabfluss.
 3. **Schlanker Koordinator + Modulare Skills:** Ein zentraler „Chief of Staff“-Prompt steuert das Routing an kleine, spezialisierte Skill-Dateien (Markdown).
 4. **Chat ist Schnittstelle, niemals Speicher:** Jede dauerhafte Information wird direkt in die lokale Datenbank, Markdown-Dateien oder den Google Kalender geschrieben.
@@ -81,7 +82,7 @@ Das System vereint die Stärken von *Kinhold*, *OpenFamily*, *FamilyHub* und *ch
 * **Auto-Approve (optional) – nur für lokale Schreibvorgänge (Vault, Aufgaben)**, und nur wenn die Aktion vom Nutzer selbst im Chat ausgelöst wurde.
 * **Immer Bestätigung nötig (nicht abschaltbar):**
   * jede nach außen wirkende Aktion (Kalendertermin anlegen/ändern, später E-Mail senden),
-  * jede Aktion, die aus externen Inhalten abgeleitet wurde (Upload, Foto, später Mails) – Schutz gegen Prompt-Injection.
+  * jede Aktion, die aus externen Inhalten abgeleitet wurde (Upload, Foto, Kalendereintrag, in Notion angelegte oder geänderte Aufgabe, später Mails) – Schutz gegen Prompt-Injection. Das gilt für das ganze weitere Gespräch, sobald solche Inhalte gelesen wurden.
 
 ### C. Proaktive Jobs & Wochenbriefing
 * **Ausführung:** Jobs laufen nur, während die App geöffnet ist. Die App hat ein **Tray-Icon**, startet **automatisch bei der Anmeldung** und holt beim Start **verpasste Jobs nach** (anhand `last_run` in SQLite). Zeitangaben nutzen die Systemzeitzone.

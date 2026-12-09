@@ -71,10 +71,7 @@ describe('isEncryptionReal', () => {
   test('linux basic_text → false', () => expect(isEncryptionReal(fakeCrypto('basic_text'), 'linux')).toBe(false))
 })
 
-test('IPC contract exposes no channel that returns a secret value', () => {
-  expect(IPC_CHANNELS.filter((c) => c.startsWith('secrets:')).sort()).toEqual([
-    'secrets:delete',
-    'secrets:has',
-    'secrets:set'
-  ])
+test('the renderer cannot read or write raw secrets', () => {
+  // Writing e.g. the Notion grant directly would switch on mobile access without consent.
+  expect(IPC_CHANNELS.filter((c) => c.startsWith('secrets:'))).toEqual([])
 })

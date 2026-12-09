@@ -30,11 +30,13 @@ export interface ChatMessage {
   uploads?: string[]
   /** Proposals made in this assistant turn; main looks up their current outcome for the model. */
   actionIds?: string[]
+  /** This assistant turn read third-party text (calendar, tasks from Notion); it stays in the model's context, so later turns ask too. */
+  external?: boolean
 }
 
 export type ChatResult =
-  | { ok: true; text: string; actions: ActionView[] }
-  | { ok: false; reason: import('./settings').LlmErrorKind; actions: ActionView[] }
+  | { ok: true; text: string; actions: ActionView[]; external: boolean }
+  | { ok: false; reason: import('./settings').LlmErrorKind; actions: ActionView[]; external: boolean }
 
 export type UploadResult = { ok: true; id: string } | { ok: false; reason: 'too-large' | 'unsupported-type' }
 

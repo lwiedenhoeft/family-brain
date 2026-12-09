@@ -1,5 +1,5 @@
 import { strToU8, unzipSync, zipSync } from 'fflate'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, expect, test } from 'vitest'
@@ -28,6 +28,21 @@ test('backup contains db, notes, uploads and no secrets', async () => {
   const files = unzipSync(zip)
   expect(Object.keys(files).sort()).toEqual(['backup.json', 'family-brain.db', 'memory/wissen/arzt.md', 'uploads/brief.pdf'])
   expect(Buffer.from(files['family-brain.db']!).includes('SECRET-KEY-123')).toBe(false)
+})
+
+test('backup leaves out this machine\'s Notion connection', async () => {
+  opened.sqlite.prepare(`insert into settings (key, value) values ('notionDataSource', '"ds-1"')`).run()
+  opened.sqlite.prepare(`insert into jobs (name, last_run) values ('notion-sync', '2026-12-09T08:00:00Z')`).run()
+  opened.sqlite.prepare(`insert into notion_links (page_id, task_id, base) values ('p1', null, '{}')`).run()
+  const dir = mkdtempSync(join(tmpdir(), 'fb-backup-test-'))
+  const db = join(dir, 'copy.db')
+  writeFileSync(db, unzipSync(await createBackup(opened.sqlite, userData, '0.1.0'))['family-brain.db']!)
+  const copy = new BetterSqlite(db)
+  expect(copy.prepare(`select count(*) n from settings where key = 'notionDataSource'`).get()).toEqual({ n: 0 })
+  expect(copy.prepare(`select count(*) n from jobs where name = 'notion-sync'`).get()).toEqual({ n: 0 })
+  expect(copy.prepare('select count(*) n from notion_links').get()).toEqual({ n: 0 })
+  copy.close()
+  rmSync(dir, { recursive: true })
 })
 
 test('restore round trip keeps the previous state', async () => {

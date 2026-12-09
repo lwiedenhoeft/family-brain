@@ -35,6 +35,7 @@
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
     "@googleapis/calendar": "^20.2.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@sentry/electron": "^8.5.0",
     "ai": "^7.1.2",
     "better-sqlite3": "^13.2.0",

@@ -4,11 +4,6 @@ import type { FamilyBrainApi } from '../shared/ipc'
 const api: FamilyBrainApi = {
   version: () => ipcRenderer.invoke('app:version'),
   dataFolderWarning: () => ipcRenderer.invoke('app:dataFolderWarning'),
-  secrets: {
-    set: (name, value) => ipcRenderer.invoke('secrets:set', name, value),
-    has: (name) => ipcRenderer.invoke('secrets:has', name),
-    delete: (name) => ipcRenderer.invoke('secrets:delete', name)
-  },
   settings: {
     get: () => ipcRenderer.invoke('settings:get'),
     update: (patch) => ipcRenderer.invoke('settings:update', patch)
@@ -64,6 +59,14 @@ const api: FamilyBrainApi = {
     restore: () => ipcRenderer.invoke('backup:restore'),
     chooseFolder: () => ipcRenderer.invoke('backup:chooseFolder'),
     status: () => ipcRenderer.invoke('backup:status')
+  },
+  mobile: {
+    status: () => ipcRenderer.invoke('mobile:status'),
+    setup: () => ipcRenderer.invoke('mobile:setup'),
+    syncNow: () => ipcRenderer.invoke('mobile:syncNow'),
+    repair: () => ipcRenderer.invoke('mobile:repair'),
+    stop: (removeCopy: boolean) => ipcRenderer.invoke('mobile:stop', removeCopy),
+    dismissNotices: () => ipcRenderer.invoke('mobile:dismissNotices')
   },
   support: {
     copyLog: () => ipcRenderer.invoke('support:copyLog'),

@@ -23,7 +23,7 @@ import { isValidSlot } from './briefing/schedule'
 import { createActionRegistry } from './chat/actions'
 import { createChat } from './chat'
 import { createUploads } from './chat/uploads'
-import { createSecretStore } from './secrets'
+import { createSecretStore, isEncryptionReal } from './secrets'
 import { createSettingsStore } from './settings'
 import { DEFAULT_SETTINGS } from '../shared/settings'
 import { isRampupModule } from '../shared/rampup'
@@ -34,6 +34,12 @@ import { createTaskStore } from './tasks'
 import { createGoogleAccount } from './google/account'
 import { CalendarAuthError, createFakeCalendar, createGoogleCalendar, type CalendarApi } from './google/calendar'
 import { loginWithGoogle } from './google/oauth'
+import { createNotionAuth, NOTION_MCP_URL } from './notion/auth'
+import { connectNotionMcp, createMcpTable } from './notion/mcp-table'
+import { createNotionSync } from './notion/sync'
+import { createFakeTable } from './notion/table'
+import { createMobileAccess, type MobileAccess } from './notion/index'
+import { validProfileNames } from '../shared/mobile'
 import { hardenWindow, restrictPermissions } from './security'
 
 const rendererFile = join(__dirname, '../renderer/index.html')
@@ -153,16 +159,20 @@ async function start(): Promise<void> {
   const handle = createHandle(() => mainWindow?.webContents.id, appUrl)
   handle('app:version', () => app.getVersion())
   handle('app:dataFolderWarning', () => findSyncFolder(userData) ?? null)
-  handle('secrets:set', (name, value) => secrets.set(name, value))
-  handle('secrets:has', (name) => secrets.has(name))
-  handle('secrets:delete', (name) => secrets.delete(name))
   handle('settings:get', () => settings.getAll())
   handle('settings:update', (patch) => {
     if (patch.briefing && !isValidSlot(patch.briefing)) throw new Error('Invalid briefing slot')
     // A folder may only be set through the native dialog in backup:chooseFolder; the renderer may only switch it off.
     if (patch.backupFolder) delete patch.backupFolder
+    delete patch.notionDataSource
+    if (patch.profiles && !validProfileNames(patch.profiles)) throw new Error('Invalid profile names')
+    const before = settings.getAll().profiles
     const next = settings.update(patch)
     if ('autostart' in patch) trySetAutostart(next.autostart)
+    if (mobile?.status().state === 'on' && (before.a !== next.profiles.a || before.b !== next.profiles.b)) {
+      // Notion shows names: add the new ones as choices, then the sync rewrites the rows. Errors show up in the status.
+      void mobile.repair()
+    }
     return next
   })
   handle('llm:testKey', (provider, apiKey) => llm.testAndSaveKey(provider, apiKey))
@@ -183,7 +193,9 @@ async function start(): Promise<void> {
   // E2E tests swap in a scripted model; packaged builds ignore the variable.
   const useTestModel = !app.isPackaged && process.env['FAMILY_BRAIN_TEST_MODEL'] === '1'
   const uploads = createUploads(join(userData, 'uploads'))
-  const tasks = createTaskStore(db)
+  // Assigned right below; the task store reports changes so mobile access can sync them.
+  let mobile: MobileAccess | undefined
+  const tasks = createTaskStore(db, undefined, () => mobile?.localChanged())
 
   // E2E tests use an in-memory calendar and skip the browser login; packaged builds ignore this.
   const useTestCalendar = !app.isPackaged && process.env['FAMILY_BRAIN_TEST_CALENDAR'] === '1'
@@ -240,6 +252,59 @@ async function start(): Promise<void> {
       return api.createEvent(target, draft)
     }
   })
+  // E2E tests use an in-memory Notion table and a fake login; packaged builds ignore this.
+  const useTestNotion = !app.isPackaged && process.env['FAMILY_BRAIN_TEST_NOTION'] === '1'
+  const fakeNotion = useTestNotion ? createFakeTable() : undefined
+  // E2E tests play the phone by editing this table from the Playwright side.
+  if (fakeNotion) (globalThis as { __fakeNotion?: unknown }).__fakeNotion = fakeNotion
+  const notionAuth = createNotionAuth({ secrets: useTestNotion ? testSecrets : secrets, canStore: () => isEncryptionReal(safeStorage) })
+  const names = (): { a: string; b: string } => settings.getAll().profiles
+  const notionMcp = connectNotionMcp(NOTION_MCP_URL, notionAuth.sessionProvider(), app.getVersion())
+  const notionTable =
+    fakeNotion?.table ??
+    createMcpTable({
+      call: notionMcp.call,
+      names,
+      dataSource: { get: () => settings.getAll().notionDataSource, set: (id) => void settings.update({ notionDataSource: id }) }
+    })
+  const notionSync = createNotionSync({ db, tasks, table: notionTable, names })
+  const lastNotionSync = {
+    get: (): string | null => db.select().from(jobs).where(eq(jobs.name, 'notion-sync')).get()?.lastRun ?? null,
+    set: (iso: string | null): void =>
+      void (iso
+        ? db.insert(jobs).values({ name: 'notion-sync', lastRun: iso }).onConflictDoUpdate({ target: jobs.name, set: { lastRun: iso } }).run()
+        : db.delete(jobs).where(eq(jobs.name, 'notion-sync')).run())
+  }
+  mobile = createMobileAccess({
+    auth: useTestNotion
+      ? { login: async () => testSecrets.set('notion:oauth', '{}'), logout: async () => testSecrets.delete('notion:oauth'), connected: () => testSecrets.has('notion:oauth') }
+      : notionAuth,
+    table: () => notionTable,
+    sync: notionSync,
+    lastSync: lastNotionSync,
+    reset: async () => {
+      settings.update({ notionDataSource: null })
+      await notionMcp.close()
+    },
+    log: (m) => log.warn(m)
+  })
+  const mobileAccess = mobile
+  handle('mobile:status', () => mobileAccess.status())
+  handle('mobile:setup', () =>
+    mobileAccess.setup(async (url) => {
+      if (new URL(url).origin !== 'https://mcp.notion.com') throw new Error(`Unexpected auth URL ${url}`)
+      await shell.openExternal(url)
+    })
+  )
+  handle('mobile:syncNow', async () => (await mobileAccess.syncNow(), mobileAccess.status()))
+  handle('mobile:repair', async () => (await mobileAccess.repair(), mobileAccess.status()))
+  handle('mobile:stop', (removeCopy) => mobileAccess.stop(removeCopy === true))
+  handle('mobile:dismissNotices', () => mobileAccess.dismissNotices())
+  app.on('before-quit', () => {
+    mobileAccess.dispose()
+    void notionMcp.close()
+  })
+
   const sendChat = createChat({
     getModel: () => (useTestModel ? createTestModel() : llm.getModel('fast')),
     getSettings: () => settings.getAll(),
@@ -247,7 +312,8 @@ async function start(): Promise<void> {
     actions,
     uploads,
     tasks,
-    calendar: () => google.api()
+    calendar: () => google.api(),
+    externalTaskIds: () => tasks.externalIds()
   })
   handle('chat:send', (history, rampupModule) =>
     sendChat(history, isRampupModule(rampupModule) ? { rampupModule } : {})
@@ -355,6 +421,7 @@ async function start(): Promise<void> {
       log.warn(`Restore rejected: ${formatError(e)}`)
       return { ok: false, reason: e instanceof InvalidBackupError ? 'invalid' : 'failed' }
     }
+    mobileAccess.dispose()
     setTimeout(() => {
       // The new instance needs the lock and, on Windows, unlocked DB files to swap them.
       sqlite.close()
@@ -389,8 +456,11 @@ async function start(): Promise<void> {
     const tick = (): void => {
       void briefings.tick().catch((e) => log.warn(`Briefing failed: ${formatError(e)}`))
       void autoBackup().catch((e) => log.warn(`Auto backup failed: ${formatError(e)}`))
+      void mobileAccess.tick()
     }
     tick()
+    // At start, not up to five minutes later: the phone may have changed things overnight.
+    void mobileAccess.start()
     const timer = setInterval(tick, 60_000)
     app.on('before-quit', () => clearInterval(timer))
   }

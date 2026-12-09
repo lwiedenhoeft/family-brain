@@ -36,6 +36,11 @@ export async function createBackup(sqlite: Database.Database, userData: string, 
     const copy = new BetterSqlite(dbCopy)
     try {
       copy.prepare('delete from secrets').run()
+      // Mobile access belongs to this machine's Notion login, which the copy does not carry; a restore starts with it off.
+      // Tasks keep their "came from Notion" mark.
+      copy.prepare('delete from notion_links').run()
+      copy.prepare(`delete from settings where key = 'notionDataSource'`).run()
+      copy.prepare(`delete from jobs where name = 'notion-sync'`).run()
       copy.pragma('journal_mode = DELETE')
       copy.exec('VACUUM')
     } finally {

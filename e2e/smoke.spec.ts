@@ -39,11 +39,11 @@ test('renderer has no Node access', async () => {
 test('bridge exposes exactly the contracted functions', async () => {
   const shape = await page.evaluate(() => {
     const api = (window as unknown as { api: FamilyBrainApi }).api
-    return { top: Object.keys(api).sort(), secrets: Object.keys(api.secrets).sort() }
+    return { top: Object.keys(api).sort(), mobile: Object.keys(api.mobile).sort() }
   })
   expect(shape).toEqual({
-    top: ['actions', 'backup', 'briefing', 'calendar', 'chat', 'dataFolderWarning', 'llm', 'secrets', 'settings', 'support', 'tasks', 'vault', 'version', 'voice'],
-    secrets: ['delete', 'has', 'set']
+    top: ['actions', 'backup', 'briefing', 'calendar', 'chat', 'dataFolderWarning', 'llm', 'mobile', 'settings', 'support', 'tasks', 'vault', 'version', 'voice'],
+    mobile: ['dismissNotices', 'repair', 'setup', 'status', 'stop', 'syncNow']
   })
 })
 

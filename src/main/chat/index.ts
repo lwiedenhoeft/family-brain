@@ -37,6 +37,8 @@ export interface ChatDeps {
   tasks: TaskStore
   /** Undefined when no Google account is connected. */
   calendar?: () => CalendarApi | undefined
+  /** Tasks whose text came in from Notion. */
+  externalTaskIds?: () => Set<number>
   now?: () => Date
 }
 
@@ -90,9 +92,9 @@ export interface ChatMode {
 export function createChat(deps: ChatDeps) {
   return async function send(history: ChatMessage[], mode: ChatMode = {}): Promise<ChatResult> {
     const settings = deps.getSettings()
-    // Calendar events are third-party text (invites, shared calendars); once read, this turn's proposals need confirmation.
-    let calendarRead = false
-    const hasExternalContent = (): boolean => calendarRead || history.some((m) => (m.uploads?.length ?? 0) > 0)
+    // Calendar events and tasks edited in Notion are third-party text; once read, this turn's proposals need confirmation.
+    let externalRead = false
+    const hasExternalContent = (): boolean => externalRead || history.some((m) => m.external === true || (m.uploads?.length ?? 0) > 0)
     const proposed: ActionView[] = []
 
     const propose = async (proposal: ActionProposal, summary: string, external = false, opts: { forceAsk?: boolean; tag?: string } = {}): Promise<string> => {
@@ -134,7 +136,12 @@ export function createChat(deps: ChatDeps) {
       aufgaben_auflisten: tool({
         description: 'Listet offene Aufgaben (id, Titel, Fälligkeit YYYY-MM-DD, Zuständigkeit a/b/shared, Wiederholung).',
         inputSchema: z.object({}),
-        execute: async () => deps.tasks.list(false)
+        execute: async () => {
+          const open = deps.tasks.list(false)
+          const external = deps.externalTaskIds?.() ?? new Set<number>()
+          externalRead ||= open.some((t) => external.has(t.id))
+          return open.map(({ updatedAt: _, ...t }) => t)
+        }
       }),
       aufgabe_anlegen: tool({
         description: `Schlägt eine Aufgabe vor. Heute ist ${localToday(deps.now?.() ?? new Date())}. Datum als YYYY-MM-DD.`,
@@ -169,7 +176,7 @@ export function createChat(deps: ChatDeps) {
             if (Number.isNaN(Date.parse(von)) || Number.isNaN(Date.parse(bis))) return `Ungültiger Zeitraum: ${von} bis ${bis}`
             try {
               const events = await cal.listEvents(settings.calendars.visible, new Date(von).toISOString(), new Date(bis).toISOString())
-              calendarRead ||= events.length > 0
+              externalRead ||= events.length > 0
               return events.map(({ title, start, end, allDay }) => ({ title, start, end, allDay }))
             } catch (error) {
               if (error instanceof CalendarAuthError) throw error
@@ -240,11 +247,11 @@ export function createChat(deps: ChatDeps) {
         stopWhen: isStepCount(6),
         maxRetries: 0
       })
-      return { ok: true, text: result.text, actions: proposed }
+      return { ok: true, text: result.text, actions: proposed, external: externalRead }
     } catch (error) {
       // Proposals made before the failure still exist (auto-applied ones are already written), so report them.
-      if (error instanceof MissingKeyError) return { ok: false, reason: 'no-key', actions: proposed }
-      return { ok: false, reason: classifyLlmError(error), actions: proposed }
+      if (error instanceof MissingKeyError) return { ok: false, reason: 'no-key', actions: proposed, external: externalRead }
+      return { ok: false, reason: classifyLlmError(error), actions: proposed, external: externalRead }
     }
   }
 }
