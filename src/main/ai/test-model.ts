@@ -18,7 +18,7 @@ const usage = {
 
 /**
  * Deterministic stand-in for a provider, for E2E tests without network or keys.
- * "merk dir: <text>" → proposes a note; "aufgabe: <text>" → proposes a task; anything else → echoes.
+ * "merk dir: <text>" → proposes a note; "aufgabe: <text>" → proposes a task; "termin: <text>" → proposes an event tomorrow 17:00; anything else → echoes.
  */
 export function createTestModel(): LanguageModel {
   return {
@@ -32,6 +32,19 @@ export function createTestModel(): LanguageModel {
         return { content: [{ type: 'text', text: 'Ich habe es als Vorschlag notiert.' }], finishReason: { unified: 'stop', raw: 'stop' }, usage, warnings: [] }
       }
       const text = lastUserText(options.prompt)
+      const event = text.match(/termin:?\s*(.+)/i)
+      if (event) {
+        const start = new Date()
+        start.setDate(start.getDate() + 1)
+        start.setHours(17, 0, 0, 0)
+        const input = JSON.stringify({ titel: event[1], beginn: start.toISOString(), ende: null, ganztaegig: false, zusammenfassung: 'Termin eintragen' })
+        return {
+          content: [{ type: 'tool-call', toolCallId: 'call-3', toolName: 'termin_anlegen', input }],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage,
+          warnings: []
+        }
+      }
       const task = text.match(/aufgabe:?\s*(.+)/i)
       if (task) {
         const input = JSON.stringify({ titel: task[1], faellig: null, zustaendig: 'shared', wiederholung: null, zusammenfassung: 'Aufgabe anlegen' })

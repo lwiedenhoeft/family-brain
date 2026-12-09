@@ -3,6 +3,12 @@ import { Textarea } from '@renderer/components/ui/textarea'
 import { useState } from 'react'
 import type { ActionView } from '../../../shared/chat'
 import { dayText, recurrenceText } from './task-format'
+import type { EventDraft } from '../../../shared/calendar'
+
+const eventWhen = (e: EventDraft): string =>
+  e.allDay
+    ? `${dayText(e.start)} (ganztägig)`
+    : new Date(e.start).toLocaleString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' })
 
 const STATUS_TEXT: Record<Exclude<ActionView['status'], 'pending'>, string> = {
   applied: 'Übernommen',
@@ -33,14 +39,13 @@ export function ActionCard({ action, onChange }: { action: ActionView; onChange:
   }
 
   const pending = action.status === 'pending'
-  const isTask = action.kind === 'task.create'
-  const original = isTask ? action.payload.title : action.payload.content
+  const original = 'content' in action.payload ? action.payload.content : action.payload.title
 
   function confirm(): Promise<ActionView> {
     if (edited === null) return window.api.actions.confirm(action.id)
     return window.api.actions.confirm(
       action.id,
-      action.kind === 'task.create' ? { ...action.payload, title: edited } : { target: action.payload.target, content: edited }
+      action.kind === 'vault.create' || action.kind === 'vault.write' ? { target: action.payload.target, content: edited } : { ...action.payload, title: edited }
     )
   }
 
@@ -48,7 +53,9 @@ export function ActionCard({ action, onChange }: { action: ActionView; onChange:
     <section aria-label="Vorschlag" className="space-y-3 rounded-lg border p-4">
       <p className="font-medium">{action.summary}</p>
       <p className="text-xs text-muted-foreground">
-        {action.kind === 'task.create'
+        {action.kind === 'calendar.create'
+          ? `Neuer Termin im Google-Kalender · ${eventWhen(action.payload)}`
+          : action.kind === 'task.create'
           ? ['Neue Aufgabe', dayText(action.payload.due), recurrenceText(action.payload.recurrence)].filter(Boolean).join(' · ')
           : action.kind === 'vault.create'
             ? `Neue Notiz „${action.payload.target}“`

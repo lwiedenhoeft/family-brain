@@ -7,11 +7,12 @@ import { MissingKeyError } from '../ai'
 import { classifyLlmError } from '../ai/errors'
 import { InvalidNoteIdError } from '../vault/paths'
 import type { Vault } from '../vault'
-import { localToday } from '../tasks/dates'
+import { isDay, localToday } from '../tasks/dates'
 import { TaskValidationError, validateTaskDraft, type TaskStore } from '../tasks'
 import type { ActionRegistry } from './actions'
 import { decideApproval } from './approval'
 import type { Uploads } from './uploads'
+import { CalendarAuthError, type CalendarApi } from '../google/calendar'
 
 export const HISTORY_LIMIT = 20
 
@@ -22,6 +23,8 @@ export interface ChatDeps {
   actions: ActionRegistry
   uploads: Uploads
   tasks: TaskStore
+  /** Undefined when no Google account is connected. */
+  calendar?: () => CalendarApi | undefined
   now?: () => Date
 }
 
@@ -47,7 +50,7 @@ function outcomeNote(ids: string[], actions: ActionRegistry): string {
     .map((id) => actions.get(id))
     .filter((a): a is ActionView => a !== undefined)
     .map((a) => {
-      const final = a.kind === 'task.create' ? JSON.stringify(a.payload) : a.payload.content
+      const final = a.kind === 'task.create' || a.kind === 'calendar.create' ? JSON.stringify(a.payload) : a.payload.content
       return `\n\n[Vorschlag „${a.summary}“: ${OUTCOME[a.status]}. Endgültiger Inhalt:\n${final}]`
     })
     .join('')
@@ -71,21 +74,22 @@ export function createChat(deps: ChatDeps) {
     const conversationHasUpload = history.some((m) => (m.uploads?.length ?? 0) > 0)
     const proposed: ActionView[] = []
 
-    const propose = (proposal: ActionProposal, summary: string): string => {
-      const auto = decideApproval({ external: false, autoApproveLocal: settings.autoApproveLocal, conversationHasUpload }) === 'auto'
-      const action = deps.actions.propose(proposal, summary, { external: false, auto })
+    const propose = async (proposal: ActionProposal, summary: string, external = false): Promise<string> => {
+      const auto = decideApproval({ external, autoApproveLocal: settings.autoApproveLocal, conversationHasUpload }) === 'auto'
+      const action = await deps.actions.propose(proposal, summary, { external, auto })
       proposed.push(action)
       return auto ? 'Ausgeführt.' : 'Vorschlag erstellt, wartet auf Bestätigung der Familie.'
     }
 
     // Invalid ids come from the model; answer with a tool error instead of crashing the turn.
-    const guarded = <T>(fn: () => T): T | string => {
+    const guarded = async <T>(fn: () => T | Promise<T>): Promise<T | string> => {
       try {
-        return fn()
+        return await fn()
       } catch (error) {
         if (error instanceof InvalidNoteIdError) return `Ungültige Notiz-ID: ${error.message}`
         if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'Diese Notiz gibt es nicht.'
         if (error instanceof TaskValidationError) return `Ungültige Aufgabe: ${error.message}`
+        if (error instanceof CalendarAuthError) return 'Die Verbindung zu Google muss erneuert werden. Bitte die Familie, sich in den Einstellungen neu anzumelden.'
         throw error
       }
     }
@@ -132,6 +136,35 @@ export function createChat(deps: ChatDeps) {
             const payload = { title: titel, due: faellig, assignee: zustaendig, recurrence: wiederholung }
             validateTaskDraft(payload)
             return propose({ kind: 'task.create', payload }, zusammenfassung)
+          })
+      }),
+      termine_lesen: tool({
+        description: 'Liest Termine aus den ausgewählten Google-Kalendern. Zeitraum als ISO-Datum/-Zeit.',
+        inputSchema: z.object({ von: z.string(), bis: z.string() }),
+        execute: async ({ von, bis }) =>
+          guarded(async () => {
+            const cal = deps.calendar?.()
+            if (!cal) return 'Kein Google-Kalender verbunden.'
+            return cal.listEvents(settings.calendars.visible, new Date(von).toISOString(), new Date(bis).toISOString())
+          })
+      }),
+      termin_anlegen: tool({
+        description:
+          'Schlägt einen Kalendertermin vor; er wird erst nach Bestätigung eingetragen. Mit Uhrzeit: ISO mit Zeitzonen-Offset (z. B. 2026-11-11T17:00:00+01:00). Ganztägig: YYYY-MM-DD und ganztaegig=true.',
+        inputSchema: z.object({
+          titel: z.string(),
+          beginn: z.string(),
+          ende: z.string().nullable(),
+          ganztaegig: z.boolean(),
+          zusammenfassung: z.string().describe('Ein Satz für die Familie')
+        }),
+        execute: async ({ titel, beginn, ende, ganztaegig, zusammenfassung }) =>
+          guarded(async () => {
+            if (!deps.calendar?.()) return 'Kein Google-Kalender verbunden. Bitte die Familie, ihn in den Einstellungen zu verbinden.'
+            const valid = ganztaegig ? isDay(beginn) && (!ende || isDay(ende)) : !Number.isNaN(Date.parse(beginn)) && (!ende || !Number.isNaN(Date.parse(ende)))
+            if (!valid) return `Ungültiges Datum: ${beginn}`
+            // Calendar entries leave the machine, so they always need the family's confirmation.
+            return propose({ kind: 'calendar.create', payload: { title: titel, start: beginn, end: ende, allDay: ganztaegig } }, zusammenfassung, true)
           })
       }),
       notiz_aendern: tool({

@@ -5,6 +5,7 @@ import { Label } from '@renderer/components/ui/label'
 import { Switch } from '@renderer/components/ui/switch'
 import { useState } from 'react'
 import { DEFAULT_MODELS, type Settings, type Tier } from '../../../shared/settings'
+import { CalendarConnect } from './calendar-connect'
 import { CrashReportInfo } from './crash-report-info'
 import { ProviderForm } from './provider-form'
 import { SyncFolderWarning } from './sync-warning'
@@ -54,6 +55,11 @@ export function SettingsPage({ settings, onChange }: { settings: Settings; onCha
         ))}
         <Button onClick={saveModels}>Modelle speichern</Button>
         {saved && <p role="status">Gespeichert.</p>}
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="text-lg font-semibold">Google-Kalender</h2>
+        <CalendarConnect settings={settings} onSettings={onChange} />
       </section>
 
       <section className="space-y-4">

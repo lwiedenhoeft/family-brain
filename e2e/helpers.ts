@@ -6,10 +6,14 @@ import { join } from 'node:path'
 
 export const newProfile = (): string => mkdtempSync(join(tmpdir(), 'fb-e2e-'))
 
-export const launch = (userData: string, opts: { testModel?: boolean } = {}): Promise<ElectronApplication> =>
+export const launch = (userData: string, opts: { testModel?: boolean; testCalendar?: boolean } = {}): Promise<ElectronApplication> =>
   electron.launch({
     args: ['.', `--user-data-dir=${userData}`],
-    env: { ...process.env, ...(opts.testModel ? { FAMILY_BRAIN_TEST_MODEL: '1' } : {}) }
+    env: {
+      ...process.env,
+      ...(opts.testModel ? { FAMILY_BRAIN_TEST_MODEL: '1' } : {}),
+      ...(opts.testCalendar ? { FAMILY_BRAIN_TEST_CALENDAR: '1' } : {})
+    }
   })
 
 /** Profile with setup already done, so tests start on the dashboard. First launch runs the migrations. */

@@ -18,43 +18,43 @@ beforeEach(async () => {
   return () => opened.sqlite.close()
 })
 
-test('pending proposal changes nothing until confirmed', () => {
+test('pending proposal changes nothing until confirmed', async () => {
   const reg = createActionRegistry(vault)
-  const a = reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'neu' } }, 'Kompass ergänzen', { external: false, auto: false })
+  const a = await reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'neu' } }, 'Kompass ergänzen', { external: false, auto: false })
   expect(a.status).toBe('pending')
   expect(vault.read('familienkompass.md')).not.toBe('neu')
-  expect(reg.confirm(a.id).status).toBe('applied')
+  expect((await reg.confirm(a.id)).status).toBe('applied')
   expect(vault.read('familienkompass.md')).toBe('neu')
   expect(readdirSync(join(root, '.history')).some((f) => f.endsWith('.llm.md'))).toBe(true)
 })
 
-test('confirm with edit writes edited content but keeps the target', () => {
+test('confirm with edit writes edited content but keeps the target', async () => {
   const reg = createActionRegistry(vault)
-  const a = reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'KI' } }, 'x', { external: false, auto: false })
-  reg.confirm(a.id, { target: '../../evil.md', content: 'Nutzer' })
+  const a = await reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'KI' } }, 'x', { external: false, auto: false })
+  await reg.confirm(a.id, { target: '../../evil.md', content: 'Nutzer' })
   expect(vault.read('familienkompass.md')).toBe('Nutzer')
 })
 
-test('create action makes a new note', () => {
+test('create action makes a new note', async () => {
   const reg = createActionRegistry(vault)
-  const a = reg.propose({ kind: 'vault.create', payload: { target: 'Kinderarzt', content: '# Kinderarzt\n\nDr. Yilmaz' } }, 'Neue Notiz', { external: false, auto: false })
-  reg.confirm(a.id)
+  const a = await reg.propose({ kind: 'vault.create', payload: { target: 'Kinderarzt', content: '# Kinderarzt\n\nDr. Yilmaz' } }, 'Neue Notiz', { external: false, auto: false })
+  await reg.confirm(a.id)
   expect(vault.read('wissen/kinderarzt.md')).toContain('Dr. Yilmaz')
 })
 
-test('discard writes nothing; second decision fails', () => {
+test('discard writes nothing; second decision fails', async () => {
   const reg = createActionRegistry(vault)
   const before = vault.read('familienkompass.md')
-  const a = reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'neu' } }, 'x', { external: false, auto: false })
+  const a = await reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'neu' } }, 'x', { external: false, auto: false })
   expect(reg.discard(a.id).status).toBe('discarded')
   expect(vault.read('familienkompass.md')).toBe(before)
-  expect(() => reg.confirm(a.id)).toThrow(ActionError)
+  await expect(reg.confirm(a.id)).rejects.toThrow(ActionError)
   expect(() => reg.discard('nope')).toThrow(ActionError)
 })
 
-test('auto proposal applies immediately', () => {
+test('auto proposal applies immediately', async () => {
   const reg = createActionRegistry(vault)
-  const a = reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'auto' } }, 'x', { external: false, auto: true })
+  const a = await reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'auto' } }, 'x', { external: false, auto: true })
   expect(a.status).toBe('auto-applied')
   expect(vault.read('familienkompass.md')).toBe('auto')
 })
@@ -62,19 +62,19 @@ test('auto proposal applies immediately', () => {
 test('task proposals create tasks only when confirmed, with edits', async () => {
   const { createTaskStore } = await import('../tasks')
   const tasks = createTaskStore(opened.db)
-  const reg = createActionRegistry(vault, tasks)
-  const a = reg.propose({ kind: 'task.create', payload: { title: 'Brief unterschreiben', due: '2026-12-11', assignee: 'shared', recurrence: null } }, 'Aufgabe', { external: false, auto: false })
+  const reg = createActionRegistry(vault, { tasks })
+  const a = await reg.propose({ kind: 'task.create', payload: { title: 'Brief unterschreiben', due: '2026-12-11', assignee: 'shared', recurrence: null } }, 'Aufgabe', { external: false, auto: false })
   expect(tasks.list(false)).toEqual([])
-  reg.confirm(a.id, { title: 'Elternbrief unterschreiben', due: '2026-12-10', assignee: 'a', recurrence: null })
+  await reg.confirm(a.id, { title: 'Elternbrief unterschreiben', due: '2026-12-10', assignee: 'a', recurrence: null })
   expect(tasks.list(false)).toMatchObject([{ title: 'Elternbrief unterschreiben', due: '2026-12-10', assignee: 'a' }])
 })
 
-test('confirming a stale proposal is rejected instead of overwriting newer changes', () => {
+test('confirming a stale proposal is rejected instead of overwriting newer changes', async () => {
   const reg = createActionRegistry(vault)
-  const first = reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'Version A' } }, 'eins', { external: false, auto: false })
-  const second = reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'Version B' } }, 'zwei', { external: false, auto: false })
-  reg.confirm(first.id)
-  expect(() => reg.confirm(second.id)).toThrow(StaleActionError)
+  const first = await reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'Version A' } }, 'eins', { external: false, auto: false })
+  const second = await reg.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'Version B' } }, 'zwei', { external: false, auto: false })
+  await reg.confirm(first.id)
+  await expect(reg.confirm(second.id)).rejects.toThrow(StaleActionError)
   expect(vault.read('familienkompass.md')).toBe('Version A')
   expect(reg.get(second.id)?.status).toBe('pending')
 })

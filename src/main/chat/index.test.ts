@@ -12,6 +12,7 @@ import { createActionRegistry } from './actions'
 import { createChat, systemPrompt } from './index'
 import { createUploads, type Uploads } from './uploads'
 import { createTaskStore, type TaskStore } from '../tasks'
+import { createFakeCalendar } from '../google/calendar'
 
 let opened: OpenResult
 let vault: Vault
@@ -28,7 +29,7 @@ beforeEach(async () => {
 })
 
 const chatWith = (settings: Partial<Settings> = {}, getModel = createTestModel) =>
-  createChat({ getModel, getSettings: () => ({ ...DEFAULT_SETTINGS, ...settings }), vault, actions: createActionRegistry(vault, tasks), uploads, tasks })
+  createChat({ getModel, getSettings: () => ({ ...DEFAULT_SETTINGS, ...settings }), vault, actions: createActionRegistry(vault, { tasks }), uploads, tasks })
 
 test('plain question gets an answer without actions', async () => {
   const r = await chatWith()([{ role: 'user', text: 'Hallo' }])
@@ -66,7 +67,7 @@ test('missing key maps to no-key', async () => {
   expect(r).toEqual({ ok: false, reason: 'no-key', actions: [] })
 })
 
-test('system prompt names the active profile', () => {
+test('system prompt names the active profile', async () => {
   const s = { ...DEFAULT_SETTINGS, profiles: { a: 'Anna', b: 'Ben' }, activeProfile: 'a' as const }
   const p = systemPrompt(s, new Date('2026-12-08T12:00:00Z'))
   expect(p).toContain('Es schreibt gerade: Anna')
@@ -175,8 +176,8 @@ test('a failure after a proposal still reports the proposal', async () => {
 
 test('later turns tell the model how earlier proposals were decided', async () => {
   const actions = createActionRegistry(vault)
-  const a = actions.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'KI-Text' } }, 'Kompass ergänzen', { external: false, auto: false })
-  actions.confirm(a.id, { target: 'familienkompass.md', content: 'Text der Familie' })
+  const a = await actions.propose({ kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'KI-Text' } }, 'Kompass ergänzen', { external: false, auto: false })
+  await actions.confirm(a.id, { target: 'familienkompass.md', content: 'Text der Familie' })
   let seen = ''
   const model = new MockLanguageModelV4({
     doGenerate: async (options) => {
@@ -192,4 +193,23 @@ test('later turns tell the model how earlier proposals were decided', async () =
   ])
   expect(seen).toContain('von der Familie bestätigt')
   expect(seen).toContain('Text der Familie')
+})
+
+test('calendar proposals always ask, even with auto-approve; confirm writes the event', async () => {
+  const calendar = createFakeCalendar()
+  const actions = createActionRegistry(vault, { tasks, createEvent: (d) => calendar.createEvent('primary', d) })
+  const m = toolCallModel('termin_anlegen', { titel: 'Laternenumzug', beginn: '2026-11-11T17:00:00+01:00', ende: null, ganztaegig: false, zusammenfassung: 'Termin eintragen' })
+  const send = createChat({ getModel: () => m.model, getSettings: () => ({ ...DEFAULT_SETTINGS, autoApproveLocal: true }), vault, actions, uploads, tasks, calendar: () => calendar })
+  const r = await send([{ role: 'user', text: 'Trag den Laternenumzug ein' }])
+  expect(r.ok && r.actions.map((a) => [a.kind, a.status, a.external])).toEqual([['calendar.create', 'pending', true]])
+  expect(calendar.events).toEqual([])
+  await actions.confirm(r.ok ? r.actions[0]!.id : '')
+  expect(calendar.events.map((e) => e.title)).toEqual(['Laternenumzug'])
+})
+
+test('calendar tools without a connection answer instead of failing', async () => {
+  const m = toolCallModel('termin_anlegen', { titel: 'x', beginn: '2026-11-11', ende: null, ganztaegig: true, zusammenfassung: 'x' })
+  const r = await chatWith({}, () => m.model)([{ role: 'user', text: 'x' }])
+  expect(r).toMatchObject({ ok: true, actions: [] })
+  expect(m.results[0]).toContain('Kein Google-Kalender verbunden')
 })
