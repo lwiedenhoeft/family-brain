@@ -40,6 +40,7 @@ export function MobileAccessSection(): React.JSX.Element {
   const [message, setMessage] = useState<string | null>(null)
   const [stopping, setStopping] = useState(false)
   const [removeCopy, setRemoveCopy] = useState(true)
+  const [loggingIn, setLoggingIn] = useState(false)
   // A login can wait in the browser for minutes; no state updates after the page was left.
   const mounted = useRef(true)
 
@@ -79,8 +80,13 @@ export function MobileAccessSection(): React.JSX.Element {
 
   const setup = (): Promise<void> =>
     run(async () => {
-      const r = await window.api.mobile.setup()
-      if (!r.ok && mounted.current) setMessage(SETUP_ERROR[r.reason] ?? SETUP_ERROR['failed']!)
+      setLoggingIn(true)
+      try {
+        const r = await window.api.mobile.setup()
+        if (!r.ok && mounted.current) setMessage(SETUP_ERROR[r.reason] ?? SETUP_ERROR['failed']!)
+      } finally {
+        if (mounted.current) setLoggingIn(false)
+      }
     })
 
   if (!status) return <p className="text-sm text-muted-foreground">Wird geladen …</p>
@@ -120,7 +126,7 @@ export function MobileAccessSection(): React.JSX.Element {
           <AlertTitle>Die Verbindung zu Notion muss erneuert werden</AlertTitle>
           <AlertDescription>
             <Button variant="outline" size="sm" className="mt-2" disabled={waiting} onClick={() => void setup()}>
-              {waiting ? 'Warte auf Browser …' : 'Neu anmelden'}
+              {loggingIn || status.settingUp ? 'Warte auf Browser …' : 'Neu anmelden'}
             </Button>
           </AlertDescription>
         </Alert>
@@ -161,7 +167,7 @@ export function MobileAccessSection(): React.JSX.Element {
               <li key={i}>{noticeText(n)}</li>
             ))}
           </ul>
-          <Button variant="ghost" size="sm" onClick={() => void run(async () => void (await window.api.mobile.dismissNotices()))}>
+          <Button variant="ghost" size="sm" disabled={waiting} onClick={() => void run(async () => void (await window.api.mobile.dismissNotices()))}>
             Hinweise ausblenden
           </Button>
         </div>

@@ -26,9 +26,9 @@ export function connectNotionMcp(url: string, authProvider: OAuthClientProvider,
   let rejected = false
   const watch: FetchLike = async (input, init) => {
     const response = await fetch(input, init)
-    // A 401 the SDK then fixes by refreshing is followed by a good MCP answer; only an unanswered 401 counts.
+    // A 401 the SDK then fixes by refreshing is followed by another MCP answer; only an unanswered 401 counts.
     if (response.status === 401) rejected = true
-    else if (response.ok && new URL(input instanceof Request ? input.url : input).href.startsWith(url)) rejected = false
+    else if (new URL(input instanceof Request ? input.url : input).href.startsWith(url)) rejected = false
     return response
   }
   const connect = async (): Promise<Client> => {

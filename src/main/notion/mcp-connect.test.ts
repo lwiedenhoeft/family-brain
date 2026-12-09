@@ -14,8 +14,8 @@ afterEach(() => {
   server?.close()
 })
 
-/** A local MCP server with two tools; `token` is the bearer it accepts. */
-async function startServer(token: string): Promise<string> {
+/** A local MCP server with two tools; `token` is the bearer it accepts; `down` answers authorized requests with 503. */
+async function startServer(token: string, down = false): Promise<string> {
   let base = ''
   server = createServer(async (req, res) => {
     const json = (v: unknown): void => void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(v))
@@ -36,6 +36,7 @@ async function startServer(token: string): Promise<string> {
       res.writeHead(401, { 'www-authenticate': 'Bearer' }).end()
       return
     }
+    if (down) return void res.writeHead(503).end()
     const mcp = new McpServer({ name: 'fake-notion', version: '1' })
     mcp.registerTool('echo', {}, async () => ({ content: [{ type: 'text', text: '{"ok":true}' }] }))
     mcp.registerTool('broken', {}, async () => ({ isError: true, content: [{ type: 'text', text: 'Could not find page' }] }))
@@ -100,6 +101,16 @@ test('a tool error after a silent refresh is not mistaken for an expired login',
   secrets.set('notion:oauth', JSON.stringify({ client: { client_id: 'c' }, tokens: { access_token: 'stale', refresh_token: 'r1', token_type: 'Bearer' } }))
   const { call } = connectNotionMcp(url, createNotionAuth({ secrets, serverUrl: url }).sessionProvider(), '0.0.0')
   const error = await call('broken', {}).catch((e: unknown) => e)
+  expect(error).toBeInstanceOf(Error)
+  expect(error).not.toBeInstanceOf(NotionAuthError)
+})
+
+test('a server error after a silent refresh is not mistaken for an expired login', async () => {
+  const url = await startServer('fresh', true)
+  const secrets = memorySecrets()
+  secrets.set('notion:oauth', JSON.stringify({ client: { client_id: 'c' }, tokens: { access_token: 'stale', refresh_token: 'r1', token_type: 'Bearer' } }))
+  const { call } = connectNotionMcp(url, createNotionAuth({ secrets, serverUrl: url }).sessionProvider(), '0.0.0')
+  const error = await call('echo', {}).catch((e: unknown) => e)
   expect(error).toBeInstanceOf(Error)
   expect(error).not.toBeInstanceOf(NotionAuthError)
 })

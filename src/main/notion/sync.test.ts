@@ -243,6 +243,33 @@ test('the mark survives the next routine instance and the end of mobile access',
   expect(tasks.externalIds()).toEqual(new Set([t.id, next.id]))
 })
 
+test('a routine renamed and ticked off on the phone passes the mark to its next instance', async () => {
+  const t = tasks.create({ ...draft, title: 'Müll', recurrence: { kind: 'daily' } })
+  await sync.run()
+  tick()
+  await notion.edit((await rows())[0]!.pageId, { title: 'Vom Handy umbenannt', done: true })
+  await sync.run()
+  const next = tasks.list(false)[0]!
+  expect(next.title).toBe('Vom Handy umbenannt')
+  expect(tasks.externalIds()).toEqual(new Set([t.id, next.id]))
+})
+
+test('a task deleted or finished while an earlier row is created is not exported', async () => {
+  const first = tasks.create({ ...draft, title: 'A' })
+  const gone = tasks.create({ ...draft, title: 'B' })
+  const finished = tasks.create({ ...draft, title: 'C' })
+  const create = notion.table.create
+  notion.table.create = async (f) => {
+    if (f.title === 'A') {
+      tasks.delete(gone.id)
+      tasks.complete(finished.id)
+    }
+    return create(f)
+  }
+  await sync.run()
+  expect((await rows()).map((r) => r.title)).toEqual([first.title])
+})
+
 test('the task link never goes to Notion', async () => {
   tasks.create({ ...draft, link: 'https://schule.example/elternbrief' })
   await sync.run()

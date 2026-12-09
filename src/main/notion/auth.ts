@@ -134,7 +134,7 @@ export function createNotionAuth({ secrets, canStore = () => true, serverUrl = N
     if (!token || !s.client) return
     try {
       const origin = new URL(serverUrl).origin
-      const meta = await discoverAuthorizationServerMetadata(origin, { fetchFn })
+      const meta = await discoverAuthorizationServerMetadata(origin, { fetchFn: (u, init) => (fetchFn ?? fetch)(u, { ...init, signal: AbortSignal.timeout(5_000) }) })
       const endpoint = (meta as { revocation_endpoint?: string } | undefined)?.revocation_endpoint
       if (!endpoint) return
       const url = new URL(endpoint)

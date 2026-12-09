@@ -15,7 +15,7 @@ function setup(run: () => Promise<{ notices: SyncNotice[] }> = async () => ({ no
   let writing = false
   const deps: MobileAccessDeps = {
     auth: {
-      login: async () => ((connected = true), { ok: true }),
+      login: async (open) => (await open('https://notion.test/authorize'), (connected = true), { ok: true }),
       logout: async () => void ((connected = false), calls.logout++),
       connected: () => connected
     },
@@ -150,4 +150,41 @@ test('stop works offline: local teardown happens even if Notion cannot remove th
   expect(await mobile.stop(true)).toEqual({ copyRemoved: false })
   expect([calls.unlink, calls.reset, calls.logout]).toEqual([1, 1, 1])
   expect(mobile.status().state).toBe('off')
+})
+
+test('repair waits for a sync in flight instead of joining it', async () => {
+  let release!: () => void
+  let block = false
+  const { mobile, fake, calls } = setup(() => (block ? new Promise((r) => (release = () => r({ notices: [] }))) : Promise.resolve({ notices: [] })))
+  await mobile.setup(() => undefined)
+  let repaired = 0
+  fake.table.repair = async () => void repaired++
+  block = true
+  const inFlight = mobile.syncNow()
+  const repair = mobile.repair()
+  block = false
+  release()
+  await Promise.all([inFlight, repair])
+  expect(repaired).toBe(1)
+  expect(calls.run).toBe(3)
+})
+
+test('waiting for a new login pauses ticks; stop is refused while the browser login is open', async () => {
+  let fail = true
+  const { mobile, calls, advance } = setup(async () => {
+    if (fail) throw new NotionAuthError('x')
+    return { notices: [] }
+  })
+  await mobile.setup(() => undefined)
+  expect(mobile.status()).toMatchObject({ problem: 'reauth' })
+  advance(60)
+  expect(mobile.tick()).toBeUndefined()
+  fail = false
+  let finishLogin!: () => void
+  const login = mobile.setup(() => new Promise<void>((r) => (finishLogin = r)))
+  expect(await mobile.stop(true)).toEqual({ copyRemoved: false })
+  finishLogin()
+  await login
+  expect(mobile.status()).toMatchObject({ state: 'on', problem: null })
+  expect(calls.run).toBe(2)
 })

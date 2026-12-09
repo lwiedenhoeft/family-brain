@@ -58,7 +58,7 @@ export function createMobileAccess(deps: MobileAccessDeps) {
       }
     })().finally(() => {
       running = undefined
-      if (changedWhileRunning) {
+      if (changedWhileRunning && active()) {
         changedWhileRunning = false
         schedule()
       }
@@ -72,6 +72,10 @@ export function createMobileAccess(deps: MobileAccessDeps) {
     deps.lastSync.set(now().toISOString())
   }
   const syncNow = (): Promise<void> => exclusive(sync)
+  // A job that must really run (login, repair) waits for the one in flight instead of joining it.
+  const drain = async (): Promise<void> => {
+    while (running) await running
+  }
 
   function schedule(): void {
     clearTimeout(debounce)
@@ -88,6 +92,8 @@ export function createMobileAccess(deps: MobileAccessDeps) {
       if (settingUp || stopping) return { ok: false, reason: 'failed' }
       settingUp = true
       try {
+        // A failing run in flight could otherwise wipe the tokens this login is about to save.
+        await drain()
         const r = await deps.auth.login(openBrowser)
         if (r.ok) await syncNow()
         return r
@@ -103,7 +109,8 @@ export function createMobileAccess(deps: MobileAccessDeps) {
 
     /** Scheduler tick: syncs when connected and the last run is older than five minutes. */
     tick(): Promise<void> | undefined {
-      if (!active() || running) return undefined
+      // During a login, or while waiting for one, retrying only repeats the auth failure.
+      if (!active() || running || settingUp || problem === 'reauth') return undefined
       const last = deps.lastSync.get()
       if (last && now().getTime() - Date.parse(last) < INTERVAL_MS) return undefined
       return syncNow()
@@ -111,17 +118,19 @@ export function createMobileAccess(deps: MobileAccessDeps) {
 
     /** Called after local task changes; a burst of edits becomes one run, edits during a run get their own. */
     localChanged(): void {
-      if (!active() || deps.sync.writing()) return
+      if (!active() || settingUp || deps.sync.writing()) return
       if (running) changedWhileRunning = true
       else schedule()
     },
 
     /** Restores columns and the choice of names, then syncs. */
-    repair: (): Promise<void> =>
-      exclusive(async () => {
+    repair: async (): Promise<void> => {
+      await drain()
+      return exclusive(async () => {
         await deps.table().repair()
         await sync()
-      }),
+      })
+    },
 
     dismissNotices(): void {
       conflicts = []
@@ -130,7 +139,8 @@ export function createMobileAccess(deps: MobileAccessDeps) {
 
     /** Ends mobile access; the local tasks always stay, even when Notion cannot be reached. */
     async stop(removeCopy: boolean): Promise<MobileStopResult> {
-      if (stopping) return { copyRemoved: false }
+      // A login still open in the browser would switch access back on after the stop.
+      if (stopping || settingUp) return { copyRemoved: false }
       stopping = true
       clearTimeout(debounce)
       changedWhileRunning = false
@@ -161,6 +171,7 @@ export function createMobileAccess(deps: MobileAccessDeps) {
     /** Before quitting or swapping the database: no timer may touch it afterwards. */
     dispose(): void {
       stopping = true
+      changedWhileRunning = false
       clearTimeout(debounce)
     }
   }

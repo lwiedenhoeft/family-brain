@@ -18,7 +18,7 @@ type Link = typeof notionLinks.$inferSelect
 
 // Control characters and bidi overrides can hide or reorder text in the chat and in notices.
 // eslint-disable-next-line no-control-regex
-const UNSAFE_CHARS = /[\u0000-\u001f\u007f‪-‮⁦-⁩]/
+const UNSAFE_CHARS = /[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/
 
 export interface SyncDeps {
   db: Db
@@ -30,7 +30,7 @@ export interface SyncDeps {
 }
 
 const fieldsOf = (t: Task): SyncedFields => ({ title: t.title, due: t.due, assignee: t.assignee, done: t.doneAt !== null })
-const clip = (s: string): string => s.replace(new RegExp(UNSAFE_CHARS, 'g'), ' ').slice(0, 80)
+const clip = (s: string): string => s.replace(new RegExp(UNSAFE_CHARS, 'g'), ' ').trim().slice(0, 80)
 const ms = (iso: string): number => Date.parse(iso) || 0
 
 /**
@@ -142,8 +142,9 @@ export function createNotionSync({ db, tasks, table, names, now = () => new Date
     if (current.done) final.done = true
     const fromNotion = FIELDS.some((f) => final[f] !== current[f])
     writeLocal(() => {
-      applyLocal(fresh, final)
+      // Mark first: completing a routine copies the flag onto its next instance.
       if (fromNotion) tasks.markExternal(fresh.id)
+      applyLocal(fresh, final)
       db.update(notionLinks).set({ base: merged, seenAssignee: want.assignee }).where(eq(notionLinks.pageId, row.pageId)).run()
     })
   }
@@ -156,7 +157,7 @@ export function createNotionSync({ db, tasks, table, names, now = () => new Date
     if (own && (!ownLink || !present.has(ownLink.pageId))) {
       // Created before a crash cut off the link, or the replacement for a vanished page: adopt it.
       // Without a known base the newer side wins: the base is set to the older side's values.
-      const parsed = parseRow(row, names())
+      const parsed = parseRow(row, names(), ownLink ? { text: ownLink.seenAssignee, id: ownLink.base.assignee } : undefined)
       const base = parsed.ok && ms(own.updatedAt) > ms(row.editedAt) ? parsed.fields : fieldsOf(own)
       const link: Link = { pageId: row.pageId, taskId: own.id, base, seenAssignee: nameOf(base.assignee) }
       db.transaction((tx) => {
@@ -183,7 +184,10 @@ export function createNotionSync({ db, tasks, table, names, now = () => new Date
   }
 
   /** Creates the Notion row for a task; the link is written only after Notion answered, for the task as it is then. */
-  async function push(task: Task, previous?: Link): Promise<void> {
+  async function push(stale: Task, previous?: Link): Promise<void> {
+    // Earlier rows' network calls let the family delete or finish this task meanwhile.
+    const task = tasks.get(stale.id)
+    if (!task || (!previous && task.doneAt !== null)) return
     const row = await table.create(toRow(task))
     const fresh = tasks.get(task.id)
     db.transaction((tx) => {
