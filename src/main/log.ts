@@ -1,13 +1,21 @@
-import { appendFileSync, mkdirSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
 let file: string | undefined
 
-// ponytail: append-only, no rotation; rotation and "copy log" button arrive in M3.
+export const MAX_LOG_BYTES = 1024 * 1024
+
+/** Rotates once at startup: main.log over 1 MB becomes main.1.log (replacing the older one). */
 export function initLog(logDir: string): string {
   mkdirSync(logDir, { recursive: true })
   file = join(logDir, 'main.log')
+  if (existsSync(file) && statSync(file).size > MAX_LOG_BYTES) renameSync(file, join(logDir, 'main.1.log'))
   return file
+}
+
+export function tailLog(lines = 300): string {
+  if (!file || !existsSync(file)) return ''
+  return readFileSync(file, 'utf8').split('\n').slice(-lines - 1).join('\n')
 }
 
 function write(level: string, message: string): void {

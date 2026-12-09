@@ -19,6 +19,8 @@ export interface Settings {
   briefing: { weekday: number; time: string }
   autostart: boolean
   trayHintShown: boolean
+  /** Folder for the weekly automatic backup; null = off. */
+  backupFolder: string | null
 }
 
 export type ProfileId = 'a' | 'b' | 'shared'
@@ -39,7 +41,8 @@ export const DEFAULT_SETTINGS: Settings = {
   rampupDone: [],
   briefing: { weekday: 0, time: '18:00' },
   autostart: true,
-  trayHintShown: false
+  trayHintShown: false,
+  backupFolder: null
 }
 
 export const DEFAULT_MODELS: Record<Provider, Record<Tier, string>> = {

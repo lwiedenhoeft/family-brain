@@ -2,7 +2,17 @@
 
 Lokale, datensouveräne KI-Desktop-App für den Familienalltag: Kalender, Aufgaben & Routinen, Familienwissen und ein KI-Chat – alle Daten bleiben auf dem Familienrechner (Ausnahme: LLM-Aufrufe an den selbst gewählten Anbieter).
 
-**Status:** Frühe Entwicklung (Meilenstein M1). Die App startet, hat aber noch keine Funktionen für Familien.
+**Status:** v1 in Entwicklung (Meilensteine M1–M3 umgesetzt, Pilotphase steht aus).
+
+## Installation
+
+1. Neueste Version unter [Releases](https://github.com/lwiedenhoeft/family-brain/releases) herunterladen:
+   - **Windows:** `family-brain-<version>-setup.exe` – Windows zeigt eventuell „Der Computer wurde durch Windows geschützt“. Das liegt daran, dass die App (noch) nicht signiert ist: „Weitere Informationen“ → „Trotzdem ausführen“.
+   - **Linux:** `family-brain-<version>.AppImage` (ausführbar machen und starten) oder das `.deb`-Paket.
+2. Beim ersten Start führt ein Assistent durch die Einrichtung (KI-Key, optional Google-Kalender).
+3. Updates kommen automatisch und werden beim Beenden installiert.
+
+Ihre Daten liegen lokal (Windows: `%APPDATA%\Family Brain`, Linux: `~/.config/Family Brain`). Unter *Einstellungen → Backup* sichern Sie sie mit einem Klick.
 
 ## Entwicklung
 

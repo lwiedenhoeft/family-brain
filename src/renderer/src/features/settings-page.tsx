@@ -5,6 +5,7 @@ import { Label } from '@renderer/components/ui/label'
 import { Switch } from '@renderer/components/ui/switch'
 import { useState } from 'react'
 import { DEFAULT_MODELS, type Settings, type Tier } from '../../../shared/settings'
+import { BackupSection } from './backup-section'
 import { CalendarConnect } from './calendar-connect'
 import { CrashReportInfo } from './crash-report-info'
 import { ProviderForm } from './provider-form'
@@ -132,6 +133,11 @@ export function SettingsPage({ settings, onChange }: { settings: Settings; onCha
           Gilt nur für Notizen, die Sie selbst im Chat beauftragen. Sobald ein Foto oder Dokument angehängt ist und für alles, was den
           Rechner verlässt (z. B. Kalender), fragt die App immer nach.
         </p>
+      </section>
+
+      <section className="space-y-4">
+        <h2 className="text-lg font-semibold">Backup, Updates & Hilfe</h2>
+        <BackupSection />
       </section>
 
       <section className="space-y-4">

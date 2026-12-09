@@ -3,6 +3,7 @@ import type { NoteSummary, SearchHit } from './vault'
 import type { DueBuckets, Task, TaskDraft } from './tasks'
 import type { TranscribeResult } from './voice'
 import type { BriefingView } from './briefing'
+import type { BackupAction, BackupStatus, UpdateStatus } from './backup'
 import type { CalendarInfo, CalendarResult, CalendarStatus, EventView } from './calendar'
 import type { ActionPayload, ActionView, ChatMessage, ChatResult, UploadResult } from './chat'
 
@@ -47,6 +48,12 @@ export interface IpcContract {
   'briefing:latest': { args: []; result: BriefingView | null }
   'briefing:dismiss': { args: [id: number]; result: void }
   'briefing:runNow': { args: []; result: BriefingView }
+  'backup:create': { args: []; result: BackupAction }
+  'backup:restore': { args: []; result: BackupAction }
+  'backup:chooseFolder': { args: []; result: BackupStatus }
+  'backup:status': { args: []; result: BackupStatus }
+  'support:copyLog': { args: []; result: void }
+  'app:updateStatus': { args: []; result: UpdateStatus }
 }
 
 export type IpcChannel = keyof IpcContract
@@ -88,7 +95,13 @@ export const IPC_CHANNELS = [
   'calendar:week',
   'briefing:latest',
   'briefing:dismiss',
-  'briefing:runNow'
+  'briefing:runNow',
+  'backup:create',
+  'backup:restore',
+  'backup:chooseFolder',
+  'backup:status',
+  'support:copyLog',
+  'app:updateStatus'
 ] as const satisfies readonly IpcChannel[]
 
 export interface FamilyBrainApi {
@@ -148,5 +161,15 @@ export interface FamilyBrainApi {
     latest(): Promise<BriefingView | null>
     dismiss(id: number): Promise<void>
     runNow(): Promise<BriefingView>
+  }
+  backup: {
+    create(): Promise<BackupAction>
+    restore(): Promise<BackupAction>
+    chooseFolder(): Promise<BackupStatus>
+    status(): Promise<BackupStatus>
+  }
+  support: {
+    copyLog(): Promise<void>
+    updateStatus(): Promise<UpdateStatus>
   }
 }
