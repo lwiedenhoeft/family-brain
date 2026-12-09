@@ -1,4 +1,6 @@
 import { app } from 'electron'
+// Static import: autoUpdater is a lazy getter on CommonJS exports, which a dynamic import's named binding misses.
+import { autoUpdater } from 'electron-updater'
 import type { UpdateStatus } from '../shared/backup'
 import { formatError, log } from './log'
 
@@ -8,7 +10,6 @@ const SIX_HOURS = 6 * 60 * 60_000
 /** Packaged builds only: download in the background, install on quit. Failures are logged, never shown. */
 export async function startAutoUpdates(): Promise<void> {
   if (!app.isPackaged) return
-  const { autoUpdater } = await import('electron-updater')
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
   autoUpdater.disableWebInstaller = true
