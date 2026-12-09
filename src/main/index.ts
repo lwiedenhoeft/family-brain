@@ -18,6 +18,8 @@ import { createChat } from './chat'
 import { createUploads } from './chat/uploads'
 import { createSecretStore } from './secrets'
 import { createSettingsStore } from './settings'
+import { DEFAULT_SETTINGS } from '../shared/settings'
+import { isRampupModule } from '../shared/rampup'
 import { findSyncFolder } from './sync-folder'
 import { initCrashReports } from './telemetry'
 import { createVault } from './vault'
@@ -177,7 +179,7 @@ async function start(): Promise<void> {
       if (fakeCalendar) return fakeCalendar
       const auth = oauthClient()
       auth.setCredentials({ refresh_token: refreshToken })
-      return createGoogleCalendar(auth)
+      return createGoogleCalendar(auth, () => google.markReauth())
     },
     revoke: async (token) => {
       if (!fakeCalendar) await oauthClient().revokeToken(token)
@@ -201,8 +203,8 @@ async function start(): Promise<void> {
   const actions = createActionRegistry(vault, {
     tasks,
     onApplied: (tag) => {
-      const n = Number(tag.match(/^rampup:(\d)$/)?.[1])
-      if (n) settings.update({ rampupDone: [...new Set([...settings.getAll().rampupDone, n])].sort() })
+      const n = Number(tag.match(/^rampup:(\d+)$/)?.[1])
+      if (isRampupModule(n)) settings.update({ rampupDone: [...new Set([...settings.getAll().rampupDone, n])].sort((a, b) => a - b) })
     },
     createEvent: async (draft) => {
       const api = google.api()
@@ -221,11 +223,12 @@ async function start(): Promise<void> {
     calendar: () => google.api()
   })
   handle('chat:send', (history, rampupModule) =>
-    sendChat(history, rampupModule && rampupModule >= 1 && rampupModule <= 5 ? { rampupModule } : {})
+    sendChat(history, isRampupModule(rampupModule) ? { rampupModule } : {})
   )
   handle('voice:transcribe', (audio, mediaType) =>
+    // The fake still requires real bytes, so E2E proves MediaRecorder captured audio.
     useTestModel
-      ? Promise.resolve({ ok: true as const, text: 'Morgen Turnbeutel waschen' })
+      ? Promise.resolve(audio.byteLength > 0 ? { ok: true as const, text: 'Morgen Turnbeutel waschen' } : { ok: false as const, reason: 'unknown' as const })
       : transcribeAudio(
           { provider: () => settings.getAll().provider, apiKey: (p) => llm.apiKey(p), getModel: () => llm.getModel('fast') },
           audio,
@@ -242,13 +245,27 @@ async function start(): Promise<void> {
   handle('tasks:delete', (id) => tasks.delete(id))
   handle('tasks:dueBuckets', () => tasks.dueBuckets())
   handle('calendar:status', () => google.status())
+  let loginRunning = false
   handle('calendar:login', async () => {
     if (useTestCalendar) return google.save('test-token', 'familie@example.org')
-    const r = await loginWithGoogle(oauthClient(), (url) => shell.openExternal(url))
-    if (!r.ok) return r
-    return google.save(r.refreshToken, r.email)
+    if (google.status().state === 'unconfigured' || loginRunning) return { ok: false, reason: 'failed' }
+    loginRunning = true
+    try {
+      const r = await loginWithGoogle(oauthClient(), async (url) => {
+        if (new URL(url).origin !== 'https://accounts.google.com') throw new Error(`Unexpected auth URL ${url}`)
+        await shell.openExternal(url)
+      })
+      if (!r.ok) return r
+      return google.save(r.refreshToken, r.email)
+    } finally {
+      loginRunning = false
+    }
   })
-  handle('calendar:disconnect', () => google.disconnect())
+  handle('calendar:disconnect', async () => {
+    await google.disconnect()
+    // Calendar ids belong to the old account; a different login must not inherit them.
+    settings.update({ calendars: DEFAULT_SETTINGS.calendars })
+  })
   handle('calendar:list', () => withCalendar((api) => api.listCalendars()))
   const weekEvents = (): Promise<CalendarResult<EventView[]>> => {
     const from = new Date()
@@ -279,7 +296,7 @@ async function start(): Promise<void> {
     setInterval(tick, 60_000)
   }
 
-  restrictPermissions(session.defaultSession, appUrl)
+  restrictPermissions(session.defaultSession, appUrl, (wc) => wc === mainWindow?.webContents)
   // Assigned before loading: the renderer calls IPC while it initialises, and the sender check needs the id.
   mainWindow = createWindow()
   const win = mainWindow

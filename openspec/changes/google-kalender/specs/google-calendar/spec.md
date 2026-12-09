@@ -29,7 +29,7 @@ Das Google-Zugriffstoken SHALL ausschließlich im verschlüsselten Geheimnis-Spe
 - **THEN** ist kein Google-Token mehr gespeichert und die App zeigt „Nicht verbunden“
 
 ### Requirement: Kalenderauswahl
-Nach der Anmeldung SHALL die App die Kalender des Kontos auflisten; der Nutzer wählt, welche angezeigt werden und in welchen neue Termine geschrieben werden. Standard: der Hauptkalender für beides.
+Nach der Anmeldung SHALL die App die Kalender des Kontos auflisten; der Nutzer wählt, welche angezeigt werden und in welchen neue Termine geschrieben werden. Standard: der Hauptkalender für beides. Als Ziel für neue Termine stehen nur Kalender mit Schreibrecht zur Wahl.
 
 #### Scenario: Familienkalender wählen
 - **WHEN** der Nutzer zusätzlich den Kalender „Familie“ auswählt
@@ -48,6 +48,10 @@ Die KI SHALL Termine eines Zeitraums ohne Rückfrage lesen können. Neue Termine
 #### Scenario: Termin aus Elternbrief
 - **WHEN** die KI aus einem Elternbrief „Laternenumzug am 11.11. um 17 Uhr“ einen Termin vorschlägt und Auto-Approve an ist
 - **THEN** erscheint eine Action-Card, und der Termin steht erst nach „Bestätigen“ im Kalender
+
+#### Scenario: Gelesene Termine sind externe Inhalte
+- **WHEN** die KI in einem Zug Termine gelesen hat und danach eine lokale Änderung vorschlägt, während Auto-Approve an ist
+- **THEN** wartet auch diese Änderung auf Bestätigung, weil Termintexte von Dritten stammen können
 
 ### Requirement: Verbindungsfehler
 Ist das Token abgelaufen oder widerrufen, SHALL die App „Die Verbindung zu Google muss erneuert werden“ mit Button „Neu anmelden“ zeigen statt eines technischen Fehlers.

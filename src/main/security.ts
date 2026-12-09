@@ -1,4 +1,4 @@
-import { dialog, shell, type BrowserWindow, type Session } from 'electron'
+import { dialog, shell, type BrowserWindow, type Session, type WebContents } from 'electron'
 
 /**
  * True if `url` points into the bundled renderer. For `file:` the origin is
@@ -85,13 +85,15 @@ export function isAllowedPermission(permission: string, origin: string, mediaTyp
   return mediaTypes !== undefined && mediaTypes.length > 0 && mediaTypes.every((t) => t === 'audio')
 }
 
-export function restrictPermissions(session: Session, appUrl: string): void {
+/** `isMainWindow` limits grants to our own window's top frame; a subframe's URL never borrows the window's. */
+export function restrictPermissions(session: Session, appUrl: string, isMainWindow: (wc: WebContents) => boolean): void {
   session.setPermissionRequestHandler((wc, permission, callback, details) => {
     const media = 'mediaTypes' in details ? details.mediaTypes : undefined
-    callback(isAllowedPermission(permission, details.requestingUrl || wc?.getURL() || '', media, appUrl))
+    callback(details.isMainFrame && isMainWindow(wc) && isAllowedPermission(permission, details.requestingUrl, media, appUrl))
   })
-  // Checks carry no media type; allow the audio check from our origin so getUserMedia can proceed to the request.
-  session.setPermissionCheckHandler((_wc, permission, origin, details) =>
-    isAllowedPermission(permission, origin, details.mediaType === 'audio' ? ['audio'] : [details.mediaType ?? 'unknown'], appUrl)
+  // Checks carry no media type and, under file://, an opaque origin; judge by the window's own URL instead.
+  session.setPermissionCheckHandler(
+    (wc, permission, _origin, details) =>
+      !!wc && details.isMainFrame !== false && isMainWindow(wc) && isAllowedPermission(permission, wc.getURL(), [details.mediaType ?? 'unknown'], appUrl)
   )
 }

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { createServer, type Server } from 'node:http'
+import { createServer, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { CodeChallengeMethod, GenerateAuthUrlOpts } from 'google-auth-library'
 
@@ -47,41 +47,43 @@ export async function loginWithGoogle(
   try {
     const result = await new Promise<LoginResult>((resolve) => {
       let redirectUri = ''
+      // The first callback decides; repeats (reloads, other local processes) must not exchange a code twice.
+      let handled = false
       const timer = setTimeout(() => resolve({ ok: false, reason: 'timeout' }), timeoutMs)
       const finish = (r: LoginResult): void => {
         clearTimeout(timer)
         resolve(r)
       }
+      // Resolve only after the page is flushed: the finally below closes all connections.
+      const reply = (res: ServerResponse, status: number, text: string, r: LoginResult): void => {
+        res.writeHead(status, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE(text), () => finish(r))
+      }
 
       server = createServer((req, res) => {
-        const url = new URL(req.url ?? '/', 'http://127.0.0.1')
-        if (url.pathname !== '/callback') {
+        let url: URL
+        try {
+          url = new URL(req.url ?? '/', 'http://127.0.0.1')
+        } catch {
+          res.writeHead(400).end()
+          return
+        }
+        if (req.method !== 'GET' || url.pathname !== '/callback' || handled) {
           res.writeHead(404).end()
           return
         }
-        if (url.searchParams.get('state') !== state) {
-          res.writeHead(400, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE('Ungültige Anfrage'))
-          finish({ ok: false, reason: 'failed' })
-          return
-        }
+        handled = true
+        if (url.searchParams.get('state') !== state) return reply(res, 400, 'Ungültige Anfrage', { ok: false, reason: 'failed' })
         const code = url.searchParams.get('code')
-        if (!code) {
-          res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE('Anmeldung abgebrochen'))
-          finish({ ok: false, reason: 'cancelled' })
-          return
-        }
+        if (!code) return reply(res, 200, 'Anmeldung abgebrochen', { ok: false, reason: 'cancelled' })
         client
           .getToken({ code, codeVerifier, redirect_uri: redirectUri })
           .then(({ tokens }) => {
             if (!tokens.refresh_token) throw new Error('No refresh token')
-            res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE('Anmeldung erfolgreich'))
-            finish({ ok: true, refreshToken: tokens.refresh_token, email: emailFromIdToken(tokens.id_token) })
+            reply(res, 200, 'Anmeldung erfolgreich', { ok: true, refreshToken: tokens.refresh_token, email: emailFromIdToken(tokens.id_token) })
           })
-          .catch(() => {
-            res.writeHead(500, { 'content-type': 'text/html; charset=utf-8' }).end(PAGE('Anmeldung fehlgeschlagen'))
-            finish({ ok: false, reason: 'failed' })
-          })
+          .catch(() => reply(res, 500, 'Anmeldung fehlgeschlagen', { ok: false, reason: 'failed' }))
       })
+      server.on('error', () => finish({ ok: false, reason: 'failed' }))
 
       server.listen(0, '127.0.0.1', () => {
         const { port } = server!.address() as AddressInfo

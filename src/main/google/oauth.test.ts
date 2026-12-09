@@ -72,3 +72,15 @@ test('emailFromIdToken tolerates garbage', () => {
   expect(emailFromIdToken('nope')).toBe('')
   expect(emailFromIdToken(null)).toBe('')
 })
+
+test('a repeated callback is ignored; the code is exchanged once', async () => {
+  const f = fakeClient()
+  const r = await loginWithGoogle(f.client, async (url) => {
+    const u = new URL(url)
+    const target = `${u.searchParams.get('redirect_uri')}?state=${u.searchParams.get('state')}&code=abc`
+    const [a, b] = await Promise.all([fetch(target), fetch(target)])
+    expect([a.status, b.status].sort()).toEqual([200, 404])
+  })
+  expect(r).toMatchObject({ ok: true })
+  expect(f.calls).toHaveLength(1)
+})

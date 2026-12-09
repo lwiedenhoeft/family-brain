@@ -5,3 +5,5 @@ export const RAMPUP_MODULES = [
   { title: 'Werte & Spielregeln', topic: 'Was der Familie wichtig ist, No-Gos, wie die KI Vorschläge machen soll.' },
   { title: 'Kalender & Briefing', topic: 'Welche Kalender wichtig sind und wann ein Wochenüberblick hilfreich wäre.' }
 ] as const
+
+export const isRampupModule = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= RAMPUP_MODULES.length
