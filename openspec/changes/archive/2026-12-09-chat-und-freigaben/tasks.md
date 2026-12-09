@@ -21,4 +21,4 @@
 
 ## 4. Abschluss
 
-- [ ] 4.1 Spec-Szenarien abgleichen, `openspec validate chat-und-freigaben --strict`, CI grün, Review-Kommentare bearbeitet; verifiziert durch PR-Beschreibung
+- [x] 4.1 Spec-Szenarien abgleichen, `openspec validate chat-und-freigaben --strict`, CI grün, Review-Kommentare bearbeitet; verifiziert durch PR-Beschreibung
