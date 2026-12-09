@@ -1,6 +1,6 @@
 import { Button } from '@renderer/components/ui/button'
 import { CheckCircle2, Circle } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RAMPUP_MODULES } from '../../../shared/rampup'
 import type { Settings } from '../../../shared/settings'
 import { ChatPage, useChatSession } from './chat'
@@ -9,6 +9,9 @@ export function RampupPage({ settings, onOpenSettings, onRefresh }: { settings: 
   const [module, setModule] = useState<number | null>(null)
   const session = useChatSession()
   const done = settings.rampupDone
+  // A module confirmed in chat updates settings in main; re-read them whenever this page or the overview shows.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => onRefresh(), [module])
 
   if (module !== null) {
     const m = RAMPUP_MODULES[module - 1]!
@@ -17,10 +20,7 @@ export function RampupPage({ settings, onOpenSettings, onRefresh }: { settings: 
         <div className="flex items-center gap-3">
           <Button
             variant="outline"
-            onClick={() => {
-              setModule(null)
-              onRefresh()
-            }}
+            onClick={() => setModule(null)}
           >
             Zurück zur Übersicht
           </Button>
@@ -59,7 +59,7 @@ export function RampupPage({ settings, onOpenSettings, onRefresh }: { settings: 
             <Button
               variant={done.includes(i + 1) ? 'outline' : 'default'}
               onClick={() => {
-                session.setTurns([])
+                session.reset()
                 setModule(i + 1)
               }}
             >

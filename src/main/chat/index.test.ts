@@ -292,3 +292,15 @@ test.each([
   expect(await send([{ role: 'user', text: 'x' }])).toMatchObject({ ok: true, actions: [] })
   expect(m.results[0]).toContain(message)
 })
+
+test('ramp-up offers only knowledge lookup and the module-closing tool', async () => {
+  let offered: string[] = []
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      offered = (options.tools ?? []).map((t) => t.name)
+      return { content: [{ type: 'text', text: 'ok' }], finishReason: { unified: 'stop', raw: 'stop' }, usage: usageV, warnings: [] }
+    }
+  })
+  await chatWith({ autoApproveLocal: true }, () => model)([{ role: 'user', text: 'x' }], { rampupModule: 1 })
+  expect(offered.sort()).toEqual(['modul_abschliessen', 'wissen_lesen', 'wissen_suchen'])
+})

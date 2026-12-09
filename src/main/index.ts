@@ -17,6 +17,7 @@ import { createUploads } from './chat/uploads'
 import { createSecretStore } from './secrets'
 import { createSettingsStore } from './settings'
 import { DEFAULT_SETTINGS } from '../shared/settings'
+import { isRampupModule } from '../shared/rampup'
 import { findSyncFolder } from './sync-folder'
 import { initCrashReports } from './telemetry'
 import { createVault } from './vault'
@@ -195,8 +196,8 @@ async function start(): Promise<void> {
   const actions = createActionRegistry(vault, {
     tasks,
     onApplied: (tag) => {
-      const n = Number(tag.match(/^rampup:(\d)$/)?.[1])
-      if (n) settings.update({ rampupDone: [...new Set([...settings.getAll().rampupDone, n])].sort() })
+      const n = Number(tag.match(/^rampup:(\d+)$/)?.[1])
+      if (isRampupModule(n)) settings.update({ rampupDone: [...new Set([...settings.getAll().rampupDone, n])].sort((a, b) => a - b) })
     },
     createEvent: async (draft) => {
       const api = google.api()
@@ -215,11 +216,12 @@ async function start(): Promise<void> {
     calendar: () => google.api()
   })
   handle('chat:send', (history, rampupModule) =>
-    sendChat(history, rampupModule && rampupModule >= 1 && rampupModule <= 5 ? { rampupModule } : {})
+    sendChat(history, isRampupModule(rampupModule) ? { rampupModule } : {})
   )
   handle('voice:transcribe', (audio, mediaType) =>
+    // The fake still requires real bytes, so E2E proves MediaRecorder captured audio.
     useTestModel
-      ? Promise.resolve({ ok: true as const, text: 'Morgen Turnbeutel waschen' })
+      ? Promise.resolve(audio.byteLength > 0 ? { ok: true as const, text: 'Morgen Turnbeutel waschen' } : { ok: false as const, reason: 'unknown' as const })
       : transcribeAudio(
           { provider: () => settings.getAll().provider, apiKey: (p) => llm.apiKey(p), getModel: () => llm.getModel('fast') },
           audio,
@@ -266,7 +268,7 @@ async function start(): Promise<void> {
     return withCalendar((api) => api.listEvents(settings.getAll().calendars.visible, from.toISOString(), to.toISOString()))
   })
 
-  restrictPermissions(session.defaultSession, appUrl)
+  restrictPermissions(session.defaultSession, appUrl, (wc) => wc === mainWindow?.webContents)
   // Assigned before loading: the renderer calls IPC while it initialises, and the sender check needs the id.
   mainWindow = createWindow()
   await loadRenderer(mainWindow)

@@ -235,7 +235,8 @@ export function createChat(deps: ChatDeps) {
         model: deps.getModel(),
         system: systemPrompt(settings, deps.now?.() ?? new Date(), mode.rampupModule),
         messages: toModelMessages(history, deps.uploads, deps.actions),
-        tools: { ...tools, ...rampupTools },
+        // Ramp-up writes only through modul_abschliessen, which always asks; other writers would bypass that.
+        tools: mode.rampupModule ? { wissen_suchen: tools.wissen_suchen, wissen_lesen: tools.wissen_lesen, ...rampupTools } : tools,
         stopWhen: isStepCount(6),
         maxRetries: 0
       })
