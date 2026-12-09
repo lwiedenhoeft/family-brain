@@ -1,7 +1,7 @@
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
-import { generateText, type LanguageModel } from 'ai'
+import { APICallError, generateText, type LanguageModel } from 'ai'
 import { DEFAULT_MODELS, type KeyTestResult, type Provider, type Tier } from '../../shared/settings'
 import type { SecretStore } from '../secrets'
 import type { SettingsStore } from '../settings'
@@ -22,13 +22,22 @@ export const createProviderModel: ModelFactory = (provider, apiKey, modelId) => 
   }
 }
 
-export function modelIdFor(settings: ReturnType<SettingsStore['getAll']>, provider: Provider, tier: Tier): string {
+export function modelIdFor(
+  settings: ReturnType<SettingsStore['getAll']>,
+  provider: Provider,
+  tier: Tier
+): string {
   return settings.models[provider][tier] || DEFAULT_MODELS[provider][tier]
 }
 
 export class MissingKeyError extends Error {}
 
-export function createLlm(settings: SettingsStore, secrets: SecretStore, factory: ModelFactory = createProviderModel) {
+export function createLlm(
+  settings: SettingsStore,
+  secrets: SecretStore,
+  factory: ModelFactory = createProviderModel,
+  keyTestMs = 20_000
+) {
   return {
     getModel(tier: Tier): LanguageModel {
       const s = settings.getAll()
@@ -39,10 +48,36 @@ export function createLlm(settings: SettingsStore, secrets: SecretStore, factory
 
     async testAndSaveKey(provider: Provider, apiKey: string): Promise<KeyTestResult> {
       const model = factory(provider, apiKey, modelIdFor(settings.getAll(), provider, 'fast'))
+      // 16 is OpenAI's minimum for max_output_tokens; lower values reject valid keys.
+      // One deadline for the whole test; a hung provider ends as 'unavailable' ("timeout" in the error).
+      const abortSignal = AbortSignal.timeout(keyTestMs)
+      const ping = (providerOptions?: {
+        google: { thinkingConfig: { thinkingLevel: 'minimal' } }
+      }) =>
+        generateText({
+          model,
+          prompt: 'ping',
+          maxOutputTokens: 16,
+          maxRetries: 0,
+          abortSignal,
+          providerOptions
+        })
       try {
-        // Spec: never retry on our own, the user decides.
-        // 16 is OpenAI's minimum for max_output_tokens; lower values reject valid keys.
-        await generateText({ model, prompt: 'ping', maxOutputTokens: 16, maxRetries: 0 })
+        if (provider !== 'gemini') await ping()
+        else {
+          // Flash thinks even before "ping"; a model rejecting the option (400, key not judged yet) gets one plain ping.
+          await ping({ google: { thinkingConfig: { thinkingLevel: 'minimal' } } }).catch(
+            (error: unknown) => {
+              if (!(
+                APICallError.isInstance(error) &&
+                error.statusCode === 400 &&
+                classifyLlmError(error) === 'unknown'
+              ))
+                throw error
+              return ping()
+            }
+          )
+        }
       } catch (error) {
         return { ok: false, reason: classifyLlmError(error) }
       }

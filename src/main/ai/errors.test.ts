@@ -3,7 +3,13 @@ import { expect, test } from 'vitest'
 import { classifyLlmError } from './errors'
 
 const apiError = (statusCode: number | undefined, responseBody = '') =>
-  new APICallError({ message: 'x', url: 'https://api', requestBodyValues: {}, statusCode, responseBody })
+  new APICallError({
+    message: 'x',
+    url: 'https://api',
+    requestBodyValues: {},
+    statusCode,
+    responseBody
+  })
 
 test.each([
   [401, '', 'invalid-key'],
@@ -17,7 +23,9 @@ test.each([
 })
 
 test('network failure → unavailable', () => {
-  expect(classifyLlmError(new TypeError('fetch failed', { cause: new Error('getaddrinfo ENOTFOUND') }))).toBe('unavailable')
+  expect(
+    classifyLlmError(new TypeError('fetch failed', { cause: new Error('getaddrinfo ENOTFOUND') }))
+  ).toBe('unavailable')
 })
 
 test('anything else → unknown', () => {

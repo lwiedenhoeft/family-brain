@@ -300,6 +300,8 @@ async function start(): Promise<void> {
   handle('mobile:repair', async () => (await mobileAccess.repair(), mobileAccess.status()))
   handle('mobile:stop', (removeCopy) => mobileAccess.stop(removeCopy === true))
   handle('mobile:dismissNotices', () => mobileAccess.dismissNotices())
+  // Phone changes only reach us by polling; looking at the app is when they matter.
+  handle('mobile:syncIfStale', () => mobileAccess.tick(30_000))
   app.on('before-quit', () => {
     mobileAccess.dispose()
     void notionMcp.close()

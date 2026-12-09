@@ -19,11 +19,26 @@ const MAX_AUDIO_BYTES = 20 * 1024 * 1024
 const AUDIO_TYPES = new Set(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav'])
 
 const defaultOpenAi = async (apiKey: string, audio: Uint8Array): Promise<string> =>
-  (await transcribe({ model: createOpenAI({ apiKey }).transcription('gpt-4o-mini-transcribe'), audio, maxRetries: 0 })).text
+  (
+    await transcribe({
+      model: createOpenAI({ apiKey }).transcription('gpt-4o-mini-transcribe'),
+      audio,
+      maxRetries: 0
+    })
+  ).text
 
 /** Audio goes only to the active provider; Anthropic has no audio input, the UI disables the mic for it. */
-export async function transcribeAudio(deps: TranscribeDeps, audio: Uint8Array, mediaType: string): Promise<TranscribeResult> {
-  if (!(audio instanceof Uint8Array) || audio.byteLength === 0 || audio.byteLength > MAX_AUDIO_BYTES || !AUDIO_TYPES.has(mediaType)) {
+export async function transcribeAudio(
+  deps: TranscribeDeps,
+  audio: Uint8Array,
+  mediaType: string
+): Promise<TranscribeResult> {
+  if (
+    !(audio instanceof Uint8Array) ||
+    audio.byteLength === 0 ||
+    audio.byteLength > MAX_AUDIO_BYTES ||
+    !AUDIO_TYPES.has(mediaType)
+  ) {
     return { ok: false, reason: 'unknown' }
   }
   const provider = deps.provider()
@@ -34,7 +49,10 @@ export async function transcribeAudio(deps: TranscribeDeps, audio: Uint8Array, m
       case 'openai': {
         const key = deps.apiKey('openai')
         if (!key) return { ok: false, reason: 'no-key' }
-        return { ok: true, text: (await (deps.openaiTranscribe ?? defaultOpenAi)(key, audio)).trim() }
+        return {
+          ok: true,
+          text: (await (deps.openaiTranscribe ?? defaultOpenAi)(key, audio)).trim()
+        }
       }
       case 'gemini':
         break
@@ -48,7 +66,10 @@ export async function transcribeAudio(deps: TranscribeDeps, audio: Uint8Array, m
         {
           role: 'user',
           content: [
-            { type: 'text', text: 'Schreibe nur den gesprochenen Text dieser Aufnahme wörtlich auf Deutsch auf, ohne Kommentar.' },
+            {
+              type: 'text',
+              text: 'Schreibe nur den gesprochenen Text dieser Aufnahme wörtlich auf Deutsch auf, ohne Kommentar.'
+            },
             { type: 'file', data: audio, mediaType }
           ]
         }

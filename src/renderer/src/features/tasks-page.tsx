@@ -1,3 +1,4 @@
+import { useFocusSync } from '@renderer/lib/use-focus-sync'
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
 import { Input } from '@renderer/components/ui/input'
@@ -38,8 +39,12 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
   const [repeat, setRepeat] = useState<RepeatKind>('none')
   const [weeks, setWeeks] = useState(2)
 
-  const refresh = useCallback(async () => setTasks(await window.api.tasks.list(showDone)), [showDone])
+  const refresh = useCallback(
+    async () => setTasks(await window.api.tasks.list(showDone)),
+    [showDone]
+  )
   useEffect(() => void refresh(), [refresh])
+  useFocusSync(refresh)
 
   function edit(t: Task): void {
     setEditing(t.id)
@@ -71,12 +76,21 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
       >
         <div className="space-y-1">
           <Label htmlFor="task-title">Aufgabe</Label>
-          <Input id="task-title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+          <Input
+            id="task-title"
+            value={draft.title}
+            onChange={(e) => setDraft({ ...draft, title: e.target.value })}
+          />
         </div>
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1">
             <Label htmlFor="task-due">Fällig am</Label>
-            <Input id="task-due" type="date" value={draft.due ?? ''} onChange={(e) => setDraft({ ...draft, due: e.target.value || null })} />
+            <Input
+              id="task-due"
+              type="date"
+              value={draft.due ?? ''}
+              onChange={(e) => setDraft({ ...draft, due: e.target.value || null })}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor="task-assignee">Zuständig</Label>
@@ -93,7 +107,12 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
           </div>
           <div className="space-y-1">
             <Label htmlFor="task-repeat">Wiederholung</Label>
-            <select id="task-repeat" className={selectClass} value={repeat} onChange={(e) => setRepeat(e.target.value as RepeatKind)}>
+            <select
+              id="task-repeat"
+              className={selectClass}
+              value={repeat}
+              onChange={(e) => setRepeat(e.target.value as RepeatKind)}
+            >
               <option value="none">Keine</option>
               <option value="daily">Täglich</option>
               <option value="weeks">Alle N Wochen</option>
@@ -104,7 +123,15 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
           {repeat === 'weeks' && (
             <div className="space-y-1">
               <Label htmlFor="task-weeks">Wochen</Label>
-              <Input id="task-weeks" type="number" min={1} max={52} className="w-20" value={weeks} onChange={(e) => setWeeks(Number(e.target.value) || 1)} />
+              <Input
+                id="task-weeks"
+                type="number"
+                min={1}
+                max={52}
+                className="w-20"
+                value={weeks}
+                onChange={(e) => setWeeks(Number(e.target.value) || 1)}
+              />
             </div>
           )}
         </div>
@@ -130,7 +157,11 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
 
       <div className="space-y-3">
         <div className="flex items-center gap-2">
-          <Checkbox id="show-done" checked={showDone} onCheckedChange={(v) => setShowDone(v === true)} />
+          <Checkbox
+            id="show-done"
+            checked={showDone}
+            onCheckedChange={(v) => setShowDone(v === true)}
+          />
           <Label htmlFor="show-done">Erledigte anzeigen</Label>
         </div>
         {tasks.length === 0 ? (
@@ -147,7 +178,12 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
           >
             {(t) => (
               <>
-                <Button variant="ghost" size="icon" aria-label={`${t.title} bearbeiten`} onClick={() => edit(t)}>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`${t.title} bearbeiten`}
+                  onClick={() => edit(t)}
+                >
                   <Pencil />
                 </Button>
                 <Button

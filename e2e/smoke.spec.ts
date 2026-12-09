@@ -43,7 +43,7 @@ test('bridge exposes exactly the contracted functions', async () => {
   })
   expect(shape).toEqual({
     top: ['actions', 'backup', 'briefing', 'calendar', 'chat', 'dataFolderWarning', 'llm', 'mobile', 'settings', 'support', 'tasks', 'vault', 'version', 'voice'],
-    mobile: ['dismissNotices', 'repair', 'setup', 'status', 'stop', 'syncNow']
+    mobile: ['dismissNotices', 'repair', 'setup', 'status', 'stop', 'syncIfStale', 'syncNow']
   })
 })
 
