@@ -63,6 +63,45 @@ export function SettingsPage({ settings, onChange }: { settings: Settings; onCha
       </section>
 
       <section className="space-y-4">
+        <h2 className="text-lg font-semibold">Wochenbriefing & Hintergrund</h2>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <Label htmlFor="briefing-day">Wochentag</Label>
+            <select
+              id="briefing-day"
+              className="h-9 rounded-md border bg-background px-2 text-sm"
+              value={settings.briefing.weekday}
+              onChange={async (e) => onChange(await window.api.settings.update({ briefing: { ...settings.briefing, weekday: Number(e.target.value) } }))}
+            >
+              {['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'].map((d, i) => (
+                <option key={d} value={i}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="briefing-time">Uhrzeit</Label>
+            <Input
+              id="briefing-time"
+              type="time"
+              className="w-32"
+              value={settings.briefing.time}
+              onChange={async (e) => e.target.value && onChange(await window.api.settings.update({ briefing: { ...settings.briefing, time: e.target.value } }))}
+            />
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <Switch id="autostart" checked={settings.autostart} onCheckedChange={async (v) => onChange(await window.api.settings.update({ autostart: v }))} />
+          <Label htmlFor="autostart">Beim Anmelden starten</Label>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Family Brain läuft im Hintergrund weiter, wenn Sie das Fenster schließen, damit das Briefing pünktlich entsteht. War der Rechner
+          aus, wird es beim nächsten Start nachgeholt.
+        </p>
+      </section>
+
+      <section className="space-y-4">
         <h2 className="text-lg font-semibold">Familie</h2>
         {(['a', 'b'] as const).map((id) => (
           <div key={id} className="space-y-1">

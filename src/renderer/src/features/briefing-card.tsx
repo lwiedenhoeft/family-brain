@@ -1,0 +1,58 @@
+import { Button } from '@renderer/components/ui/button'
+import { useEffect, useState } from 'react'
+import Markdown from 'react-markdown'
+import type { BriefingView } from '../../../shared/briefing'
+import { LlmErrorNotice } from './llm-error'
+
+export function BriefingCard({ onOpenSettings }: { onOpenSettings: () => void }): React.JSX.Element | null {
+  const [briefing, setBriefing] = useState<BriefingView | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => void window.api.briefing.latest().then(setBriefing), [])
+
+  const runNow = async (): Promise<void> => {
+    setBusy(true)
+    setBriefing(await window.api.briefing.runNow())
+    setBusy(false)
+  }
+
+  if (!briefing) {
+    return (
+      <Button variant="outline" size="sm" onClick={runNow} disabled={busy}>
+        {busy ? 'Briefing wird erstellt …' : 'Wochenbriefing jetzt erstellen'}
+      </Button>
+    )
+  }
+  return (
+    <section aria-label="Wochenbriefing" className="space-y-3 rounded-lg border-2 p-4">
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold">Wochenbriefing</h2>
+        <span className="text-xs text-muted-foreground">{new Date(briefing.createdAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+      </div>
+      {briefing.text ? (
+        <div className="space-y-2 text-sm [&_h2]:mt-3 [&_h2]:font-semibold [&_ul]:list-disc [&_ul]:pl-5">
+          <Markdown components={{ h1: 'h3', h2: 'h3' }}>{briefing.text}</Markdown>
+        </div>
+      ) : (
+        briefing.error && <LlmErrorNotice reason={briefing.error} onOpenSettings={onOpenSettings} />
+      )}
+      <div className="flex gap-2">
+        {briefing.text && (
+          <Button
+            size="sm"
+            onClick={async () => {
+              await window.api.briefing.dismiss(briefing.id)
+              setBriefing(null)
+            }}
+          >
+            Gelesen
+          </Button>
+        )}
+        {!briefing.text && (
+          <Button size="sm" variant="outline" onClick={runNow} disabled={busy}>
+            {busy ? 'Wird erstellt …' : 'Jetzt erstellen'}
+          </Button>
+        )}
+      </div>
+    </section>
+  )
+}

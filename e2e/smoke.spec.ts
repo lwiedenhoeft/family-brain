@@ -42,7 +42,7 @@ test('bridge exposes exactly the contracted functions', async () => {
     return { top: Object.keys(api).sort(), secrets: Object.keys(api.secrets).sort() }
   })
   expect(shape).toEqual({
-    top: ['actions', 'calendar', 'chat', 'dataFolderWarning', 'llm', 'secrets', 'settings', 'tasks', 'vault', 'version', 'voice'],
+    top: ['actions', 'briefing', 'calendar', 'chat', 'dataFolderWarning', 'llm', 'secrets', 'settings', 'tasks', 'vault', 'version', 'voice'],
     secrets: ['delete', 'has', 'set']
   })
 })

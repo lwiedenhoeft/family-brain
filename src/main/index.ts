@@ -5,12 +5,14 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import icon from '../../resources/icon.png?asset'
 import { MigrationError, openDatabase } from './db'
-import type { CalendarResult } from '../shared/calendar'
+import type { CalendarResult, EventView } from '../shared/calendar'
 import { createHandle } from './ipc'
 import { formatError, initLog, log } from './log'
 import { createLlm } from './ai'
 import { createTestModel } from './ai/test-model'
 import { transcribeAudio } from './ai/transcribe'
+import { createBriefings } from './briefing'
+import { HIDDEN_ARG, hideOnClose, setAutostart, setupTray } from './background'
 import { createActionRegistry } from './chat/actions'
 import { createChat } from './chat'
 import { createUploads } from './chat/uploads'
@@ -48,7 +50,8 @@ function createWindow(): BrowserWindow {
     }
   })
   hardenWindow(win, appUrl)
-  win.on('ready-to-show', () => win.show())
+  // Autostart launches with --hidden: run in the tray without popping up a window.
+  win.on('ready-to-show', () => !process.argv.includes(HIDDEN_ARG) && win.show())
   return win
 }
 
@@ -128,7 +131,11 @@ async function start(): Promise<void> {
   handle('secrets:has', (name) => secrets.has(name))
   handle('secrets:delete', (name) => secrets.delete(name))
   handle('settings:get', () => settings.getAll())
-  handle('settings:update', (patch) => settings.update(patch))
+  handle('settings:update', (patch) => {
+    const next = settings.update(patch)
+    if ('autostart' in patch) setAutostart(next.autostart)
+    return next
+  })
   handle('llm:testKey', (provider, apiKey) => llm.testAndSaveKey(provider, apiKey))
   handle('llm:hasKey', (provider) => llm.hasKey(provider))
   handle('llm:activate', (provider) => llm.activate(provider))
@@ -243,17 +250,46 @@ async function start(): Promise<void> {
   })
   handle('calendar:disconnect', () => google.disconnect())
   handle('calendar:list', () => withCalendar((api) => api.listCalendars()))
-  handle('calendar:week', () => {
+  const weekEvents = (): Promise<CalendarResult<EventView[]>> => {
     const from = new Date()
     from.setHours(0, 0, 0, 0)
     const to = new Date(from)
     to.setDate(to.getDate() + 7)
     return withCalendar((api) => api.listEvents(settings.getAll().calendars.visible, from.toISOString(), to.toISOString()))
+  }
+  handle('calendar:week', weekEvents)
+
+  const briefings = createBriefings({
+    db,
+    getModel: () => (useTestModel ? createTestModel() : llm.getModel('reasoning')),
+    getSettings: () => settings.getAll(),
+    tasks,
+    events: async () => {
+      const r = await weekEvents()
+      return r.ok ? r.value : undefined
+    }
   })
+  handle('briefing:latest', () => briefings.latest())
+  handle('briefing:dismiss', (id) => briefings.dismiss(id))
+  handle('briefing:runNow', () => briefings.runNow())
+  // E2E runs must not fire a real briefing on their own.
+  if (process.env['FAMILY_BRAIN_NO_SCHEDULER'] !== '1') {
+    const tick = (): void => void briefings.tick().catch((e) => log.warn(`Briefing failed: ${formatError(e)}`))
+    tick()
+    setInterval(tick, 60_000)
+  }
 
   restrictPermissions(session.defaultSession, appUrl)
   // Assigned before loading: the renderer calls IPC while it initialises, and the sender check needs the id.
   mainWindow = createWindow()
+  const win = mainWindow
+  setupTray(() => mainWindow, icon)
+  hideOnClose(
+    win,
+    () => !settings.getAll().trayHintShown,
+    () => settings.update({ trayHintShown: true })
+  )
+  setAutostart(settings.getAll().autostart)
   await loadRenderer(mainWindow)
 }
 

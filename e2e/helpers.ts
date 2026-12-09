@@ -12,6 +12,7 @@ export const launch = (userData: string, opts: { testModel?: boolean; testCalend
     args: ['.', `--user-data-dir=${userData}`, '--use-fake-device-for-media-stream'],
     env: {
       ...process.env,
+      FAMILY_BRAIN_NO_SCHEDULER: '1',
       ...(opts.testModel ? { FAMILY_BRAIN_TEST_MODEL: '1' } : {}),
       ...(opts.testCalendar ? { FAMILY_BRAIN_TEST_CALENDAR: '1' } : {})
     }

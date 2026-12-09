@@ -2,6 +2,7 @@ import type { KeyTestResult, Provider, Settings } from './settings'
 import type { NoteSummary, SearchHit } from './vault'
 import type { DueBuckets, Task, TaskDraft } from './tasks'
 import type { TranscribeResult } from './voice'
+import type { BriefingView } from './briefing'
 import type { CalendarInfo, CalendarResult, CalendarStatus, EventView } from './calendar'
 import type { ActionPayload, ActionView, ChatMessage, ChatResult, UploadResult } from './chat'
 
@@ -43,6 +44,9 @@ export interface IpcContract {
   'calendar:disconnect': { args: []; result: void }
   'calendar:list': { args: []; result: CalendarResult<CalendarInfo[]> }
   'calendar:week': { args: []; result: CalendarResult<EventView[]> }
+  'briefing:latest': { args: []; result: BriefingView | null }
+  'briefing:dismiss': { args: [id: number]; result: void }
+  'briefing:runNow': { args: []; result: BriefingView }
 }
 
 export type IpcChannel = keyof IpcContract
@@ -81,7 +85,10 @@ export const IPC_CHANNELS = [
   'calendar:login',
   'calendar:disconnect',
   'calendar:list',
-  'calendar:week'
+  'calendar:week',
+  'briefing:latest',
+  'briefing:dismiss',
+  'briefing:runNow'
 ] as const satisfies readonly IpcChannel[]
 
 export interface FamilyBrainApi {
@@ -136,5 +143,10 @@ export interface FamilyBrainApi {
     disconnect(): Promise<void>
     list(): Promise<CalendarResult<CalendarInfo[]>>
     week(): Promise<CalendarResult<EventView[]>>
+  }
+  briefing: {
+    latest(): Promise<BriefingView | null>
+    dismiss(id: number): Promise<void>
+    runNow(): Promise<BriefingView>
   }
 }
