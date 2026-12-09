@@ -57,3 +57,6 @@ export const DEFAULT_MODELS: Record<Provider, Record<Tier, string>> = {
 
 export type LlmErrorKind = 'invalid-key' | 'quota' | 'unavailable' | 'unknown' | 'no-key'
 export type KeyTestResult = { ok: true } | { ok: false; reason: LlmErrorKind | 'encryption-unavailable' }
+
+/** Public privacy policy (site/datenschutz.html on GitHub Pages). */
+export const PRIVACY_URL = 'https://lwiedenhoeft.github.io/family-brain/datenschutz.html'

@@ -1,3 +1,5 @@
+import { PRIVACY_URL } from '../../../shared/settings'
+
 export function CrashReportInfo(): React.JSX.Element {
   return (
     <div className="space-y-2 text-sm">
@@ -11,6 +13,13 @@ export function CrashReportInfo(): React.JSX.Element {
       </p>
       <p>
         <strong>Wohin:</strong> an den Dienst Sentry, gespeichert in einem Rechenzentrum in der EU.
+      </p>
+      <p>
+        Was die App sonst wohin sendet, steht in der{' '}
+        <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="underline">
+          Datenschutzerklärung
+        </a>
+        .
       </p>
     </div>
   )
