@@ -2,16 +2,10 @@ appId: de.familybrain.app
 productName: Family Brain
 directories:
   buildResources: build
+# Allowlist: electron-builder adds package.json and production node_modules on its own; nothing else from the workspace ships.
 files:
-  - '!**/.vscode/*'
-  - '!src/*'
-  - '!openspec/*'
-  - '!drizzle/*'
-  - '!{drizzle.config.ts,vitest.config.mts}'
-  - '!electron.vite.config.{js,ts,mjs,cjs}'
-  - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md,AGENTS.md,CLAUDE.md,SECURITY.md,projektbeschreibung_family_brain.md}'
-  - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
-  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - out/**/*
+  - resources/**/*
 asarUnpack:
   - resources/**
 extraResources:

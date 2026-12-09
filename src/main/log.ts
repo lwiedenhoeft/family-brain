@@ -9,7 +9,12 @@ export const MAX_LOG_BYTES = 1024 * 1024
 export function initLog(logDir: string): string {
   mkdirSync(logDir, { recursive: true })
   file = join(logDir, 'main.log')
-  if (existsSync(file) && statSync(file).size > MAX_LOG_BYTES) renameSync(file, join(logDir, 'main.1.log'))
+  // Best effort: a main.1.log locked on Windows must not block startup.
+  try {
+    if (existsSync(file) && statSync(file).size > MAX_LOG_BYTES) renameSync(file, join(logDir, 'main.1.log'))
+  } catch (error) {
+    process.stderr.write(`log rotation failed: ${String(error)}\n`)
+  }
   return file
 }
 

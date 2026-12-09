@@ -11,9 +11,17 @@ export async function startAutoUpdates(): Promise<void> {
   const { autoUpdater } = await import('electron-updater')
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
+  autoUpdater.disableWebInstaller = true
   autoUpdater.logger = { info: (m) => log.info(`updater: ${m}`), warn: (m) => log.warn(`updater: ${m}`), error: (m) => log.warn(`updater: ${m}`), debug: () => undefined }
   autoUpdater.on('update-downloaded', (info) => (ready = info.version))
-  const check = (): void => void autoUpdater.checkForUpdates().catch((e) => log.warn(`Update check failed: ${formatError(e)}`))
+  // Without a listener an 'error' event (also emitted during install on quit) would throw.
+  autoUpdater.on('error', (e) => log.warn(`Update failed: ${formatError(e)}`))
+  // checkForUpdates resolves before the download finishes; its own promise must be handled too.
+  const check = (): void =>
+    void autoUpdater
+      .checkForUpdates()
+      .then((r) => r?.downloadPromise)
+      .catch((e) => log.warn(`Update check failed: ${formatError(e)}`))
   check()
   setInterval(check, SIX_HOURS)
 }

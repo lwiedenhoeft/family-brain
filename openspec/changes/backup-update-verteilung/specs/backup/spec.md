@@ -14,7 +14,7 @@ Schützt die Familiendaten vor Verlust durch einfache Backups auf einen anderen 
 - **THEN** liegt dort eine ZIP-Datei, die Datenbank, Notizen und Uploads enthält
 
 ### Requirement: Backup laden
-„Backup laden“ SHALL ein gewähltes Backup prüfen, den aktuellen Stand vorher sichern, das Backup einspielen und die App neu starten. Ungültige oder manipulierte Dateien (fremde Pfade, fehlende Datenbank) MUST abgelehnt werden, ohne etwas zu verändern.
+„Backup laden“ SHALL ein gewähltes Backup prüfen, den aktuellen Stand vorher sichern, das Backup einspielen und die App neu starten. Ungültige oder manipulierte Dateien (fremde Pfade, fehlende oder beschädigte Datenbank, übergroßer Inhalt) MUST abgelehnt werden, ohne etwas zu verändern. Scheitert das Einspielen beim Neustart, SHALL die App mit dem vorherigen Stand starten.
 
 #### Scenario: Wiederherstellen
 - **WHEN** der Nutzer ein gültiges Backup lädt und bestätigt
@@ -25,8 +25,12 @@ Schützt die Familiendaten vor Verlust durch einfache Backups auf einen anderen 
 - **WHEN** eine ZIP-Datei einen Eintrag `../../evil` enthält
 - **THEN** wird sie abgelehnt und nichts verändert
 
+#### Scenario: Einspielen scheitert
+- **WHEN** beim Neustart eine Datei gesperrt ist und das Einspielen abbricht
+- **THEN** startet die App mit dem vorherigen Stand, und das Backup liegt beiseitegelegt im Datenordner
+
 ### Requirement: Automatisches Wochen-Backup
-Ist ein Backup-Ordner gewählt, SHALL die App einmal pro Woche dort ein Backup ablegen (verpasste Wochen werden beim Start nachgeholt) und die vier neuesten behalten. Ist der Ordner nicht erreichbar (z. B. Festplatte nicht angeschlossen), zeigt die Einstellungsseite das Datum des letzten erfolgreichen Backups und einen Hinweis.
+Ist ein Backup-Ordner gewählt, SHALL die App einmal pro Woche dort ein Backup ablegen (verpasste Wochen werden beim Start nachgeholt) und die vier neuesten automatischen Backups behalten; von Hand erstellte Backups im selben Ordner bleiben unberührt. Ist der Ordner nicht erreichbar (z. B. Festplatte nicht angeschlossen), zeigt die Einstellungsseite das Datum des letzten erfolgreichen Backups und einen Hinweis.
 
 #### Scenario: Festplatte fehlt
 - **WHEN** der Backup-Ordner beim geplanten Lauf nicht existiert

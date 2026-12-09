@@ -21,7 +21,7 @@ test('create a backup, choose auto folder, copy log', async () => {
   await page.getByRole('button', { name: 'Ordner wählen' }).click()
   await expect(page.getByText(`Ordner: ${out}`)).toBeVisible()
   await expect(page.getByText(/^Letztes Backup: \d/)).toBeVisible()
-  expect(readdirSync(out).filter((f) => f.startsWith('family-brain-backup-'))).toHaveLength(1)
+  expect(readdirSync(out).filter((f) => f.startsWith('family-brain-auto-'))).toHaveLength(1)
 
   await page.getByRole('button', { name: 'Log kopieren' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Log kopiert' })).toBeVisible()
