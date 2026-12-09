@@ -17,4 +17,4 @@
 
 ## 4. Abschluss
 
-- [ ] 4.1 Spec-Szenarien abgleichen, `openspec validate scheduler-briefing --strict`, CI grün, Reviews bearbeitet
+- [x] 4.1 Spec-Szenarien abgleichen, `openspec validate scheduler-briefing --strict`, CI grün, Reviews bearbeitet

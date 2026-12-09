@@ -25,12 +25,17 @@ Der App-Kern SHALL jede Anfrage aus der Oberfläche nur dann bearbeiten, wenn si
 - **AND** protokolliert die Ablehnung im lokalen Log
 
 ### Requirement: Keine fremden Inhalte im Fenster
-Das Hauptfenster SHALL ausschließlich die mitgelieferte Oberfläche anzeigen. Navigationen zu anderen Adressen und das Öffnen neuer Fenster MUST blockiert werden; Links auf https-Adressen öffnen stattdessen den Standard-Browser.
+Das Hauptfenster SHALL ausschließlich die mitgelieferte Oberfläche anzeigen. Navigationen zu anderen Adressen und das Öffnen neuer Fenster MUST blockiert werden. https-Adressen öffnen erst nach Bestätigung durch den Nutzer in einem Dialog im Standard-Browser, damit weder Links noch Skripte unbemerkt Daten an den Browser übergeben.
 
 #### Scenario: Externer Link
 - **WHEN** der Nutzer auf einen https-Link klickt
-- **THEN** öffnet sich der Link im Standard-Browser
+- **THEN** fragt die App „Diese Seite im Browser öffnen?“ mit der Zieladresse
+- **AND** erst nach Bestätigung öffnet sich der Link im Standard-Browser
 - **AND** das Hauptfenster bleibt unverändert
+
+#### Scenario: Öffnen abgelehnt
+- **WHEN** der Nutzer den Dialog abbricht
+- **THEN** wird nichts geöffnet
 
 #### Scenario: Navigation umgeleitet
 - **WHEN** Inhalte im Fenster versuchen, zu einer fremden Adresse zu navigieren
@@ -52,8 +57,12 @@ Die Oberfläche SHALL eine Content Security Policy erzwingen, die Skripte nur au
 - **THEN** wird die Verbindung blockiert
 
 ### Requirement: Keine Berechtigungen ohne Bedarf
-Die App SHALL Berechtigungsanfragen der Oberfläche (Kamera, Mikrofon, Standort, Benachrichtigungen u. a.) standardmäßig ablehnen. Spätere Changes geben einzelne Berechtigungen gezielt frei.
+Die App SHALL Berechtigungsanfragen der Oberfläche standardmäßig ablehnen. Ausgenommen ist ausschließlich der Mikrofonzugriff (nur Audio, keine Kamera) für das eigene Hauptfenster, der für die Spracheingabe benötigt wird.
 
 #### Scenario: Unangeforderte Berechtigung
-- **WHEN** die Oberfläche eine nicht freigegebene Berechtigung anfragt
+- **WHEN** die Oberfläche eine andere Berechtigung als das Mikrofon anfragt (z. B. Kamera, Standort, Benachrichtigungen)
 - **THEN** wird die Anfrage abgelehnt
+
+#### Scenario: Mikrofon für Spracheingabe
+- **WHEN** das eigene Hauptfenster nur Audio anfragt
+- **THEN** wird die Anfrage erlaubt

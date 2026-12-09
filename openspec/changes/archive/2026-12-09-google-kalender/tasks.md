@@ -18,4 +18,4 @@
 
 ## 4. Abschluss
 
-- [ ] 4.1 Spec-Szenarien abgleichen, `openspec validate google-kalender --strict`, CI grün, Review-Kommentare bearbeitet; echter Google-Login als manueller Schritt für einen Menschen dokumentiert
+- [x] 4.1 Spec-Szenarien abgleichen, `openspec validate google-kalender --strict`, CI grün, Review-Kommentare bearbeitet; echter Google-Login als manueller Schritt für einen Menschen dokumentiert

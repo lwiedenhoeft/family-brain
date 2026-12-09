@@ -14,4 +14,4 @@
 
 ## 3. Abschluss
 
-- [ ] 3.1 Spec-Szenarien abgleichen, `openspec validate backup-update-verteilung --strict`, CI grün, Reviews bearbeitet; README mit Installationsanleitung
+- [x] 3.1 Spec-Szenarien abgleichen, `openspec validate backup-update-verteilung --strict`, CI grün, Reviews bearbeitet; README mit Installationsanleitung
