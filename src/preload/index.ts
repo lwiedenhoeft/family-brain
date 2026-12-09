@@ -58,6 +58,16 @@ const api: FamilyBrainApi = {
     latest: () => ipcRenderer.invoke('briefing:latest'),
     dismiss: (id) => ipcRenderer.invoke('briefing:dismiss', id),
     runNow: () => ipcRenderer.invoke('briefing:runNow')
+  },
+  backup: {
+    create: () => ipcRenderer.invoke('backup:create'),
+    restore: () => ipcRenderer.invoke('backup:restore'),
+    chooseFolder: () => ipcRenderer.invoke('backup:chooseFolder'),
+    status: () => ipcRenderer.invoke('backup:status')
+  },
+  support: {
+    copyLog: () => ipcRenderer.invoke('support:copyLog'),
+    updateStatus: () => ipcRenderer.invoke('app:updateStatus')
   }
 }
 
