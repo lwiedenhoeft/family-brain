@@ -1,16 +1,19 @@
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
-import { app, BrowserWindow, dialog, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, dialog, safeStorage, session, shell, type Tray } from 'electron'
 import { OAuth2Client } from 'google-auth-library'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import icon from '../../resources/icon.png?asset'
 import { MigrationError, openDatabase } from './db'
-import type { CalendarResult } from '../shared/calendar'
+import type { CalendarResult, EventView } from '../shared/calendar'
 import { createHandle } from './ipc'
 import { formatError, initLog, log } from './log'
 import { createLlm } from './ai'
 import { createTestModel } from './ai/test-model'
 import { transcribeAudio } from './ai/transcribe'
+import { createBriefings } from './briefing'
+import { HIDDEN_ARG, hideOnClose, setAutostart, setupTray, showWindow } from './background'
+import { isValidSlot } from './briefing/schedule'
 import { createActionRegistry } from './chat/actions'
 import { createChat } from './chat'
 import { createUploads } from './chat/uploads'
@@ -32,6 +35,8 @@ const devUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
 const appUrl = devUrl ?? pathToFileURL(rendererFile).href
 
 let mainWindow: BrowserWindow | undefined
+// Held for the app's lifetime: an unreferenced Tray is garbage-collected and the icon vanishes.
+let tray: Tray | undefined
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -50,7 +55,8 @@ function createWindow(): BrowserWindow {
     }
   })
   hardenWindow(win, appUrl)
-  win.on('ready-to-show', () => win.show())
+  // Autostart launches with --hidden: run in the tray without popping up a window.
+  win.on('ready-to-show', () => !process.argv.includes(HIDDEN_ARG) && win.show())
   return win
 }
 
@@ -77,10 +83,16 @@ async function loadRenderer(win: BrowserWindow): Promise<void> {
   }
 }
 
-function focusMainWindow(): void {
-  if (!mainWindow) return
-  if (mainWindow.isMinimized()) mainWindow.restore()
-  mainWindow.focus()
+// A second launch must also reveal a window hidden in the tray, not just focus it.
+const focusMainWindow = (): void => showWindow(mainWindow)
+
+/** Autostart is a convenience; an unwritable autostart folder must not stop the app. */
+function trySetAutostart(enabled: boolean): void {
+  try {
+    setAutostart(enabled)
+  } catch (error) {
+    log.warn(`Autostart could not be changed: ${formatError(error)}`)
+  }
 }
 
 function showStartupError(error: unknown): void {
@@ -130,7 +142,12 @@ async function start(): Promise<void> {
   handle('secrets:has', (name) => secrets.has(name))
   handle('secrets:delete', (name) => secrets.delete(name))
   handle('settings:get', () => settings.getAll())
-  handle('settings:update', (patch) => settings.update(patch))
+  handle('settings:update', (patch) => {
+    if (patch.briefing && !isValidSlot(patch.briefing)) throw new Error('Invalid briefing slot')
+    const next = settings.update(patch)
+    if ('autostart' in patch) trySetAutostart(next.autostart)
+    return next
+  })
   handle('llm:testKey', (provider, apiKey) => llm.testAndSaveKey(provider, apiKey))
   handle('llm:hasKey', (provider) => llm.hasKey(provider))
   handle('llm:activate', (provider) => llm.activate(provider))
@@ -260,17 +277,45 @@ async function start(): Promise<void> {
     settings.update({ calendars: DEFAULT_SETTINGS.calendars })
   })
   handle('calendar:list', () => withCalendar((api) => api.listCalendars()))
-  handle('calendar:week', () => {
+  const weekEvents = (): Promise<CalendarResult<EventView[]>> => {
     const from = new Date()
     from.setHours(0, 0, 0, 0)
     const to = new Date(from)
     to.setDate(to.getDate() + 7)
     return withCalendar((api) => api.listEvents(settings.getAll().calendars.visible, from.toISOString(), to.toISOString()))
+  }
+  handle('calendar:week', weekEvents)
+
+  const briefings = createBriefings({
+    db,
+    getModel: () => (useTestModel ? createTestModel() : llm.getModel('reasoning')),
+    getSettings: () => settings.getAll(),
+    tasks,
+    events: weekEvents
   })
+  handle('briefing:latest', () => briefings.latest())
+  handle('briefing:dismiss', (id) => briefings.dismiss(id))
+  handle('briefing:runNow', () => briefings.runNow())
+  // E2E runs must not fire a real briefing on their own.
+  if (app.isPackaged || process.env['FAMILY_BRAIN_NO_SCHEDULER'] !== '1') {
+    const tick = (): void => void briefings.tick().catch((e) => log.warn(`Briefing failed: ${formatError(e)}`))
+    tick()
+    const timer = setInterval(tick, 60_000)
+    app.on('before-quit', () => clearInterval(timer))
+  }
 
   restrictPermissions(session.defaultSession, appUrl, (wc) => wc === mainWindow?.webContents)
   // Assigned before loading: the renderer calls IPC while it initialises, and the sender check needs the id.
   mainWindow = createWindow()
+  const win = mainWindow
+  tray = setupTray(() => mainWindow, icon)
+  app.on('will-quit', () => tray?.destroy())
+  hideOnClose(
+    win,
+    () => !settings.getAll().trayHintShown,
+    () => settings.update({ trayHintShown: true })
+  )
+  trySetAutostart(settings.getAll().autostart)
   await loadRenderer(mainWindow)
 }
 

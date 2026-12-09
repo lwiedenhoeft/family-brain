@@ -3,6 +3,7 @@ import type { Settings } from '../../../shared/settings'
 import type { DueBuckets } from '../../../shared/tasks'
 import { TaskList } from './task-list'
 import { WeekView } from './week-view'
+import { BriefingCard } from './briefing-card'
 
 export function Dashboard({ settings, onOpenSettings }: { settings: Settings; onOpenSettings: () => void }): React.JSX.Element {
   const [buckets, setBuckets] = useState<DueBuckets>({ overdue: [], today: [] })
@@ -16,6 +17,9 @@ export function Dashboard({ settings, onOpenSettings }: { settings: Settings; on
 
   return (
     <div className="grid max-w-4xl gap-6 md:grid-cols-2">
+      <div className="md:col-span-2">
+        <BriefingCard onOpenSettings={onOpenSettings} />
+      </div>
       <section className="space-y-2 rounded-lg border p-4 md:col-span-2">
         <h2 className="font-semibold">Diese Woche</h2>
         <WeekView onOpenSettings={onOpenSettings} />

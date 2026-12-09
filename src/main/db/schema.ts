@@ -21,3 +21,16 @@ export const tasks = sqliteTable('tasks', {
   doneAt: text('done_at'),
   createdAt: text('created_at').notNull()
 })
+
+export const jobs = sqliteTable('jobs', {
+  name: text('name').primaryKey(),
+  lastRun: text('last_run').notNull()
+})
+
+export const briefings = sqliteTable('briefings', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  createdAt: text('created_at').notNull(),
+  text: text('text'),
+  error: text('error'),
+  dismissed: integer('dismissed', { mode: 'boolean' }).notNull().default(false)
+})

@@ -53,6 +53,11 @@ const api: FamilyBrainApi = {
     disconnect: () => ipcRenderer.invoke('calendar:disconnect'),
     list: () => ipcRenderer.invoke('calendar:list'),
     week: () => ipcRenderer.invoke('calendar:week')
+  },
+  briefing: {
+    latest: () => ipcRenderer.invoke('briefing:latest'),
+    dismiss: (id) => ipcRenderer.invoke('briefing:dismiss', id),
+    runNow: () => ipcRenderer.invoke('briefing:runNow')
   }
 }
 

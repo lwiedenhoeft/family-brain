@@ -15,6 +15,10 @@ export interface Settings {
   calendars: { visible: string[]; writeTo: string | null }
   /** 1-based ids of finished ramp-up modules. */
   rampupDone: number[]
+  /** Weekly briefing slot; weekday 0 = Sunday, time HH:MM local. */
+  briefing: { weekday: number; time: string }
+  autostart: boolean
+  trayHintShown: boolean
 }
 
 export type ProfileId = 'a' | 'b' | 'shared'
@@ -32,7 +36,10 @@ export const DEFAULT_SETTINGS: Settings = {
   activeProfile: 'shared',
   autoApproveLocal: false,
   calendars: { visible: ['primary'], writeTo: 'primary' },
-  rampupDone: []
+  rampupDone: [],
+  briefing: { weekday: 0, time: '18:00' },
+  autostart: true,
+  trayHintShown: false
 }
 
 export const DEFAULT_MODELS: Record<Provider, Record<Tier, string>> = {
