@@ -18,6 +18,16 @@ import { CalendarAuthError, type CalendarApi } from '../google/calendar'
 
 export const HISTORY_LIMIT = 20
 
+const OFFSET = /(Z|[+-]\d{2}:\d{2})$/
+
+/** e.g. "Europe/Berlin (UTC+01:00)"; the offset follows DST at `now`. */
+export function timeZone(now: Date): string {
+  const minutes = -now.getTimezoneOffset()
+  const abs = Math.abs(minutes)
+  const offset = `${minutes < 0 ? '-' : '+'}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`
+  return `${Intl.DateTimeFormat().resolvedOptions().timeZone} (UTC${offset})`
+}
+
 export interface ChatDeps {
   getModel: () => LanguageModel
   getSettings: () => Settings
@@ -80,11 +90,13 @@ export interface ChatMode {
 export function createChat(deps: ChatDeps) {
   return async function send(history: ChatMessage[], mode: ChatMode = {}): Promise<ChatResult> {
     const settings = deps.getSettings()
-    const conversationHasUpload = history.some((m) => (m.uploads?.length ?? 0) > 0)
+    // Calendar events are third-party text (invites, shared calendars); once read, this turn's proposals need confirmation.
+    let calendarRead = false
+    const hasExternalContent = (): boolean => calendarRead || history.some((m) => (m.uploads?.length ?? 0) > 0)
     const proposed: ActionView[] = []
 
     const propose = async (proposal: ActionProposal, summary: string, external = false, opts: { forceAsk?: boolean; tag?: string } = {}): Promise<string> => {
-      const auto = !opts.forceAsk && decideApproval({ external, autoApproveLocal: settings.autoApproveLocal, conversationHasUpload }) === 'auto'
+      const auto = !opts.forceAsk && decideApproval({ external, autoApproveLocal: settings.autoApproveLocal, hasExternalContent: hasExternalContent() }) === 'auto'
       const action = await deps.actions.propose(proposal, summary, { external, auto, tag: opts.tag })
       proposed.push(action)
       return auto ? 'Ausgeführt.' : 'Vorschlag erstellt, wartet auf Bestätigung der Familie.'
@@ -154,12 +166,21 @@ export function createChat(deps: ChatDeps) {
           guarded(async () => {
             const cal = deps.calendar?.()
             if (!cal) return 'Kein Google-Kalender verbunden.'
-            return cal.listEvents(settings.calendars.visible, new Date(von).toISOString(), new Date(bis).toISOString())
+            if (Number.isNaN(Date.parse(von)) || Number.isNaN(Date.parse(bis))) return `Ungültiger Zeitraum: ${von} bis ${bis}`
+            try {
+              const events = await cal.listEvents(settings.calendars.visible, new Date(von).toISOString(), new Date(bis).toISOString())
+              calendarRead ||= events.length > 0
+              return events.map(({ title, start, end, allDay }) => ({ title, start, end, allDay }))
+            } catch (error) {
+              if (error instanceof CalendarAuthError) throw error
+              // A Google outage is not an LLM failure; answering keeps the turn alive.
+              return 'Google ist gerade nicht erreichbar.'
+            }
           })
       }),
       termin_anlegen: tool({
         description:
-          'Schlägt einen Kalendertermin vor; er wird erst nach Bestätigung eingetragen. Mit Uhrzeit: ISO mit Zeitzonen-Offset (z. B. 2026-11-11T17:00:00+01:00). Ganztägig: YYYY-MM-DD und ganztaegig=true.',
+          `Schlägt einen Kalendertermin vor; er wird erst nach Bestätigung eingetragen. Mit Uhrzeit: ISO mit Zeitzonen-Offset (z. B. 2026-11-11T17:00:00+01:00); die Familie lebt in der Zeitzone ${timeZone(deps.now?.() ?? new Date())}. Ganztägig: YYYY-MM-DD und ganztaegig=true.`,
         inputSchema: z.object({
           titel: z.string(),
           beginn: z.string(),
@@ -170,8 +191,13 @@ export function createChat(deps: ChatDeps) {
         execute: async ({ titel, beginn, ende, ganztaegig, zusammenfassung }) =>
           guarded(async () => {
             if (!deps.calendar?.()) return 'Kein Google-Kalender verbunden. Bitte die Familie, ihn in den Einstellungen zu verbinden.'
-            const valid = ganztaegig ? isDay(beginn) && (!ende || isDay(ende)) : !Number.isNaN(Date.parse(beginn)) && (!ende || !Number.isNaN(Date.parse(ende)))
-            if (!valid) return `Ungültiges Datum: ${beginn}`
+            if (!titel.trim()) return 'Der Termin braucht einen Titel.'
+            // Google rejects timed events without an offset unless a time zone is sent along.
+            const timed = (v: string): boolean => OFFSET.test(v) && !Number.isNaN(Date.parse(v))
+            const valid = ganztaegig ? isDay(beginn) && (!ende || isDay(ende)) : timed(beginn) && (!ende || timed(ende))
+            if (!valid) return `Ungültiges Datum: ${beginn}${ende ? ` bis ${ende}` : ''}`
+            // All-day ends are exclusive, so an equal end would be an empty range too.
+            if (ende && (ganztaegig ? ende <= beginn : Date.parse(ende) <= Date.parse(beginn))) return 'Das Ende muss nach dem Beginn liegen.'
             // Calendar entries leave the machine, so they always need the family's confirmation.
             return propose({ kind: 'calendar.create', payload: { title: titel, start: beginn, end: ende, allDay: ganztaegig } }, zusammenfassung, true)
           })

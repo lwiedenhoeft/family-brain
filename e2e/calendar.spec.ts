@@ -12,6 +12,9 @@ test('connect, choose calendars, propose event and confirm it', async () => {
   await expect(page.getByRole('status').filter({ hasText: 'Verbunden mit' })).toHaveText('Verbunden mit familie@example.org')
   await page.getByLabel('Familie', { exact: true }).click()
   await expect(page.getByLabel('Familie', { exact: true })).toBeChecked()
+  // Read-only calendars can be shown but never chosen as write target.
+  await expect(page.getByLabel('Feiertage')).toBeVisible()
+  await expect(page.getByLabel('Neue Termine eintragen in').locator('option')).toHaveText(['Mein Kalender', 'Familie'])
 
   // Auto-approve is on, yet a calendar entry still needs confirmation.
   await page.getByLabel('Lokale Änderungen ohne Rückfrage übernehmen').click()
@@ -34,10 +37,12 @@ test('connect, choose calendars, propose event and confirm it', async () => {
   await nav.getByRole('button', { name: 'Einstellungen' }).click()
   await page.getByRole('button', { name: 'Verbindung trennen' }).click()
   await expect(page.getByRole('button', { name: 'Mit Google anmelden' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Nicht verbunden' })).toBeVisible()
   await app.close()
 })
 
-test('setup step can be skipped', async () => {
+// Reaching the step itself needs a stored LLM key, which needs a keyring CI does not have.
+test('setup lists the Google-Kalender step', async () => {
   const { newProfile } = await import('./helpers')
   const app = await launch(newProfile(), { testCalendar: true })
   const page = await app.firstWindow()

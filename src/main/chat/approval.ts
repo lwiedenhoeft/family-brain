@@ -1,10 +1,10 @@
 export interface ApprovalInput {
   external: boolean
   autoApproveLocal: boolean
-  /** Any upload anywhere in the conversation, not just the last message: an old attachment can steer a later turn. */
-  conversationHasUpload: boolean
+  /** Uploads anywhere in the conversation or calendar events read this turn: external text can steer a later tool call. */
+  hasExternalContent: boolean
 }
 
-export function decideApproval({ external, autoApproveLocal, conversationHasUpload }: ApprovalInput): 'auto' | 'ask' {
-  return !external && autoApproveLocal && !conversationHasUpload ? 'auto' : 'ask'
+export function decideApproval({ external, autoApproveLocal, hasExternalContent }: ApprovalInput): 'auto' | 'ask' {
+  return !external && autoApproveLocal && !hasExternalContent ? 'auto' : 'ask'
 }

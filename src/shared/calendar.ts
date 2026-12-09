@@ -2,6 +2,8 @@ export interface CalendarInfo {
   id: string
   name: string
   primary: boolean
+  /** Read-only calendars (holidays, birthdays) cannot take new events. */
+  writable: boolean
 }
 
 export interface EventView {
