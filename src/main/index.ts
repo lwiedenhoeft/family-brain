@@ -15,6 +15,7 @@ import { createChat } from './chat'
 import { createUploads } from './chat/uploads'
 import { createSecretStore } from './secrets'
 import { createSettingsStore } from './settings'
+import { DEFAULT_SETTINGS } from '../shared/settings'
 import { findSyncFolder } from './sync-folder'
 import { initCrashReports } from './telemetry'
 import { createVault } from './vault'
@@ -169,7 +170,7 @@ async function start(): Promise<void> {
       if (fakeCalendar) return fakeCalendar
       const auth = oauthClient()
       auth.setCredentials({ refresh_token: refreshToken })
-      return createGoogleCalendar(auth)
+      return createGoogleCalendar(auth, () => google.markReauth())
     },
     revoke: async (token) => {
       if (!fakeCalendar) await oauthClient().revokeToken(token)
@@ -219,13 +220,27 @@ async function start(): Promise<void> {
   handle('tasks:delete', (id) => tasks.delete(id))
   handle('tasks:dueBuckets', () => tasks.dueBuckets())
   handle('calendar:status', () => google.status())
+  let loginRunning = false
   handle('calendar:login', async () => {
     if (useTestCalendar) return google.save('test-token', 'familie@example.org')
-    const r = await loginWithGoogle(oauthClient(), (url) => shell.openExternal(url))
-    if (!r.ok) return r
-    return google.save(r.refreshToken, r.email)
+    if (google.status().state === 'unconfigured' || loginRunning) return { ok: false, reason: 'failed' }
+    loginRunning = true
+    try {
+      const r = await loginWithGoogle(oauthClient(), async (url) => {
+        if (new URL(url).origin !== 'https://accounts.google.com') throw new Error(`Unexpected auth URL ${url}`)
+        await shell.openExternal(url)
+      })
+      if (!r.ok) return r
+      return google.save(r.refreshToken, r.email)
+    } finally {
+      loginRunning = false
+    }
   })
-  handle('calendar:disconnect', () => google.disconnect())
+  handle('calendar:disconnect', async () => {
+    await google.disconnect()
+    // Calendar ids belong to the old account; a different login must not inherit them.
+    settings.update({ calendars: DEFAULT_SETTINGS.calendars })
+  })
   handle('calendar:list', () => withCalendar((api) => api.listCalendars()))
   handle('calendar:week', () => {
     const from = new Date()

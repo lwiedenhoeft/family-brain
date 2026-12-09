@@ -43,9 +43,14 @@ export function CalendarConnect({
   async function login(): Promise<void> {
     setBusy(true)
     setMessage(null)
-    const r = await window.api.calendar.login()
-    setBusy(false)
-    if (!r.ok) setMessage(LOGIN_ERROR[r.reason] ?? LOGIN_ERROR['failed']!)
+    try {
+      const r = await window.api.calendar.login()
+      if (!r.ok) setMessage(LOGIN_ERROR[r.reason] ?? LOGIN_ERROR['failed']!)
+    } catch {
+      setMessage(LOGIN_ERROR['failed']!)
+    } finally {
+      setBusy(false)
+    }
     await refresh()
   }
 
@@ -63,6 +68,7 @@ export function CalendarConnect({
     <div className="space-y-4">
       {status.state === 'disconnected' && (
         <>
+          <p role="status">Nicht verbunden</p>
           <p className="text-sm">
             Die Anmeldung öffnet sich im Browser. Google zeigt eventuell den Hinweis „Google hat diese App nicht überprüft“ – das ist bei
             Family Brain erwartet; wählen Sie „Erweitert“ und „Weiter“.
@@ -91,6 +97,7 @@ export function CalendarConnect({
             onClick={async () => {
               await window.api.calendar.disconnect()
               setCalendars([])
+              onSettings(await window.api.settings.get())
               await refresh()
             }}
           >
@@ -120,7 +127,7 @@ export function CalendarConnect({
               value={settings.calendars.writeTo ?? 'primary'}
               onChange={async (e) => onSettings(await window.api.settings.update({ calendars: { ...settings.calendars, writeTo: e.target.value } }))}
             >
-              {calendars.map((c) => (
+              {calendars.filter((c) => c.writable).map((c) => (
                 <option key={c.id} value={c.primary ? 'primary' : c.id}>
                   {c.name}
                 </option>

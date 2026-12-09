@@ -23,7 +23,7 @@ export function WeekView({ onOpenSettings }: { onOpenSettings: () => void }): Re
         <p className="text-muted-foreground">{text}</p>
         {result.reason !== 'unavailable' && (
           <Button variant="outline" size="sm" onClick={onOpenSettings}>
-            Kalender einrichten
+            {result.reason === 'reauth' ? 'Neu anmelden' : 'Kalender einrichten'}
           </Button>
         )}
       </div>

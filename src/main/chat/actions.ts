@@ -22,6 +22,8 @@ export function createActionRegistry(vault: Vault, targets: ActionTargets = {}) 
   const actions = new Map<string, ActionView>()
   // Note content at proposal time, to detect edits made in between.
   const baselines = new Map<string, string>()
+  // A calendar write awaits the network; a second click or a discard meanwhile must not act on it again.
+  const inFlight = new Set<string>()
 
   async function apply(action: ActionView): Promise<void> {
     switch (action.kind) {
@@ -55,11 +57,13 @@ export function createActionRegistry(vault: Vault, targets: ActionTargets = {}) 
     const action = actions.get(id)
     if (!action) throw new ActionError(`Unknown action ${id}`)
     if (action.status !== 'pending') throw new ActionError(`Action ${id} is already ${action.status}`)
+    if (inFlight.has(id)) throw new ActionError(`Action ${id} is being applied`)
     return action
   }
 
   return {
     async propose(proposal: ActionProposal, summary: string, opts: { external: boolean; auto: boolean }): Promise<ActionView> {
+      if (opts.auto && (opts.external || proposal.kind === 'calendar.create')) throw new ActionError('Outbound actions always need confirmation')
       const action = { ...proposal, id: randomUUID(), summary, external: opts.external, status: 'pending' } as ActionView
       actions.set(action.id, action)
       if (proposal.kind === 'vault.write') baselines.set(action.id, vault.read(proposal.payload.target))
@@ -77,7 +81,12 @@ export function createActionRegistry(vault: Vault, targets: ActionTargets = {}) 
         throw new StaleActionError(`Note ${action.payload.target} changed since action ${id} was proposed`)
       }
       const final = edited ? merge(action, edited) : action
-      await apply(final)
+      inFlight.add(id)
+      try {
+        await apply(final)
+      } finally {
+        inFlight.delete(id)
+      }
       const done = { ...final, status: 'applied' } as ActionView
       actions.set(id, done)
       return { ...done }
