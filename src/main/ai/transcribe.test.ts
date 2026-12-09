@@ -45,3 +45,12 @@ test('provider errors map to categories; empty audio rejected', async () => {
   expect(await transcribeAudio(deps({ getModel: () => failing }), audio, 'audio/webm')).toEqual({ ok: false, reason: 'quota' })
   expect(await transcribeAudio(deps({}), new Uint8Array(), 'audio/webm')).toEqual({ ok: false, reason: 'unknown' })
 })
+
+test('renderer input is validated before anything reaches a provider', async () => {
+  let called = false
+  const d = deps({ getModel: () => ((called = true), new MockLanguageModelV4()) })
+  expect(await transcribeAudio(d, audio, 'application/pdf')).toEqual({ ok: false, reason: 'unknown' })
+  expect(await transcribeAudio(d, [1, 2, 3] as unknown as Uint8Array, 'audio/webm')).toEqual({ ok: false, reason: 'unknown' })
+  expect(await transcribeAudio(deps({ provider: () => 'mistral' as never }), audio, 'audio/webm')).toEqual({ ok: false, reason: 'unsupported' })
+  expect(called).toBe(false)
+})

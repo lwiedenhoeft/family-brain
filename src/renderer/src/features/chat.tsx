@@ -28,7 +28,13 @@ export function useChatSession() {
   const [input, setInput] = useState('')
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [error, setError] = useState<LlmErrorKind | null>(null)
-  return { turns, setTurns, input, setInput, attachments, setAttachments, error, setError }
+  const reset = (): void => {
+    setTurns([])
+    setInput('')
+    setAttachments([])
+    setError(null)
+  }
+  return { turns, setTurns, input, setInput, attachments, setAttachments, error, setError, reset }
 }
 
 export type ChatSession = ReturnType<typeof useChatSession>

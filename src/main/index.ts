@@ -1,5 +1,5 @@
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
-import { app, BrowserWindow, clipboard, dialog, safeStorage, session, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, safeStorage, session, shell, type Tray } from 'electron'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { eq } from 'drizzle-orm'
 import { OAuth2Client } from 'google-auth-library'
@@ -18,12 +18,15 @@ import { createLlm } from './ai'
 import { createTestModel } from './ai/test-model'
 import { transcribeAudio } from './ai/transcribe'
 import { createBriefings } from './briefing'
-import { HIDDEN_ARG, hideOnClose, setAutostart, setupTray } from './background'
+import { HIDDEN_ARG, hideOnClose, setAutostart, setupTray, showWindow } from './background'
+import { isValidSlot } from './briefing/schedule'
 import { createActionRegistry } from './chat/actions'
 import { createChat } from './chat'
 import { createUploads } from './chat/uploads'
 import { createSecretStore } from './secrets'
 import { createSettingsStore } from './settings'
+import { DEFAULT_SETTINGS } from '../shared/settings'
+import { isRampupModule } from '../shared/rampup'
 import { findSyncFolder } from './sync-folder'
 import { initCrashReports } from './telemetry'
 import { createVault } from './vault'
@@ -38,6 +41,8 @@ const devUrl = is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
 const appUrl = devUrl ?? pathToFileURL(rendererFile).href
 
 let mainWindow: BrowserWindow | undefined
+// Held for the app's lifetime: an unreferenced Tray is garbage-collected and the icon vanishes.
+let tray: Tray | undefined
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -84,10 +89,16 @@ async function loadRenderer(win: BrowserWindow): Promise<void> {
   }
 }
 
-function focusMainWindow(): void {
-  if (!mainWindow) return
-  if (mainWindow.isMinimized()) mainWindow.restore()
-  mainWindow.focus()
+// A second launch must also reveal a window hidden in the tray, not just focus it.
+const focusMainWindow = (): void => showWindow(mainWindow)
+
+/** Autostart is a convenience; an unwritable autostart folder must not stop the app. */
+function trySetAutostart(enabled: boolean): void {
+  try {
+    setAutostart(enabled)
+  } catch (error) {
+    log.warn(`Autostart could not be changed: ${formatError(error)}`)
+  }
 }
 
 function showStartupError(error: unknown): void {
@@ -142,8 +153,9 @@ async function start(): Promise<void> {
   handle('secrets:delete', (name) => secrets.delete(name))
   handle('settings:get', () => settings.getAll())
   handle('settings:update', (patch) => {
+    if (patch.briefing && !isValidSlot(patch.briefing)) throw new Error('Invalid briefing slot')
     const next = settings.update(patch)
-    if ('autostart' in patch) setAutostart(next.autostart)
+    if ('autostart' in patch) trySetAutostart(next.autostart)
     return next
   })
   handle('llm:testKey', (provider, apiKey) => llm.testAndSaveKey(provider, apiKey))
@@ -187,7 +199,7 @@ async function start(): Promise<void> {
       if (fakeCalendar) return fakeCalendar
       const auth = oauthClient()
       auth.setCredentials({ refresh_token: refreshToken })
-      return createGoogleCalendar(auth)
+      return createGoogleCalendar(auth, () => google.markReauth())
     },
     revoke: async (token) => {
       if (!fakeCalendar) await oauthClient().revokeToken(token)
@@ -211,8 +223,8 @@ async function start(): Promise<void> {
   const actions = createActionRegistry(vault, {
     tasks,
     onApplied: (tag) => {
-      const n = Number(tag.match(/^rampup:(\d)$/)?.[1])
-      if (n) settings.update({ rampupDone: [...new Set([...settings.getAll().rampupDone, n])].sort() })
+      const n = Number(tag.match(/^rampup:(\d+)$/)?.[1])
+      if (isRampupModule(n)) settings.update({ rampupDone: [...new Set([...settings.getAll().rampupDone, n])].sort((a, b) => a - b) })
     },
     createEvent: async (draft) => {
       const api = google.api()
@@ -231,11 +243,12 @@ async function start(): Promise<void> {
     calendar: () => google.api()
   })
   handle('chat:send', (history, rampupModule) =>
-    sendChat(history, rampupModule && rampupModule >= 1 && rampupModule <= 5 ? { rampupModule } : {})
+    sendChat(history, isRampupModule(rampupModule) ? { rampupModule } : {})
   )
   handle('voice:transcribe', (audio, mediaType) =>
+    // The fake still requires real bytes, so E2E proves MediaRecorder captured audio.
     useTestModel
-      ? Promise.resolve({ ok: true as const, text: 'Morgen Turnbeutel waschen' })
+      ? Promise.resolve(audio.byteLength > 0 ? { ok: true as const, text: 'Morgen Turnbeutel waschen' } : { ok: false as const, reason: 'unknown' as const })
       : transcribeAudio(
           { provider: () => settings.getAll().provider, apiKey: (p) => llm.apiKey(p), getModel: () => llm.getModel('fast') },
           audio,
@@ -252,13 +265,27 @@ async function start(): Promise<void> {
   handle('tasks:delete', (id) => tasks.delete(id))
   handle('tasks:dueBuckets', () => tasks.dueBuckets())
   handle('calendar:status', () => google.status())
+  let loginRunning = false
   handle('calendar:login', async () => {
     if (useTestCalendar) return google.save('test-token', 'familie@example.org')
-    const r = await loginWithGoogle(oauthClient(), (url) => shell.openExternal(url))
-    if (!r.ok) return r
-    return google.save(r.refreshToken, r.email)
+    if (google.status().state === 'unconfigured' || loginRunning) return { ok: false, reason: 'failed' }
+    loginRunning = true
+    try {
+      const r = await loginWithGoogle(oauthClient(), async (url) => {
+        if (new URL(url).origin !== 'https://accounts.google.com') throw new Error(`Unexpected auth URL ${url}`)
+        await shell.openExternal(url)
+      })
+      if (!r.ok) return r
+      return google.save(r.refreshToken, r.email)
+    } finally {
+      loginRunning = false
+    }
   })
-  handle('calendar:disconnect', () => google.disconnect())
+  handle('calendar:disconnect', async () => {
+    await google.disconnect()
+    // Calendar ids belong to the old account; a different login must not inherit them.
+    settings.update({ calendars: DEFAULT_SETTINGS.calendars })
+  })
   handle('calendar:list', () => withCalendar((api) => api.listCalendars()))
   const weekEvents = (): Promise<CalendarResult<EventView[]>> => {
     const from = new Date()
@@ -274,10 +301,7 @@ async function start(): Promise<void> {
     getModel: () => (useTestModel ? createTestModel() : llm.getModel('reasoning')),
     getSettings: () => settings.getAll(),
     tasks,
-    events: async () => {
-      const r = await weekEvents()
-      return r.ok ? r.value : undefined
-    }
+    events: weekEvents
   })
   handle('briefing:latest', () => briefings.latest())
   handle('briefing:dismiss', (id) => briefings.dismiss(id))
@@ -336,26 +360,28 @@ async function start(): Promise<void> {
   void startAutoUpdates()
 
   // E2E runs must not fire a real briefing on their own.
-  if (process.env['FAMILY_BRAIN_NO_SCHEDULER'] !== '1') {
+  if (app.isPackaged || process.env['FAMILY_BRAIN_NO_SCHEDULER'] !== '1') {
     const tick = (): void => {
       void briefings.tick().catch((e) => log.warn(`Briefing failed: ${formatError(e)}`))
       void autoBackup().catch((e) => log.warn(`Auto backup failed: ${formatError(e)}`))
     }
     tick()
-    setInterval(tick, 60_000)
+    const timer = setInterval(tick, 60_000)
+    app.on('before-quit', () => clearInterval(timer))
   }
 
-  restrictPermissions(session.defaultSession, appUrl)
+  restrictPermissions(session.defaultSession, appUrl, (wc) => wc === mainWindow?.webContents)
   // Assigned before loading: the renderer calls IPC while it initialises, and the sender check needs the id.
   mainWindow = createWindow()
   const win = mainWindow
-  setupTray(() => mainWindow, icon)
+  tray = setupTray(() => mainWindow, icon)
+  app.on('will-quit', () => tray?.destroy())
   hideOnClose(
     win,
     () => !settings.getAll().trayHintShown,
     () => settings.update({ trayHintShown: true })
   )
-  setAutostart(settings.getAll().autostart)
+  trySetAutostart(settings.getAll().autostart)
   await loadRenderer(mainWindow)
 }
 

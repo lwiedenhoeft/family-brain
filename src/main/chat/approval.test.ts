@@ -8,6 +8,6 @@ test.each([
   [true, true, false, 'ask'],
   [true, false, true, 'ask'],
   [true, true, true, 'ask']
-] as const)('external=%s autoApprove=%s upload=%s → %s', (external, autoApproveLocal, conversationHasUpload, expected) => {
-  expect(decideApproval({ external, autoApproveLocal, conversationHasUpload })).toBe(expected)
+] as const)('external=%s autoApprove=%s externalContent=%s → %s', (external, autoApproveLocal, hasExternalContent, expected) => {
+  expect(decideApproval({ external, autoApproveLocal, hasExternalContent })).toBe(expected)
 })

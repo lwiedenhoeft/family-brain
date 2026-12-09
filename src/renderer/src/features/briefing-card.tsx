@@ -7,12 +7,25 @@ import { LlmErrorNotice } from './llm-error'
 export function BriefingCard({ onOpenSettings }: { onOpenSettings: () => void }): React.JSX.Element | null {
   const [briefing, setBriefing] = useState<BriefingView | null>(null)
   const [busy, setBusy] = useState(false)
-  useEffect(() => void window.api.briefing.latest().then(setBriefing), [])
+  // Closing only hides the window, so a briefing made in the background must show up when it reappears.
+  useEffect(() => {
+    const load = (): void => void window.api.briefing.latest().then(setBriefing)
+    load()
+    window.addEventListener('focus', load)
+    document.addEventListener('visibilitychange', load)
+    return () => {
+      window.removeEventListener('focus', load)
+      document.removeEventListener('visibilitychange', load)
+    }
+  }, [])
 
   const runNow = async (): Promise<void> => {
     setBusy(true)
-    setBriefing(await window.api.briefing.runNow())
-    setBusy(false)
+    try {
+      setBriefing(await window.api.briefing.runNow())
+    } finally {
+      setBusy(false)
+    }
   }
 
   if (!briefing) {
@@ -29,7 +42,7 @@ export function BriefingCard({ onOpenSettings }: { onOpenSettings: () => void })
         <span className="text-xs text-muted-foreground">{new Date(briefing.createdAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</span>
       </div>
       {briefing.text ? (
-        <div className="space-y-2 text-sm [&_h2]:mt-3 [&_h2]:font-semibold [&_ul]:list-disc [&_ul]:pl-5">
+        <div className="space-y-2 text-sm [&_h3]:mt-3 [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-5">
           <Markdown components={{ h1: 'h3', h2: 'h3' }}>{briefing.text}</Markdown>
         </div>
       ) : (

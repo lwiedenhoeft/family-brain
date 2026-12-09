@@ -78,3 +78,30 @@ test('confirming a stale proposal is rejected instead of overwriting newer chang
   expect(vault.read('familienkompass.md')).toBe('Version A')
   expect(reg.get(second.id)?.status).toBe('pending')
 })
+
+test('calendar action: a second confirm or a discard while the write is in flight is rejected', async () => {
+  let release!: () => void
+  const created: string[] = []
+  const reg = createActionRegistry(vault, {
+    createEvent: (d) => new Promise((resolve) => (release = () => resolve(created.push(d.title))))
+  })
+  const a = await reg.propose({ kind: 'calendar.create', payload: { title: 'Elternabend', start: '2026-11-11T17:00:00+01:00', allDay: false } }, 'x', { external: true, auto: false })
+  const first = reg.confirm(a.id)
+  await expect(reg.confirm(a.id)).rejects.toThrow(ActionError)
+  expect(() => reg.discard(a.id)).toThrow(ActionError)
+  release()
+  expect((await first).status).toBe('applied')
+  expect(created).toEqual(['Elternabend'])
+})
+
+test('a failed calendar write leaves the action pending for a retry', async () => {
+  const reg = createActionRegistry(vault, { createEvent: () => Promise.reject(new Error('offline')) })
+  const a = await reg.propose({ kind: 'calendar.create', payload: { title: 'x', start: '2026-11-11', allDay: true } }, 'x', { external: true, auto: false })
+  await expect(reg.confirm(a.id)).rejects.toThrow('offline')
+  expect(reg.get(a.id)?.status).toBe('pending')
+})
+
+test('outbound proposals can never be auto-applied', async () => {
+  const reg = createActionRegistry(vault, { createEvent: async () => undefined })
+  await expect(reg.propose({ kind: 'calendar.create', payload: { title: 'x', start: '2026-11-11', allDay: true } }, 'x', { external: false, auto: true })).rejects.toThrow(ActionError)
+})
