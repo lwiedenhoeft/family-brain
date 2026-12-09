@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { launch, newProfile, onboardedProfile } from './helpers'
+import { PRIVACY_URL } from '../src/shared/settings'
 
 test('first start shows setup; next is blocked until a key works', async () => {
   const app = await launch(newProfile())
@@ -48,5 +49,6 @@ test('model name in settings persists across reload', async () => {
   await expect(page.getByLabel('Modell „gründlich“')).toHaveValue('gemini-custom')
   await expect(page.getByText('Anonyme Fehlerberichte senden')).toBeVisible()
   await expect(page.getByLabel('Anonyme Fehlerberichte senden')).not.toBeChecked()
+  await expect(page.getByRole('link', { name: 'Datenschutzerklärung' })).toHaveAttribute('href', PRIVACY_URL)
   await app.close()
 })

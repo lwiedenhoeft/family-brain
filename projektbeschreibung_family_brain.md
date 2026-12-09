@@ -91,7 +91,7 @@ Das System vereint die Stärken von *Kinhold*, *OpenFamily*, *FamilyHub* und *ch
 * **Inhalt:** Termine der Woche aus dem Kalender plus fällige und überfällige Aufgaben.
 
 ### E. Aufgaben & Haushaltsroutinen
-* **Speicherort:** Lokal in SQLite (kein Google Tasks – dort fehlen Zuweisung und Wiederholungen). Zugriff vom Handy ist Teil des Sync-Themas (v2).
+* **Speicherort:** Lokal in SQLite (kein Google Tasks – dort fehlen Zuweisung und Wiederholungen). Zugriff vom Handy optional über das Notion der Familie (siehe „Mobiler Zugriff“).
 * **Datenmodell (minimal):** Titel, optionales Fälligkeitsdatum, zuständiges Profil (*Elternteil A* / *Elternteil B* / *Gemeinsam*), Erledigt-Status, optionaler Link zu einer Vault-Notiz oder einem Upload (z. B. dem Elternbrief). Keine Prioritäten, Tags, Unteraufgaben oder Kinder-Profile.
 * **Routinen – vier Muster.** Beim Abhaken wird die nächste Instanz erzeugt:
 

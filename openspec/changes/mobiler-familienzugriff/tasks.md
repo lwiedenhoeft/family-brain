@@ -3,7 +3,8 @@
 ## 1. Pilotentscheidungen
 
 - [x] 1.1 Datenschutz-Ausnahme (Notion der Familie, USA, Opt-in, Feldliste, Bestätigung unterwegs durch die Chat-App) in Projektbeschreibung und `AGENTS.md` (Produkt-Invarianten) eintragen; Text des Einrichtungshinweises festlegen.
-- [ ] 1.2 Mensch: In Claude auf dem Smartphone mit persönlichem Konto den Notion- und den Google-Kalender-Connector verbinden und an einer Test-Datenbank Lesen, Anlegen, Ändern und Abhaken prüfen; Ergebnis dokumentieren.
+- [x] 1.2 Mensch: In Claude auf dem Smartphone mit persönlichem Konto den Notion- und den Google-Kalender-Connector verbinden und an einer Test-Datenbank Lesen, Anlegen, Ändern und Abhaken prüfen; Ergebnis dokumentieren.
+  - Ergebnis 2026-12-09 (Claude-App auf dem Smartphone, Desktop lief): Lesen, Anlegen, Ändern und Abhaken funktionieren; Termine liest Claude über seinen eigenen Google-Kalender-Connector. Am Desktop erschien eine in Claude angelegte Aufgabe erst mit dem nächsten Abgleich (bis zu 5 Minuten); seit PR #18 gleicht die App zusätzlich beim Fokussieren des Fensters ab. Der Google-Login am Desktop war nicht testbar, weil dem Dev-Build die OAuth-Client-Daten fehlen.
 - [ ] 1.3 Mensch: Dasselbe in ChatGPT mit persönlichem Konto; App-Version, Kontoart und Einschränkungen festhalten. Bei fehlender Unterstützung die Abnahme als offen ausweisen.
 
 ## 2. Notion-Verbindung

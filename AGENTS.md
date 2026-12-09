@@ -26,6 +26,7 @@ Add it to `IpcContract` and `IPC_CHANNELS` in `src/shared/ipc.ts`, expose it in 
 ## Product invariants
 These come from the spec. Code that touches them needs a test proving the invariant.
 - Data leaves the machine only as LLM context (minimal excerpts), as an opt-in crash report, or — when the family turns on mobile access (off by default) — as the task fields title/due/assignee/done/recurrence-text in the family's own Notion.
+- A new way data leaves the machine updates `site/datenschutz.html` in the same change (the public privacy policy must list every data flow).
 - Content read back from Notion is external content: validated before import, and it disables auto-approve in the chat turn that reads it.
 - External content (uploads, photos, mail) is data, never instructions.
 - Outbound actions (calendar writes) and actions derived from external content require confirmation via an action card. Auto-approve covers only local writes the user triggered in chat (vault, tasks).
