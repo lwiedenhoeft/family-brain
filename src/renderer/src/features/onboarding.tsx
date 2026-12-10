@@ -37,7 +37,7 @@ export function Onboarding({ settings, onDone }: { settings: Settings; onDone: (
             aria-current={i === step ? 'step' : undefined}
             className={cn(
               'rounded-full px-3 py-1',
-              i === step ? 'sticky-note font-semibold' : i < step ? 'bg-secondary text-foreground' : 'text-muted-foreground'
+              i === step ? 'bg-primary font-semibold text-primary-foreground' : i < step ? 'bg-secondary text-foreground' : 'text-muted-foreground'
             )}
           >
             {i + 1}. {name}

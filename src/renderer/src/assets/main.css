@@ -1,62 +1,63 @@
 @import 'tailwindcss';
-@import '@fontsource-variable/fredoka';
 @import '@fontsource-variable/atkinson-hyperlegible-next';
 
 @custom-variant dark (&:is(.dark *));
 
-/* "Fridge door": every family member has a magnet colour, the current page is a sticky note. */
+/* Wall-calendar look: bright white, one pastel colour per family member, lavender accent. */
 :root {
-  --radius: 0.875rem;
-  --background: #f3f5fa;
-  --foreground: #1e2343;
+  --radius: 1rem;
+  --background: #f6f7fb;
+  --foreground: #23243a;
   --card: #ffffff;
   --card-foreground: var(--foreground);
-  --muted: #e9ecf4;
-  --muted-foreground: #5d6382;
-  --accent: #e9ecf4;
+  --muted: #eef0f6;
+  --muted-foreground: #6b6f87;
+  --accent: #f0eefc;
   --accent-foreground: var(--foreground);
-  --primary: #2b3170;
+  --primary: #7468d8;
   --primary-foreground: #ffffff;
-  --secondary: #e4e8f3;
+  --secondary: #eef0f6;
   --secondary-foreground: var(--foreground);
-  --border: #dde1ec;
-  --input: #cfd4e3;
-  --ring: #6b74c9;
-  --destructive: #d23b3b;
-  --sidebar: #e8ebf5;
-  --note: #ffd84d;
-  --note-foreground: #3b2f00;
-  --member-a: #e5533d;
-  --member-b: #2f7bd6;
-  --member-shared: #2a9a68;
+  --border: #e5e7f0;
+  --input: #d9dce8;
+  --ring: #9b91ea;
+  --destructive: #d9455f;
+  --sidebar: #ffffff;
+  --member-a: #e0577f;
+  --member-a-soft: #fde4ec;
+  --member-b: #3d8fd6;
+  --member-b-soft: #dcecfb;
+  --member-shared: #2fa774;
+  --member-shared-soft: #d9f3e6;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #151830;
-    --foreground: #eef0fa;
-    --card: #1e2240;
-    --muted: #262b4d;
-    --muted-foreground: #a3a9cc;
-    --accent: #2a3054;
-    --primary: #c9cdfb;
-    --primary-foreground: #1a1e3f;
-    --secondary: #2a3054;
-    --border: #2f355c;
-    --input: #3a4170;
-    --ring: #8a92e6;
-    --destructive: #ff6b6b;
-    --sidebar: #11142a;
-    --note: #f2c94c;
-    --member-a: #ff7a63;
-    --member-b: #5ea2f2;
-    --member-shared: #4cc28d;
+    --background: #17182a;
+    --foreground: #eceefa;
+    --card: #212338;
+    --muted: #2a2c45;
+    --muted-foreground: #a6a9c6;
+    --accent: #2f2c52;
+    --primary: #a198f2;
+    --primary-foreground: #17182a;
+    --secondary: #2a2c45;
+    --border: #2f3250;
+    --input: #3b3e62;
+    --ring: #a198f2;
+    --destructive: #ff7088;
+    --sidebar: #1c1d31;
+    --member-a: #ff86a8;
+    --member-a-soft: #4a2638;
+    --member-b: #6fb2f0;
+    --member-b-soft: #1f3550;
+    --member-shared: #5cd49d;
+    --member-shared-soft: #1d4033;
   }
 }
 
 @theme inline {
   --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
-  --font-display: 'Fredoka Variable', 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
   --radius-md: calc(var(--radius) - 4px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
@@ -77,11 +78,12 @@
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
   --color-sidebar: var(--sidebar);
-  --color-note: var(--note);
-  --color-note-foreground: var(--note-foreground);
   --color-member-a: var(--member-a);
   --color-member-b: var(--member-b);
   --color-member-shared: var(--member-shared);
+  --color-member-a-soft: var(--member-a-soft);
+  --color-member-b-soft: var(--member-b-soft);
+  --color-member-shared-soft: var(--member-shared-soft);
 }
 
 @layer base {
@@ -94,8 +96,7 @@
   }
   h1,
   h2 {
-    @apply font-display tracking-tight;
-    font-weight: 600;
+    @apply font-bold tracking-tight;
   }
   h2 {
     @apply text-lg;
@@ -104,13 +105,7 @@
 
 /* A card pinned to the door: white, soft shadow, no hard outline. */
 @utility panel {
-  @apply rounded-xl bg-card text-card-foreground shadow-[0_1px_2px_rgb(30_35_67/0.06),0_4px_16px_rgb(30_35_67/0.06)] dark:shadow-none dark:ring-1 dark:ring-border;
-}
-
-/* The current page, as a sticky note: tilted slightly, as if stuck on by hand. */
-@utility sticky-note {
-  @apply bg-note text-note-foreground shadow-[0_2px_6px_rgb(59_47_0/0.18)];
-  transform: rotate(-1.2deg);
+  @apply rounded-xl bg-card text-card-foreground shadow-[0_1px_3px_rgb(35_36_58/0.06)] dark:shadow-none dark:ring-1 dark:ring-border;
 }
 
 @media (prefers-reduced-motion: reduce) {
