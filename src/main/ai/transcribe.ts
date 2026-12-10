@@ -3,7 +3,7 @@ import { generateText, transcribe, type LanguageModel } from 'ai'
 import type { Provider } from '../../shared/settings'
 import type { TranscribeResult } from '../../shared/voice'
 import { MissingKeyError } from './index'
-import { classifyLlmError } from './errors'
+import { reportLlmError } from './errors'
 
 export interface TranscribeDeps {
   provider: () => Provider
@@ -78,6 +78,6 @@ export async function transcribeAudio(
     return { ok: true, text: result.text.trim() }
   } catch (error) {
     if (error instanceof MissingKeyError) return { ok: false, reason: 'no-key' }
-    return { ok: false, reason: classifyLlmError(error) }
+    return { ok: false, reason: reportLlmError(error) }
   }
 }

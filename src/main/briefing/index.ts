@@ -5,7 +5,7 @@ import type { BriefingView } from '../../shared/briefing'
 import type { CalendarResult, EventView } from '../../shared/calendar'
 import type { LlmErrorKind, Settings } from '../../shared/settings'
 import { MissingKeyError } from '../ai'
-import { classifyLlmError } from '../ai/errors'
+import { reportLlmError } from '../ai/errors'
 import type { Db } from '../db'
 import { briefings, jobs } from '../db/schema'
 import { addDays, localToday } from '../tasks/dates'
@@ -64,7 +64,7 @@ export function createBriefings(deps: BriefingDeps) {
       text = (await generateText({ model: deps.getModel(), system, prompt, maxRetries: 0 })).text.trim() || null
       if (!text) error = 'unknown'
     } catch (e) {
-      error = e instanceof MissingKeyError ? 'no-key' : classifyLlmError(e)
+      error = e instanceof MissingKeyError ? 'no-key' : reportLlmError(e)
     }
     const stamp = now().toISOString()
     // last_run is set even on failure: a missing key must not trigger a retry every minute.

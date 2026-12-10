@@ -6,7 +6,7 @@ import { RAMPUP_MODULES } from '../../shared/rampup'
 import type { ActionProposal, ActionView, ChatMessage, ChatResult } from '../../shared/chat'
 import type { Settings } from '../../shared/settings'
 import { MissingKeyError } from '../ai'
-import { classifyLlmError } from '../ai/errors'
+import { reportLlmError } from '../ai/errors'
 import { InvalidNoteIdError } from '../vault/paths'
 import type { Vault } from '../vault'
 import { isDay, localToday } from '../tasks/dates'
@@ -251,7 +251,7 @@ export function createChat(deps: ChatDeps) {
     } catch (error) {
       // Proposals made before the failure still exist (auto-applied ones are already written), so report them.
       if (error instanceof MissingKeyError) return { ok: false, reason: 'no-key', actions: proposed, external: externalRead }
-      return { ok: false, reason: classifyLlmError(error), actions: proposed, external: externalRead }
+      return { ok: false, reason: reportLlmError(error), actions: proposed, external: externalRead }
     }
   }
 }

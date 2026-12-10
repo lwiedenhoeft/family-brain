@@ -1,6 +1,7 @@
 import { APICallError } from 'ai'
-import { expect, test } from 'vitest'
-import { classifyLlmError } from './errors'
+import { expect, test, vi } from 'vitest'
+import { log } from '../log'
+import { classifyLlmError, reportLlmError } from './errors'
 
 const apiError = (statusCode: number | undefined, responseBody = '') =>
   new APICallError({
@@ -31,4 +32,18 @@ test('network failure → unavailable', () => {
 
 test('anything else → unknown', () => {
   expect(classifyLlmError(new Error('boom'))).toBe('unknown')
+})
+
+test('only reportLlmError logs, once, on one line and without key parameters', () => {
+  const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+  const error = apiError(404, '')
+  error.message = 'Not found\nat https://api/x?key=SECRET123&alt=sse'
+  classifyLlmError(error)
+  expect(warn).not.toHaveBeenCalled()
+  expect(reportLlmError(error)).toBe('unknown')
+  expect(warn).toHaveBeenCalledTimes(1)
+  expect(warn.mock.calls[0]![0]).toBe('LLM call failed with 404: Not found at https://api/x?key=***&alt=sse')
+  expect(reportLlmError(apiError(429))).toBe('quota')
+  expect(warn).toHaveBeenCalledTimes(1)
+  warn.mockRestore()
 })
