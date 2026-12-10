@@ -5,7 +5,7 @@ import { APICallError, generateText, type LanguageModel } from 'ai'
 import { DEFAULT_MODELS, type KeyTestResult, type Provider, type Tier } from '../../shared/settings'
 import type { SecretStore } from '../secrets'
 import type { SettingsStore } from '../settings'
-import { classifyLlmError } from './errors'
+import { classifyLlmError, reportLlmError } from './errors'
 
 export const keyName = (provider: Provider): string => `llm-key:${provider}`
 
@@ -79,7 +79,7 @@ export function createLlm(
           )
         }
       } catch (error) {
-        return { ok: false, reason: classifyLlmError(error) }
+        return { ok: false, reason: reportLlmError(error) }
       }
       const saved = secrets.set(keyName(provider), apiKey)
       if (!saved.ok) return saved

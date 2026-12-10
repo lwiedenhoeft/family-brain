@@ -5,7 +5,7 @@ Erster Test mit einer echten Nutzerin am Entwicklungsrechner. Ziel: herausfinden
 ## Vorbereitung (Entwickler)
 
 1. Aktuellen Stand holen und Abhängigkeiten installieren: `git pull && npm ci`.
-2. Starten mit `npm run dev:alpha`. Das nutzt ein eigenes Profil unter `~/.local/share/family-brain-alpha/` (Datenbank, Notizen, Backups, Autostart-Eintrag). Entwicklerdaten in `~/.config/family-brain` bleiben unberührt.
+2. Starten mit `npm run dev:alpha` (nur Linux/macOS). Das nutzt ein eigenes Profil unter `~/.local/share/family-brain-alpha/` (Datenbank, Notizen, Backups). Entwicklerdaten in `~/.config/family-brain` bleiben unberührt.
 3. Das Terminal offen lassen: Wird es geschlossen, endet die App. Fehlermeldungen erscheinen dort und in `~/.local/share/family-brain-alpha/family-brain/logs/main.log`.
 4. Einen Gemini-Key bereithalten (oder die Testerin legt bei Schritt 2 der Einrichtung selbst einen an).
 
@@ -13,7 +13,7 @@ Bekannte Grenzen dieser Version:
 - **Google-Kalender geht noch nicht**: Der OAuth-Client fehlt. In der Einrichtung „Später“ wählen.
 - Mobiler Zugriff über Notion ist ein Pilot und für diesen Test optional.
 - Fehlerberichte werden im Entwicklungsmodus nicht gesendet.
-- Autostart verweist im Entwicklungsmodus auf kein startbares Programm; der Eintrag liegt im Alpha-Profil und stört nicht.
+- Autostart wird im Entwicklungsmodus nicht eingerichtet.
 
 Neu anfangen: App beenden, `~/.local/share/family-brain-alpha/` löschen, neu starten.
 
