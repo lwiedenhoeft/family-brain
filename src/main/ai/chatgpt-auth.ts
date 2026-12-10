@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, randomBytes, randomUUID, verify, type JsonWebKey } from 'node:crypto'
 import { loopbackLogin } from '../oauth-loopback'
+import type { ChatGptStatus } from '../../shared/settings'
 import type { SecretStore } from '../secrets'
 
 // Pinned like PROVIDER_BASE_URLS: the tokens must never go to another host.
@@ -27,11 +28,7 @@ interface Session {
   email: string
 }
 
-export type ChatGptSignInResult =
-  | { ok: true; email: string }
-  | { ok: false; reason: 'cancelled' | 'timeout' | 'failed' | 'encryption-unavailable' | 'no-plan-scope' }
-
-export type ChatGptStatus = { connected: false } | { connected: true; email: string }
+export type AuthSignInResult = { ok: true; email: string } | { ok: false; reason: 'cancelled' | 'timeout' | 'failed' | 'encryption-unavailable' | 'no-plan-scope' }
 
 /** No usable sign-in: never signed in, signed out, or OpenAI rejected the refresh. */
 export class ChatGptSignedOutError extends Error {}
@@ -97,7 +94,7 @@ export function createChatGptAuth({ secrets, authOrigin = OPENAI_AUTH_ORIGIN, fe
     }
   }
 
-  async function signIn(openBrowser: (url: string) => void | Promise<void>, timeoutMs?: number): Promise<ChatGptSignInResult> {
+  async function signIn(openBrowser: (url: string) => void | Promise<void>, timeoutMs?: number): Promise<AuthSignInResult> {
     const reg: Registration = read<Registration>(REGISTRATION) ?? { hostId: `urn:uuid:${randomUUID()}` }
     // Persisted before the browser opens: OpenAI binds the installation id from the first attempt on.
     if (!secrets.set(REGISTRATION, JSON.stringify(reg)).ok) return { ok: false, reason: 'encryption-unavailable' }

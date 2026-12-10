@@ -50,6 +50,7 @@ test('bridge exposes exactly the contracted functions', async () => {
       'briefing',
       'calendar',
       'chat',
+      'chatgpt',
       'dataFolderWarning',
       'llm',
       'mobile',

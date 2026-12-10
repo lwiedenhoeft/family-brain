@@ -65,7 +65,7 @@ export function createBriefings(deps: BriefingDeps) {
       text = (await completeText({ model: deps.getModel(), system, prompt, maxRetries: 0 })).trim() || null
       if (!text) error = 'unknown'
     } catch (e) {
-      error = e instanceof MissingKeyError ? 'no-key' : reportLlmError(e)
+      error = e instanceof MissingKeyError ? 'no-key' : reportLlmError(e, settings.provider)
     }
     const stamp = now().toISOString()
     // last_run is set even on failure: a missing key must not trigger a retry every minute.

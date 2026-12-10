@@ -1,6 +1,7 @@
 import { APICallError } from 'ai'
 import { expect, test, vi } from 'vitest'
 import { log } from '../log'
+import { ChatGptSignedOutError, ChatGptUnavailableError } from './chatgpt-auth'
 import { classifyLlmError, reportLlmError } from './errors'
 
 const apiError = (statusCode: number | undefined, responseBody = '') =>
@@ -66,4 +67,46 @@ test('bearer and JWT-looking tokens never reach the log', () => {
   expect(line).not.toContain(jwt)
   expect(line).toContain('Bearer ***')
   warn.mockRestore()
+})
+
+// ChatGPT plan errors arrive as an in-stream error event; the SDK reports them with status 400 and the code in `data`.
+const planError = (code: string, param: string | null = null, statusCode = 400) =>
+  new APICallError({ message: code, url: 'https://api.openai.com/v1/responses', requestBodyValues: {}, statusCode, data: { type: 'error', error: { type: 'invalid_request_error', code, message: code, param } } })
+
+test.each([
+  ['subscription_sharing_usage_limit_exceeded', null, 'plan-quota'],
+  ['subscription_sharing_user_not_eligible', null, 'not-eligible'],
+  ['subscription_sharing_invalid_user', null, 'signed-out'],
+  ['subscription_sharing_usage_unavailable', null, 'unavailable'],
+  ['subscription_sharing_user_unavailable', null, 'unavailable'],
+  ['subscription_sharing_unsupported_capability', 'model', 'plan-model'],
+  ['subscription_sharing_unsupported_capability', 'tools', 'unknown'],
+  ['subscription_sharing_route_not_supported', null, 'unknown'],
+  ['chatpass_v2_scope_not_authorized', null, 'unknown']
+])('ChatGPT plan code %s (param %s) → %s, by code not status', (code, param, expected) => {
+  expect(classifyLlmError(planError(code, param), 'chatgpt')).toBe(expected)
+})
+
+test('a plan code in the response body is found too', () => {
+  const body = JSON.stringify({ error: { code: 'subscription_sharing_usage_limit_exceeded' } })
+  expect(classifyLlmError(apiError(429, body), 'chatgpt')).toBe('plan-quota')
+})
+
+test.each([
+  [401, 'signed-out'],
+  [403, 'not-eligible'],
+  [429, 'plan-quota'],
+  [503, 'unavailable']
+])('ChatGPT pre-stream {"detail"} answer with status %s → %s', (status, expected) => {
+  expect(classifyLlmError(apiError(status, '{"detail":"…"}'), 'chatgpt')).toBe(expected)
+})
+
+test('sign-in errors from the token store map to their kinds', () => {
+  expect(classifyLlmError(new ChatGptSignedOutError('x'), 'chatgpt')).toBe('signed-out')
+  expect(classifyLlmError(new ChatGptUnavailableError('x'), 'chatgpt')).toBe('unavailable')
+})
+
+test('key providers keep their status mapping', () => {
+  expect(classifyLlmError(apiError(401), 'openai')).toBe('invalid-key')
+  expect(classifyLlmError(apiError(429), 'gemini')).toBe('quota')
 })

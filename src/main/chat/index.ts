@@ -384,7 +384,7 @@ export function createChat(deps: ChatDeps) {
       // Proposals made before the failure still exist (auto-applied ones are already written), so report them.
       if (error instanceof MissingKeyError)
         return { ok: false, reason: 'no-key', actions: proposed, external: externalRead }
-      return { ok: false, reason: reportLlmError(error), actions: proposed, external: externalRead }
+      return { ok: false, reason: reportLlmError(error, settings.provider), actions: proposed, external: externalRead }
     }
   }
 }

@@ -12,7 +12,12 @@ export const VOICE_ERROR: Record<Exclude<TranscribeResult, { ok: true }>['reason
   'invalid-key': 'Der Key wurde abgelehnt.',
   quota: 'Das Kontingent beim KI-Anbieter ist erschöpft.',
   unavailable: 'Der KI-Anbieter ist gerade nicht erreichbar.',
-  unknown: 'Die Aufnahme konnte nicht umgewandelt werden.'
+  unknown: 'Die Aufnahme konnte nicht umgewandelt werden.',
+  // Only reachable through the ChatGPT plan, which never transcribes; kept for a complete mapping.
+  'plan-quota': 'Das Kontingent Ihres ChatGPT-Abos ist für den Moment aufgebraucht.',
+  'not-eligible': 'Ihr ChatGPT-Konto kann hier nicht genutzt werden.',
+  'signed-out': 'Die Verbindung zu ChatGPT wurde getrennt.',
+  'plan-model': 'Dieses Modell ist mit Ihrem ChatGPT-Abo nicht verfügbar.'
 }
 
 interface Recording {

@@ -1,4 +1,4 @@
-export const PROVIDERS = ['gemini', 'openai', 'anthropic'] as const
+export const PROVIDERS = ['gemini', 'openai', 'anthropic', 'chatgpt'] as const
 export type Provider = (typeof PROVIDERS)[number]
 export type Tier = 'fast' | 'reasoning'
 
@@ -32,7 +32,8 @@ export const DEFAULT_SETTINGS: Settings = {
   models: {
     gemini: { fast: '', reasoning: '' },
     openai: { fast: '', reasoning: '' },
-    anthropic: { fast: '', reasoning: '' }
+    anthropic: { fast: '', reasoning: '' },
+    chatgpt: { fast: '', reasoning: '' }
   },
   crashReports: false,
   onboardingDone: false,
@@ -52,10 +53,34 @@ export const DEFAULT_MODELS: Record<Provider, Record<Tier, string>> = {
   // `-latest` aliases keep the Gemini default current without app updates.
   gemini: { fast: 'gemini-flash-latest', reasoning: 'gemini-pro-latest' },
   openai: { fast: 'gpt-5.4-mini', reasoning: 'gpt-5.5' },
-  anthropic: { fast: 'claude-haiku-5-5', reasoning: 'claude-sonnet-5-5' }
+  anthropic: { fast: 'claude-haiku-5-5', reasoning: 'claude-sonnet-5-5' },
+  // From a ChatGPT Plus catalog (Dec 2026); the server itself names gpt-6-luna its faster model.
+  chatgpt: { fast: 'gpt-6-luna', reasoning: 'gpt-6.2-sol' }
 }
 
-export type LlmErrorKind = 'invalid-key' | 'quota' | 'unavailable' | 'unknown' | 'no-key'
+/** Providers without audio input: the mic is disabled (OpenAI excludes transcription from ChatGPT-plan access). */
+export const NO_VOICE_PROVIDERS: readonly Provider[] = ['anthropic', 'chatgpt']
+
+export type LlmErrorKind =
+  | 'invalid-key'
+  | 'quota'
+  | 'unavailable'
+  | 'unknown'
+  | 'no-key'
+  // ChatGPT plan: usage window used up, account not allowed, sign-in revoked, model not in the plan.
+  | 'plan-quota'
+  | 'not-eligible'
+  | 'signed-out'
+  | 'plan-model'
+
+export type ChatGptStatus = { connected: false } | { connected: true; email: string }
+export type ChatGptSignInResult =
+  | { ok: true; email: string }
+  | { ok: false; reason: LlmErrorKind | 'cancelled' | 'timeout' | 'failed' | 'encryption-unavailable' | 'no-plan-scope' }
+export type ChatGptSignOutResult = { revoked: boolean }
+
+/** Where ChatGPT users see and limit what apps use from their plan. */
+export const CHATGPT_USAGE_URL = 'https://chatgpt.com/settings/usage'
 export type KeyTestResult = { ok: true } | { ok: false; reason: LlmErrorKind | 'encryption-unavailable' }
 
 /** Public privacy policy (site/datenschutz.html on GitHub Pages). */
