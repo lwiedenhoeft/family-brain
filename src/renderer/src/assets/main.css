@@ -1,8 +1,6 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/atkinson-hyperlegible-next';
 
-@custom-variant dark (&:is(.dark *));
-
 /* Wall-calendar look: bright white, one pastel colour per family member, lavender accent. */
 :root {
   --radius: 1rem;
@@ -11,10 +9,10 @@
   --card: #ffffff;
   --card-foreground: var(--foreground);
   --muted: #eef0f6;
-  --muted-foreground: #6b6f87;
+  --muted-foreground: #5b5f78;
   --accent: #f0eefc;
   --accent-foreground: var(--foreground);
-  --primary: #7468d8;
+  --primary: #6357c9;
   --primary-foreground: #ffffff;
   --secondary: #eef0f6;
   --secondary-foreground: var(--foreground);
@@ -23,11 +21,11 @@
   --ring: #9b91ea;
   --destructive: #d9455f;
   --sidebar: #ffffff;
-  --member-a: #e0577f;
+  --member-a: #b23a5f;
   --member-a-soft: #fde4ec;
-  --member-b: #3d8fd6;
+  --member-b: #2269a8;
   --member-b-soft: #dcecfb;
-  --member-shared: #2fa774;
+  --member-shared: #1d7a52;
   --member-shared-soft: #d9f3e6;
 }
 

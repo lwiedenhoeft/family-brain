@@ -42,11 +42,11 @@ export function WeekView({ onOpenSettings }: { onOpenSettings: () => void }): Re
   }
   // Each calendar gets its own pastel, like the family member colours.
   const calendars = [...new Set(result.value.map((e) => e.calendarId))]
-  const tints = ['bg-member-b-soft', 'bg-member-a-soft', 'bg-member-shared-soft', 'bg-accent']
+  const tints = ['bg-member-b-soft', 'bg-member-a-soft', 'bg-member-shared-soft', 'bg-card']
   return (
     <div className="grid grid-cols-7 gap-2" aria-label="Termine der Woche">
       {[...days].map(([key, events], i) => (
-        <div key={key} className={cn('min-h-32 rounded-xl p-2', i === 0 ? 'bg-accent' : 'bg-muted/60')}>
+        <div key={key} className={cn('min-h-32 min-w-0 rounded-xl p-2', i === 0 ? 'bg-accent' : 'bg-muted/60')}>
           <h3 className={cn('mb-2 text-xs font-semibold', i === 0 ? 'text-primary' : 'text-muted-foreground')}>
             {dayLabel(key)}
           </h3>
@@ -54,7 +54,7 @@ export function WeekView({ onOpenSettings }: { onOpenSettings: () => void }): Re
             {events.map((e) => (
               <li
                 key={`${e.calendarId}-${e.id}`}
-                className={cn('rounded-lg px-2 py-1.5 font-semibold', tints[calendars.indexOf(e.calendarId) % tints.length])}
+                className={cn('rounded-lg px-2 py-1.5 font-semibold break-words hyphens-auto', tints[calendars.indexOf(e.calendarId) % tints.length])}
               >
                 {e.allDay ? e.title : `${time(e.start)} ${e.title}`}
               </li>
