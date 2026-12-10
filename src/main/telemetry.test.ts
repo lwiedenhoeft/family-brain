@@ -44,10 +44,15 @@ test('keeps technical fields', () => {
 
 test.each([
   ['/opt/Family Brain/resources/app.asar/out/main/index.js', 'app:///out/main/index.js'],
-  ['/home/lars/dev/family-brain/out/main/index.js', 'app:///main/index.js'],
+  ['C:\\Program Files\\Family Brain\\resources\\app.asar\\out\\main\\index.js', 'app:///out/main/index.js'],
+  ['/home/lars/dev/family-brain/out/main/index.js', 'app:///out/main/index.js'],
+  ['app:///out/main/index.js', 'app:///out/main/index.js'],
+  ['app:///main/index.js', 'app:///main/index.js'],
   ['C:\\Users\\Bob\\file.js', 'file.js']
 ])('stripPath %s', (input, expected) => {
   expect(stripPath(input)).toBe(expected)
+  // Sentry may normalize a frame before scrubbing; a second pass must not change it.
+  expect(stripPath(stripPath(input))).toBe(expected)
 })
 
 test('no init without consent or DSN', () => {
@@ -59,4 +64,37 @@ test('no init without consent or DSN', () => {
 test('drops minidump, session and renderer integrations', () => {
   const names = ['OnUncaughtException', 'SentryMinidump', 'ElectronMinidump', 'MainProcessSession', 'PreloadInjection', 'Screenshots', 'ElectronBreadcrumbs', 'ElectronNet', 'LinkedErrors']
   expect(pickIntegrations(names.map((name) => ({ name }))).map((i) => i.name)).toEqual(['OnUncaughtException', 'LinkedErrors'])
+})
+
+test('keeps only scrubbed sourcemap debug_meta entries', () => {
+  const withMaps: ErrorEvent = {
+    ...leaky,
+    debug_meta: {
+      images: [
+        { type: 'sourcemap', debug_id: 'abc-123', code_file: '/home/anna/app.asar/out/main/index.js' },
+        { type: 'macho', debug_id: 'drop-me', code_file: '/Users/Anna/native.dylib' } as never
+      ]
+    }
+  }
+  const scrubbed = scrubEvent(withMaps, 'gemini')
+  expect(scrubbed.debug_meta).toEqual({
+    images: [{ type: 'sourcemap', debug_id: 'abc-123', code_file: 'app:///out/main/index.js' }]
+  })
+  expect(JSON.stringify(scrubbed)).not.toContain('Anna')
+  expect(JSON.stringify(scrubbed)).not.toContain('anna')
+})
+
+test('frame filename and sourcemap code_file match after scrubbing', () => {
+  // NormalizePaths rewrites frame.filename, while debug_meta keeps the absolute abs_path.
+  const event: ErrorEvent = {
+    ...leaky,
+    exception: {
+      values: [{ type: 'TypeError', stacktrace: { frames: [{ filename: 'app:///out/main/index.js', lineno: 3 }] } }]
+    },
+    debug_meta: {
+      images: [{ type: 'sourcemap', debug_id: 'abc-123', code_file: '/opt/Family Brain/resources/app.asar/out/main/index.js' }]
+    }
+  }
+  const scrubbed = scrubEvent(event, 'gemini')
+  expect(scrubbed.exception?.values?.[0]?.stacktrace?.frames?.[0]?.filename).toBe(scrubbed.debug_meta?.images?.[0]?.code_file)
 })

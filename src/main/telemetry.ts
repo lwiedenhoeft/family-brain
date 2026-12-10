@@ -2,6 +2,13 @@ import type { ErrorEvent } from '@sentry/electron/main'
 
 // Allowlist: everything not rebuilt here is dropped, so a new Sentry field can never leak content.
 export function scrubEvent(event: ErrorEvent, llmProvider: string): ErrorEvent {
+  const mapImages = event.debug_meta?.images
+    ?.filter((img) => img.type === 'sourcemap')
+    .map((img) => ({
+      type: 'sourcemap' as const,
+      debug_id: img.debug_id,
+      code_file: img.code_file && stripPath(img.code_file)
+    }))
   return {
     type: event.type,
     event_id: event.event_id,
@@ -12,6 +19,7 @@ export function scrubEvent(event: ErrorEvent, llmProvider: string): ErrorEvent {
     environment: event.environment,
     contexts: { os: event.contexts?.os, app: event.contexts?.app },
     tags: { llm_provider: llmProvider },
+    ...(mapImages?.length ? { debug_meta: { images: mapImages } } : {}),
     exception: {
       values: event.exception?.values?.map((ex) => ({
         type: ex.type,
@@ -33,7 +41,9 @@ export function scrubEvent(event: ErrorEvent, llmProvider: string): ErrorEvent {
 /** Keeps the path below the app bundle; anything else collapses to the file name (drops user names). */
 export function stripPath(path: string): string {
   const normalized = path.replace(/\\/g, '/')
-  const inApp = normalized.match(/(?:app\.asar|\/out)\/(.*)$/)
+  // Idempotent: frames arrive already normalized by Sentry, debug_meta keeps the absolute path; both must end up equal.
+  if (normalized.startsWith('app:///')) return normalized
+  const inApp = normalized.match(/app\.asar\/(.*)$/) ?? normalized.match(/.*\/(out\/.*)$/)
   if (inApp) return `app:///${inApp[1]}`
   return normalized.split('/').pop() ?? ''
 }
