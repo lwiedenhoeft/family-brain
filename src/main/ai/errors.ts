@@ -1,5 +1,6 @@
 import { APICallError } from 'ai'
 import type { LlmErrorKind } from '../../shared/settings'
+import { log } from '../log'
 
 const NETWORK =
   /fetch failed|ECONNREFUSED|ENOTFOUND|ETIMEDOUT|ECONNRESET|EAI_AGAIN|network|timeout/i
@@ -17,11 +18,15 @@ export function classifyLlmError(error: unknown): LlmErrorKind {
     }
     if (status === 429) return 'quota'
     if (status === undefined || status >= 500) return 'unavailable'
+    // The UI can only say "check the model name"; the provider's own reason goes to the log for support.
+    log.warn(`LLM call failed with ${status}: ${(error.responseBody ?? error.message).slice(0, 500)}`)
     return 'unknown'
   }
   const text =
     error instanceof Error
       ? `${error.message} ${String((error as { cause?: unknown }).cause ?? '')}`
       : String(error)
-  return NETWORK.test(text) ? 'unavailable' : 'unknown'
+  if (NETWORK.test(text)) return 'unavailable'
+  log.warn(`LLM call failed: ${text.slice(0, 500)}`)
+  return 'unknown'
 }
