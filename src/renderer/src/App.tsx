@@ -1,6 +1,7 @@
-import { BookOpen, HeartHandshake, ListChecks, LayoutDashboard, MessageSquare, Settings as SettingsIcon, type LucideIcon } from 'lucide-react'
+import { BookOpen, HeartHandshake, House, ListChecks, LayoutDashboard, MessageSquare, Settings as SettingsIcon, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@renderer/components/ui/button'
+import { cn } from '@renderer/lib/utils'
 import type { Settings } from '../../shared/settings'
 import { ChatPage, useChatSession } from './features/chat'
 import { Dashboard } from './features/dashboard'
@@ -9,6 +10,7 @@ import { KnowledgePage } from './features/knowledge'
 import { Onboarding } from './features/onboarding'
 import { RampupPage } from './features/rampup'
 import { ProfileSelect } from './features/profile-select'
+import { MemberAvatar } from './features/task-list'
 import { SettingsPage } from './features/settings-page'
 
 type Section = 'dashboard' | 'chat' | 'aufgaben' | 'wissen' | 'kennenlernen' | 'einstellungen'
@@ -52,16 +54,18 @@ export default function App(): React.JSX.Element | null {
 
   return (
     <div className="flex h-screen">
-      <nav aria-label="Hauptnavigation" className="flex w-56 flex-col gap-1 border-r p-3">
-        <div className="px-3 py-2 text-lg font-semibold">Family Brain</div>
-        <div className="mb-4 px-1">
-          <ProfileSelect settings={settings} onChange={setSettings} />
-        </div>
+      <nav aria-label="Hauptnavigation" className="flex w-24 shrink-0 flex-col items-center gap-1 border-r bg-sidebar py-4">
+        <span aria-hidden className="mb-4 grid size-11 place-items-center rounded-2xl bg-primary text-primary-foreground">
+          <House className="size-6" />
+        </span>
         {sections.map(({ id, label, icon: Icon }) => (
           <Button
             key={id}
-            variant={id === active ? 'secondary' : 'ghost'}
-            className="justify-start"
+            variant="ghost"
+            className={cn(
+              'h-auto w-20 flex-col gap-1 rounded-xl px-1 py-2 text-[11px] font-semibold text-muted-foreground [&_svg:not([class*=size-])]:size-5',
+              id === active && 'bg-accent text-primary hover:bg-accent hover:text-primary'
+            )}
             aria-current={id === active ? 'page' : undefined}
             onClick={() => {
               if (id === active || (unsaved && !window.confirm('Ungespeicherte Änderungen verwerfen?'))) return
@@ -73,10 +77,24 @@ export default function App(): React.JSX.Element | null {
             {label}
           </Button>
         ))}
-        <div className="mt-auto px-3 text-xs text-muted-foreground">Version {version}</div>
+        <div className="mt-auto text-center text-[10px] text-muted-foreground">Version {version}</div>
       </nav>
-      <main className="flex-1 overflow-auto p-8">
-        <h1 className="mb-6 text-2xl font-semibold">{current.label}</h1>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b bg-card px-8">
+          <Clock />
+          <div className="flex items-center gap-3">
+            <div className="flex -space-x-1.5" aria-hidden>
+              {(['a', 'b', 'shared'] as const).map((who) => (
+                <MemberAvatar key={who} who={who} name={who === 'shared' ? 'Gemeinsam' : settings.profiles[who]} />
+              ))}
+            </div>
+            <div className="w-40">
+              <ProfileSelect settings={settings} onChange={setSettings} />
+            </div>
+          </div>
+        </header>
+        <main className="flex min-h-0 flex-1 flex-col overflow-auto px-8 py-6">
+          <h1 className="mb-5 text-2xl">{current.label}</h1>
         {active === 'einstellungen' ? (
           <SettingsPage settings={settings} onChange={setSettings} />
         ) : active === 'dashboard' ? (
@@ -96,7 +114,23 @@ export default function App(): React.JSX.Element | null {
         ) : (
           <p className="text-muted-foreground">Dieser Bereich ist noch in Arbeit.</p>
         )}
-      </main>
+        </main>
+      </div>
+    </div>
+  )
+}
+
+function Clock(): React.JSX.Element {
+  const [now, setNow] = useState(new Date())
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000)
+    return () => clearInterval(t)
+  }, [])
+  return (
+    <div className="text-lg font-bold">
+      {now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
+      <span className="mx-2 font-normal text-muted-foreground">|</span>
+      <span className="font-semibold">{now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
     </div>
   )
 }

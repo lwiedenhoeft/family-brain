@@ -26,7 +26,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
-    "test:e2e": "electron-vite build && playwright test"
+    "test:e2e": "electron-vite build && playwright test",
+    "dev:alpha": "XDG_CONFIG_HOME=\"$HOME/.local/share/family-brain-alpha\" electron-vite dev"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.116",
@@ -56,6 +57,7 @@
     "@electron-toolkit/eslint-config-prettier": "^3.0.1",
     "@electron-toolkit/eslint-config-ts": "^4.0.0",
     "@electron-toolkit/tsconfig": "^2.0.0",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.3.1",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/better-sqlite3": "^9.6.0",

@@ -36,9 +36,9 @@ export function BriefingCard({ onOpenSettings }: { onOpenSettings: () => void })
     )
   }
   return (
-    <section aria-label="Wochenbriefing" className="space-y-3 rounded-lg border-2 p-4">
+    <section aria-label="Wochenbriefing" className="space-y-3 panel border-l-4 border-primary p-5">
       <div className="flex items-center justify-between">
-        <h2 className="font-semibold">Wochenbriefing</h2>
+        <h2>Wochenbriefing</h2>
         <span className="text-xs text-muted-foreground">{new Date(briefing.createdAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}</span>
       </div>
       {briefing.text ? (

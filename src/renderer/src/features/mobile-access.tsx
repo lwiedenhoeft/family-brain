@@ -22,7 +22,7 @@ const noticeText = (n: SyncNotice): string =>
 /** What the family does after setup; the full guide is docs/mobiler-zugriff.md. */
 function NextSteps(): React.JSX.Element {
   return (
-    <details className="rounded-lg border p-3">
+    <details className="panel p-4">
       <summary className="cursor-pointer font-medium">So geht es auf dem Handy weiter</summary>
       <ol className="mt-2 list-decimal space-y-1 pl-5">
         <li>In Notion die Seite „Family Brain – Aufgaben“ über „Teilen“ für den anderen Elternteil freigeben.</li>
@@ -193,7 +193,7 @@ export function MobileAccessSection(): React.JSX.Element {
           </Button>
         </div>
       ) : (
-        <div className="space-y-2 rounded-lg border p-3">
+        <div className="space-y-2 panel p-4">
           <p>Ihre Aufgaben bleiben auf diesem Rechner erhalten.</p>
           <div className="flex items-center gap-2">
             <Checkbox id="mobile-remove" checked={removeCopy} onCheckedChange={(v) => setRemoveCopy(v === true)} />

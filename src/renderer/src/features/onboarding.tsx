@@ -1,3 +1,4 @@
+import { cn } from '@renderer/lib/utils'
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
 import { Label } from '@renderer/components/ui/label'
@@ -29,17 +30,24 @@ export function Onboarding({ settings, onDone }: { settings: Settings; onDone: (
 
   return (
     <div className="mx-auto flex h-screen max-w-2xl flex-col gap-6 p-8">
-      <ol className="flex gap-2 text-sm" aria-label="Fortschritt">
+      <ol className="flex flex-wrap gap-1.5 text-sm" aria-label="Fortschritt">
         {STEPS.map((name, i) => (
-          <li key={name} aria-current={i === step ? 'step' : undefined} className={i === step ? 'font-semibold' : 'text-muted-foreground'}>
+          <li
+            key={name}
+            aria-current={i === step ? 'step' : undefined}
+            className={cn(
+              'rounded-full px-3 py-1',
+              i === step ? 'bg-primary font-semibold text-primary-foreground' : i < step ? 'bg-secondary text-foreground' : 'text-muted-foreground'
+            )}
+          >
             {i + 1}. {name}
           </li>
         ))}
       </ol>
 
-      <h1 className="text-2xl font-semibold">{STEPS[step]}</h1>
+      <h1 className="text-3xl">{STEPS[step]}</h1>
 
-      <div className="flex-1 space-y-4 overflow-auto">
+      <div className="panel min-h-0 space-y-4 overflow-auto p-6">
         {step === 0 && (
           <>
             <p>
@@ -80,7 +88,7 @@ export function Onboarding({ settings, onDone }: { settings: Settings; onDone: (
         {step === 4 && <p>Alles eingerichtet. Viel Freude mit Family Brain!</p>}
       </div>
 
-      <div className="flex justify-between">
+      <div className="mt-auto flex justify-between">
         <Button variant="outline" onClick={() => setStep(step - 1)} disabled={step === 0}>
           Zurück
         </Button>
