@@ -5,6 +5,7 @@ directories:
 # Allowlist: electron-builder adds package.json and production node_modules on its own; nothing else from the workspace ships.
 files:
   - out/**/*
+  - '!out/**/*.map'
   - resources/**/*
 asarUnpack:
   - resources/**

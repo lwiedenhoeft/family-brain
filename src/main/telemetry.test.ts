@@ -60,3 +60,21 @@ test('drops minidump, session and renderer integrations', () => {
   const names = ['OnUncaughtException', 'SentryMinidump', 'ElectronMinidump', 'MainProcessSession', 'PreloadInjection', 'Screenshots', 'ElectronBreadcrumbs', 'ElectronNet', 'LinkedErrors']
   expect(pickIntegrations(names.map((name) => ({ name }))).map((i) => i.name)).toEqual(['OnUncaughtException', 'LinkedErrors'])
 })
+
+test('keeps only scrubbed sourcemap debug_meta entries', () => {
+  const withMaps: ErrorEvent = {
+    ...leaky,
+    debug_meta: {
+      images: [
+        { type: 'sourcemap', debug_id: 'abc-123', code_file: '/home/anna/app.asar/out/main/index.js' },
+        { type: 'macho', debug_id: 'drop-me', code_file: '/Users/Anna/native.dylib' } as never
+      ]
+    }
+  }
+  const scrubbed = scrubEvent(withMaps, 'gemini')
+  expect(scrubbed.debug_meta).toEqual({
+    images: [{ type: 'sourcemap', debug_id: 'abc-123', code_file: 'app:///out/main/index.js' }]
+  })
+  expect(JSON.stringify(scrubbed)).not.toContain('Anna')
+  expect(JSON.stringify(scrubbed)).not.toContain('anna')
+})

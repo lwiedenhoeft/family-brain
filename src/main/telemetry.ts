@@ -2,6 +2,13 @@ import type { ErrorEvent } from '@sentry/electron/main'
 
 // Allowlist: everything not rebuilt here is dropped, so a new Sentry field can never leak content.
 export function scrubEvent(event: ErrorEvent, llmProvider: string): ErrorEvent {
+  const mapImages = event.debug_meta?.images
+    ?.filter((img) => img.type === 'sourcemap')
+    .map((img) => ({
+      type: 'sourcemap' as const,
+      debug_id: img.debug_id,
+      code_file: img.code_file && stripPath(img.code_file)
+    }))
   return {
     type: event.type,
     event_id: event.event_id,
@@ -12,6 +19,7 @@ export function scrubEvent(event: ErrorEvent, llmProvider: string): ErrorEvent {
     environment: event.environment,
     contexts: { os: event.contexts?.os, app: event.contexts?.app },
     tags: { llm_provider: llmProvider },
+    ...(mapImages?.length ? { debug_meta: { images: mapImages } } : {}),
     exception: {
       values: event.exception?.values?.map((ex) => ({
         type: ex.type,
