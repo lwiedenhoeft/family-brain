@@ -23,8 +23,35 @@ interface Recording {
   aborted: boolean
 }
 
+/** Shown in place of a tooltip: disabled buttons hide their title on hover in many setups. */
+export function VoiceHint({
+  provider,
+  onOpenSettings
+}: {
+  provider: Provider
+  onOpenSettings: () => void
+}): React.JSX.Element | null {
+  if (provider !== 'anthropic') return null
+  return (
+    <p className="text-xs text-muted-foreground">
+      Spracheingabe braucht OpenAI oder Gemini.{' '}
+      <button type="button" className="underline" onClick={onOpenSettings}>
+        In den Einstellungen wechseln
+      </button>
+    </p>
+  )
+}
+
 /** Records with MediaRecorder; the audio is transcribed by the active provider (never Chromium's speech service). */
-export function MicButton({ provider, onText, onError }: { provider: Provider; onText: (t: string) => void; onError: (m: string) => void }): React.JSX.Element {
+export function MicButton({
+  provider,
+  onText,
+  onError
+}: {
+  provider: Provider
+  onText: (t: string) => void
+  onError: (m: string) => void
+}): React.JSX.Element {
   const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'transcribing'>('idle')
   const active = useRef<Recording | null>(null)
   const mounted = useRef(true)
@@ -63,7 +90,12 @@ export function MicButton({ provider, onText, onError }: { provider: Provider; o
       setState('idle')
       return onError(VOICE_ERROR.unknown)
     }
-    const recording: Recording = { stream, recorder: rec, timer: setTimeout(() => rec.state === 'recording' && rec.stop(), MAX_MS), aborted: false }
+    const recording: Recording = {
+      stream,
+      recorder: rec,
+      timer: setTimeout(() => rec.state === 'recording' && rec.stop(), MAX_MS),
+      aborted: false
+    }
     active.current = recording
     rec.ondataavailable = (e) => e.data.size > 0 && chunks.push(e.data)
     rec.onerror = () => rec.state !== 'inactive' && rec.stop()
@@ -76,7 +108,10 @@ export function MicButton({ provider, onText, onError }: { provider: Provider; o
       setState('transcribing')
       try {
         const blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' })
-        const r = await window.api.voice.transcribe(new Uint8Array(await blob.arrayBuffer()), blob.type.split(';')[0]!)
+        const r = await window.api.voice.transcribe(
+          new Uint8Array(await blob.arrayBuffer()),
+          blob.type.split(';')[0]!
+        )
         if (!mounted.current) return
         if (r.ok) r.text && onText(r.text)
         else onError(VOICE_ERROR[r.reason])
@@ -90,7 +125,11 @@ export function MicButton({ provider, onText, onError }: { provider: Provider; o
     setState('recording')
   }
 
-  const label = disabled ? 'Spracheingabe ist mit Anthropic nicht verfügbar' : state === 'recording' ? 'Aufnahme beenden' : 'Spracheingabe'
+  const label = disabled
+    ? 'Spracheingabe ist mit Anthropic nicht verfügbar'
+    : state === 'recording'
+      ? 'Aufnahme beenden'
+      : 'Spracheingabe'
   return (
     <Button
       variant={state === 'recording' ? 'destructive' : 'outline'}

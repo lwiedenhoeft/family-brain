@@ -12,7 +12,11 @@ export function classifyLlmError(error: unknown): LlmErrorKind {
   if (APICallError.isInstance(error)) {
     const status = error.statusCode
     // Gemini rejects bad keys with 400 instead of 401.
-    if (status === 401 || status === 403 || /API_KEY_INVALID|invalid api key/i.test(reasonOf(error))) {
+    if (
+      status === 401 ||
+      status === 403 ||
+      /API_KEY_INVALID|invalid api key/i.test(reasonOf(error))
+    ) {
       return 'invalid-key'
     }
     // Anthropic answers an empty prepaid balance with 400 "credit balance is too low".
@@ -24,15 +28,26 @@ export function classifyLlmError(error: unknown): LlmErrorKind {
 }
 
 const textOf = (error: unknown): string =>
-  error instanceof Error ? `${error.message} ${String((error as { cause?: unknown }).cause ?? '')}` : String(error)
+  error instanceof Error
+    ? `${error.message} ${String((error as { cause?: unknown }).cause ?? '')}`
+    : String(error)
 
 /** Classifies a final failure; an unknown one is logged, since the UI can only say "check the model name". */
 export function reportLlmError(error: unknown): LlmErrorKind {
   const kind = classifyLlmError(error)
-  if (kind === 'unknown') {
-    const reason = APICallError.isInstance(error) ? `${error.statusCode}: ${reasonOf(error)}` : textOf(error)
+  // Known kinds have their own UI message; the kind alone (no body) still tells a support log what the user saw.
+  if (kind !== 'unknown') log.info(`LLM call failed: ${kind}`)
+  else {
+    const reason = APICallError.isInstance(error)
+      ? `${error.statusCode}: ${reasonOf(error)}`
+      : textOf(error)
     // Users mail the log via "Log kopieren": one line each, no key-looking query parameters.
-    log.warn(`LLM call failed with ${reason.replace(/\s+/g, ' ').replace(/([?&]key=)[^&\s"]+/gi, '$1***').slice(0, 500)}`)
+    log.warn(
+      `LLM call failed with ${reason
+        .replace(/\s+/g, ' ')
+        .replace(/([?&]key=)[^&\s"]+/gi, '$1***')
+        .slice(0, 500)}`
+    )
   }
   return kind
 }

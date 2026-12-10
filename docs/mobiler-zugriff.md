@@ -34,5 +34,5 @@ Nennen Sie die Datenbank ausdrücklich. Der Notion-Connector sieht Ihren ganzen 
 - **Spalten nicht umbenennen oder löschen.** Sonst hält der Abgleich an; Family Brain bietet dann „Spalten wiederherstellen“ an.
 - **Löschen geht nur am Rechner.** Eine in Notion gelöschte Zeile legt Family Brain beim nächsten Abgleich wieder an.
 - **Wiederholungen** ändern Sie am Rechner; die Spalte „Wiederholung“ in Notion ist nur Anzeige.
-- Erledigte Aufgaben verschwinden nach zwei Wochen aus Notion und bleiben am Rechner erhalten.
+- In Notion stehen alle offenen Aufgaben. Erledigte bleiben dort zwei Wochen sichtbar, aber nur solche, die nach dem Einrichten erledigt wurden. Ältere erledigte Aufgaben bleiben nur am Rechner.
 - Der Rechner gleicht beim Start, alle 5 Minuten und nach Änderungen ab. Was Sie unterwegs eintragen, erscheint am Rechner, sobald er das nächste Mal läuft.

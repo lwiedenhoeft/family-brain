@@ -7,7 +7,13 @@ import { useEffect, useState } from 'react'
 import type { KeyTestResult, Provider } from '../../../shared/settings'
 import { LlmErrorNotice } from './llm-error'
 
-const PROVIDERS: { id: Provider; name: string; recommended?: boolean; steps: string[]; url: string }[] = [
+const PROVIDERS: {
+  id: Provider
+  name: string
+  recommended?: boolean
+  steps: string[]
+  url: string
+}[] = [
   {
     id: 'gemini',
     name: 'Google Gemini',
@@ -23,13 +29,21 @@ const PROVIDERS: { id: Provider; name: string; recommended?: boolean; steps: str
     id: 'openai',
     name: 'OpenAI',
     url: 'https://platform.openai.com/api-keys',
-    steps: ['Bei OpenAI anmelden.', '„Create new secret key“ wählen.', 'Den Schlüssel kopieren und unten einfügen. Die Nutzung ist kostenpflichtig.']
+    steps: [
+      'Bei OpenAI anmelden.',
+      '„Create new secret key“ wählen.',
+      'Den Schlüssel kopieren und unten einfügen. Die Nutzung ist kostenpflichtig.'
+    ]
   },
   {
     id: 'anthropic',
     name: 'Anthropic',
     url: 'https://console.anthropic.com/settings/keys',
-    steps: ['In der Anthropic Console anmelden.', '„Create Key“ wählen.', 'Den Schlüssel kopieren und unten einfügen. Die Nutzung ist kostenpflichtig.']
+    steps: [
+      'In der Anthropic Console anmelden.',
+      '„Create Key“ wählen.',
+      'Den Schlüssel kopieren und unten einfügen. Die Nutzung ist kostenpflichtig.'
+    ]
   }
 ]
 
@@ -81,13 +95,20 @@ export function ProviderForm({ provider, onChange, onOpenSettings }: Props): Rea
   return (
     <div className="space-y-6">
       {/* Locked while testing so a late result can never land on another provider. */}
-      <RadioGroup value={provider} onValueChange={(v) => void select(v as Provider)} disabled={testing} aria-label="KI-Anbieter">
+      <RadioGroup
+        value={provider}
+        onValueChange={(v) => void select(v as Provider)}
+        disabled={testing}
+        aria-label="KI-Anbieter"
+      >
         {PROVIDERS.map((p) => (
           <div key={p.id} className="flex items-center gap-2">
             <RadioGroupItem value={p.id} id={`provider-${p.id}`} />
             <Label htmlFor={`provider-${p.id}`}>
               {p.name}
-              {p.recommended && <span className="rounded bg-secondary px-1.5 py-0.5 text-xs">Empfohlen</span>}
+              {p.recommended && (
+                <span className="rounded bg-secondary px-1.5 py-0.5 text-xs">Empfohlen</span>
+              )}
             </Label>
           </div>
         ))}
@@ -103,6 +124,11 @@ export function ProviderForm({ provider, onChange, onOpenSettings }: Props): Rea
         <a href={info.url} target="_blank" rel="noreferrer" className="text-sm underline">
           Key-Seite von {info.name} öffnen
         </a>
+        {provider === 'anthropic' && (
+          <p className="text-sm text-muted-foreground">
+            Hinweis: Mit Anthropic gibt es keine Spracheingabe. Dafür OpenAI oder Gemini wählen.
+          </p>
+        )}
       </div>
 
       {hasKey && (
@@ -114,7 +140,13 @@ export function ProviderForm({ provider, onChange, onOpenSettings }: Props): Rea
       <div className="space-y-2">
         <Label htmlFor="api-key">{hasKey ? 'Neuen Key eingeben (optional)' : 'API-Key'}</Label>
         <div className="flex gap-2">
-          <Input id="api-key" type="password" autoComplete="off" value={apiKey} onChange={(e) => setApiKey(e.target.value)} />
+          <Input
+            id="api-key"
+            type="password"
+            autoComplete="off"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+          />
           <Button onClick={test} disabled={!apiKey.trim() || testing}>
             {testing ? 'Wird geprüft …' : 'Key testen'}
           </Button>
@@ -122,7 +154,9 @@ export function ProviderForm({ provider, onChange, onOpenSettings }: Props): Rea
       </div>
 
       {result?.ok && <p role="status">Key funktioniert und wurde sicher gespeichert.</p>}
-      {result && !result.ok && <LlmErrorNotice reason={result.reason} onOpenSettings={onOpenSettings} />}
+      {result && !result.ok && (
+        <LlmErrorNotice reason={result.reason} onOpenSettings={onOpenSettings} />
+      )}
     </div>
   )
 }

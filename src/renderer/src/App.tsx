@@ -1,9 +1,19 @@
-import { BookOpen, HeartHandshake, House, ListChecks, LayoutDashboard, MessageSquare, Settings as SettingsIcon, type LucideIcon } from 'lucide-react'
+import {
+  BookOpen,
+  HeartHandshake,
+  House,
+  ListChecks,
+  LayoutDashboard,
+  MessageSquare,
+  Settings as SettingsIcon,
+  type LucideIcon
+} from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@renderer/components/ui/button'
 import { cn } from '@renderer/lib/utils'
 import type { Settings } from '../../shared/settings'
 import { ChatPage, useChatSession } from './features/chat'
+import { greeting } from '../../shared/greeting'
 import { Dashboard } from './features/dashboard'
 import { TasksPage } from './features/tasks-page'
 import { KnowledgePage } from './features/knowledge'
@@ -54,8 +64,14 @@ export default function App(): React.JSX.Element | null {
 
   return (
     <div className="flex h-screen">
-      <nav aria-label="Hauptnavigation" className="flex w-24 shrink-0 flex-col items-center gap-1 border-r bg-sidebar py-4">
-        <span aria-hidden className="mb-4 grid size-11 place-items-center rounded-2xl bg-primary text-primary-foreground">
+      <nav
+        aria-label="Hauptnavigation"
+        className="flex w-24 shrink-0 flex-col items-center gap-1 border-r bg-sidebar py-4"
+      >
+        <span
+          aria-hidden
+          className="mb-4 grid size-11 place-items-center rounded-2xl bg-primary text-primary-foreground"
+        >
           <House className="size-6" />
         </span>
         {sections.map(({ id, label, icon: Icon }) => (
@@ -68,7 +84,11 @@ export default function App(): React.JSX.Element | null {
             )}
             aria-current={id === active ? 'page' : undefined}
             onClick={() => {
-              if (id === active || (unsaved && !window.confirm('Ungespeicherte Änderungen verwerfen?'))) return
+              if (
+                id === active ||
+                (unsaved && !window.confirm('Ungespeicherte Änderungen verwerfen?'))
+              )
+                return
               setUnsaved(false)
               setActive(id)
             }}
@@ -77,7 +97,9 @@ export default function App(): React.JSX.Element | null {
             {label}
           </Button>
         ))}
-        <div className="mt-auto text-center text-[10px] text-muted-foreground">Version {version}</div>
+        <div className="mt-auto text-center text-[10px] text-muted-foreground">
+          Version {version}
+        </div>
       </nav>
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b bg-card px-8">
@@ -85,7 +107,11 @@ export default function App(): React.JSX.Element | null {
           <div className="flex items-center gap-3">
             <div className="flex -space-x-1.5" aria-hidden>
               {(['a', 'b', 'shared'] as const).map((who) => (
-                <MemberAvatar key={who} who={who} name={who === 'shared' ? 'Gemeinsam' : settings.profiles[who]} />
+                <MemberAvatar
+                  key={who}
+                  who={who}
+                  name={who === 'shared' ? 'Gemeinsam' : settings.profiles[who]}
+                />
               ))}
             </div>
             <div className="w-40">
@@ -94,26 +120,39 @@ export default function App(): React.JSX.Element | null {
           </div>
         </header>
         <main className="flex min-h-0 flex-1 flex-col overflow-auto px-8 py-6">
-          <h1 className="mb-5 text-2xl">{current.label}</h1>
-        {active === 'einstellungen' ? (
-          <SettingsPage settings={settings} onChange={setSettings} />
-        ) : active === 'dashboard' ? (
-          <Dashboard settings={settings} onOpenSettings={() => setActive('einstellungen')} />
-        ) : active === 'aufgaben' ? (
-          <TasksPage settings={settings} />
-        ) : active === 'chat' ? (
-          <ChatPage session={chat} provider={settings.provider} onOpenSettings={() => setActive('einstellungen')} />
-        ) : active === 'kennenlernen' ? (
-          <RampupPage
-            settings={settings}
-            onOpenSettings={() => setActive('einstellungen')}
-            onRefresh={() => void window.api.settings.get().then(setSettings)}
-          />
-        ) : active === 'wissen' ? (
-          <KnowledgePage onDirtyChange={setUnsaved} />
-        ) : (
-          <p className="text-muted-foreground">Dieser Bereich ist noch in Arbeit.</p>
-        )}
+          <h1 className="mb-5 text-2xl">
+            {active === 'dashboard' ? greeting(new Date(), settings) : current.label}
+          </h1>
+          {active === 'einstellungen' ? (
+            <SettingsPage settings={settings} onChange={setSettings} />
+          ) : active === 'dashboard' ? (
+            <Dashboard
+              settings={settings}
+              onOpenSettings={() => setActive('einstellungen')}
+              onAsk={(text) => {
+                chat.setQueued(text)
+                setActive('chat')
+              }}
+            />
+          ) : active === 'aufgaben' ? (
+            <TasksPage settings={settings} />
+          ) : active === 'chat' ? (
+            <ChatPage
+              session={chat}
+              provider={settings.provider}
+              onOpenSettings={() => setActive('einstellungen')}
+            />
+          ) : active === 'kennenlernen' ? (
+            <RampupPage
+              settings={settings}
+              onOpenSettings={() => setActive('einstellungen')}
+              onRefresh={() => void window.api.settings.get().then(setSettings)}
+            />
+          ) : active === 'wissen' ? (
+            <KnowledgePage onDirtyChange={setUnsaved} />
+          ) : (
+            <p className="text-muted-foreground">Dieser Bereich ist noch in Arbeit.</p>
+          )}
         </main>
       </div>
     </div>
@@ -130,7 +169,9 @@ function Clock(): React.JSX.Element {
     <div className="text-lg font-bold">
       {now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
       <span className="mx-2 font-normal text-muted-foreground">|</span>
-      <span className="font-semibold">{now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+      <span className="font-semibold">
+        {now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}
+      </span>
     </div>
   )
 }

@@ -1,13 +1,13 @@
 import { Button } from '@renderer/components/ui/button'
 import { Textarea } from '@renderer/components/ui/textarea'
 import { Paperclip, Send, X } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import { MAX_UPLOAD_BYTES, type ActionView, type ChatMessage } from '../../../shared/chat'
 import type { LlmErrorKind } from '../../../shared/settings'
 import { ActionCard } from './action-card'
 import { LlmErrorNotice } from './llm-error'
-import { MicButton } from './mic-button'
+import { MicButton, VoiceHint } from './mic-button'
 import type { Provider } from '../../../shared/settings'
 
 interface Turn extends ChatMessage {
@@ -28,13 +28,27 @@ export function useChatSession() {
   const [input, setInput] = useState('')
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [error, setError] = useState<LlmErrorKind | null>(null)
+  /** Text handed over from elsewhere (the dashboard); the chat page sends it once on mount. */
+  const [queued, setQueued] = useState<string | null>(null)
   const reset = (): void => {
     setTurns([])
     setInput('')
     setAttachments([])
     setError(null)
   }
-  return { turns, setTurns, input, setInput, attachments, setAttachments, error, setError, reset }
+  return {
+    turns,
+    setTurns,
+    input,
+    setInput,
+    attachments,
+    setAttachments,
+    error,
+    setError,
+    queued,
+    setQueued,
+    reset
+  }
 }
 
 export type ChatSession = ReturnType<typeof useChatSession>
@@ -54,7 +68,18 @@ export function ChatPage({
   rampupModule?: number
   placeholder?: string
 }): React.JSX.Element {
-  const { turns, setTurns, input, setInput, attachments, setAttachments, error, setError } = session
+  const {
+    turns,
+    setTurns,
+    input,
+    setInput,
+    attachments,
+    setAttachments,
+    error,
+    setError,
+    queued,
+    setQueued
+  } = session
   const [thinking, setThinking] = useState(false)
   const [uploading, setUploading] = useState(0)
   const [uploadError, setUploadError] = useState<string | null>(null)
@@ -68,7 +93,9 @@ export function ChatPage({
       const r = await window.api.chat.upload(file.name, new Uint8Array(await file.arrayBuffer()))
       if (!r.ok) {
         return setUploadError(
-          r.reason === 'too-large' ? 'Die Datei ist größer als 10 MB.' : 'Nur Fotos (JPEG, PNG, WebP) und PDF-Dateien können angehängt werden.'
+          r.reason === 'too-large'
+            ? 'Die Datei ist größer als 10 MB.'
+            : 'Nur Fotos (JPEG, PNG, WebP) und PDF-Dateien können angehängt werden.'
         )
       }
       setAttachments((a) => [...a, { id: r.id, name: file.name }])
@@ -78,14 +105,18 @@ export function ChatPage({
   }
 
   const updateAction = (updated: ActionView): void =>
-    setTurns((all) => all.map((t) => (t.actions ? { ...t, actions: t.actions.map((a) => (a.id === updated.id ? updated : a)) } : t)))
+    setTurns((all) =>
+      all.map((t) =>
+        t.actions ? { ...t, actions: t.actions.map((a) => (a.id === updated.id ? updated : a)) } : t
+      )
+    )
 
   // Sending waits for uploads: a message must never go out without the attachment the user picked.
   const canSend = input.trim() !== '' && !thinking && uploading === 0
 
-  async function send(): Promise<void> {
-    if (!canSend) return
-    const text = input.trim()
+  async function send(handedOver?: string): Promise<void> {
+    const text = (handedOver ?? input).trim()
+    if (!text || thinking || uploading > 0) return
     const sentIds = attachments.map((a) => a.id)
     const message: Turn = { role: 'user', text, uploads: sentIds }
     const history = [...turns, message]
@@ -93,29 +124,57 @@ export function ChatPage({
     setThinking(true)
     setError(null)
     const r = await window.api.chat.send(
-      history.map(({ role, text, uploads, actions, external }) => ({ role, text, uploads, external, actionIds: actions?.map((a) => a.id) })),
+      history.map(({ role, text, uploads, actions, external }) => ({
+        role,
+        text,
+        uploads,
+        external,
+        actionIds: actions?.map((a) => a.id)
+      })),
       rampupModule
     )
     setThinking(false)
     if (!r.ok && r.actions.length === 0) {
       // Nothing happened: drop the turn so the kept input can be retried.
       setTurns(turns)
+      // A message handed over from the dashboard is not in the input yet; keep it for the retry.
+      setInput((current) => current || text)
       setError(r.reason)
       return
     }
     // Clear only what was sent; text typed or files attached while waiting stay.
     setInput((current) => (current.trim() === text ? '' : current))
     setAttachments((current) => current.filter((a) => !sentIds.includes(a.id)))
-    setTurns([...history, { role: 'assistant', text: r.ok ? r.text : '', actions: r.actions, external: r.external }])
+    setTurns([
+      ...history,
+      { role: 'assistant', text: r.ok ? r.text : '', actions: r.actions, external: r.external }
+    ])
     if (!r.ok) setError(r.reason)
   }
+
+  // Ref guard: StrictMode runs mount effects twice, and the message must go out once.
+  const sentQueued = useRef(false)
+  useEffect(() => {
+    if (!queued || sentQueued.current) return
+    sentQueued.current = true
+    setQueued(null)
+    void send(queued)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   return (
     <div className="flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4">
       <div className="flex-1 space-y-4 overflow-auto" aria-live="polite">
         {turns.length === 0 && <p className="text-muted-foreground">{placeholder}</p>}
         {turns.map((t, i) => (
-          <div key={i} className={t.role === 'user' ? 'ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground' : 'mr-12 space-y-3'}>
+          <div
+            key={i}
+            className={
+              t.role === 'user'
+                ? 'ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground'
+                : 'mr-12 space-y-3'
+            }
+          >
             {t.text && (
               <div className="space-y-2 text-sm" data-role={t.role}>
                 <Markdown>{t.text}</Markdown>
@@ -124,7 +183,9 @@ export function ChatPage({
             {t.role === 'user' && (t.uploads?.length ?? 0) > 0 && (
               <p className="text-xs opacity-75">{t.uploads!.length} Anhang/Anhänge</p>
             )}
-            {t.actions?.map((a) => <ActionCard key={a.id} action={a} onChange={updateAction} />)}
+            {t.actions?.map((a) => (
+              <ActionCard key={a.id} action={a} onChange={updateAction} />
+            ))}
           </div>
         ))}
         {thinking && <p className="text-sm text-muted-foreground">Denkt nach …</p>}
@@ -142,7 +203,10 @@ export function ChatPage({
           {attachments.map((a) => (
             <li key={a.id} className="flex items-center gap-1 rounded bg-muted px-2 py-1">
               {a.name}
-              <button aria-label={`${a.name} entfernen`} onClick={() => setAttachments((list) => list.filter((x) => x.id !== a.id))}>
+              <button
+                aria-label={`${a.name} entfernen`}
+                onClick={() => setAttachments((list) => list.filter((x) => x.id !== a.id))}
+              >
                 <X className="size-3" />
               </button>
             </li>
@@ -162,10 +226,19 @@ export function ChatPage({
             if (file) void attach(file)
           }}
         />
-        <Button variant="outline" size="icon" aria-label="Anhang hinzufügen" onClick={() => fileInput.current?.click()}>
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label="Anhang hinzufügen"
+          onClick={() => fileInput.current?.click()}
+        >
           <Paperclip />
         </Button>
-        <MicButton provider={provider} onText={(t) => setInput((cur) => (cur ? `${cur} ${t}` : t))} onError={setUploadError} />
+        <MicButton
+          provider={provider}
+          onText={(t) => setInput((cur) => (cur ? `${cur} ${t}` : t))}
+          onError={setUploadError}
+        />
         <Textarea
           aria-label="Nachricht"
           placeholder="Nachricht an Family Brain …"
@@ -179,10 +252,11 @@ export function ChatPage({
             }
           }}
         />
-        <Button aria-label="Senden" onClick={send} disabled={!canSend}>
+        <Button aria-label="Senden" onClick={() => void send()} disabled={!canSend}>
           <Send />
         </Button>
       </div>
+      <VoiceHint provider={provider} onOpenSettings={onOpenSettings} />
     </div>
   )
 }
