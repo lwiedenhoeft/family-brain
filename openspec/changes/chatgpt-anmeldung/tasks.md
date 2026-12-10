@@ -2,8 +2,8 @@
 
 ## 1. Spike mit echtem Konto (Abbruchkriterium)
 
-- [ ] 1.1 Mensch + Agent: Mit einem ChatGPT-Plus-Konto aus Deutschland per Wegwerf-Skript (außerhalb von `src/`) anmelden, `/v1/models` abrufen und eine `/v1/responses`-Anfrage mit `store: false`, `stream: true` senden. Prüfen: Antwort kommt an (keine regionale `403`); Modellkatalog und Token-Lebensdauer in design.md unter „Open Questions“ eingetragen und Standardmodelle festgelegt.
-- [ ] 1.2 Im selben Skript über das AI SDK (`createOpenAI(...).responses`, `streamText`) eine Anfrage mit Systemprompt, zwei Werkzeugen und einem Bild senden. Prüfen: Notiz in design.md, welche Felder das SDK erzeugt, die der Abo-Zugang ablehnt, und ob `providerOptions.openai` reicht oder der `fetch`-Wrapper umformen muss. Scheitern Werkzeuge oder Region, wird der Change pausiert und hier vermerkt.
+- [x] 1.1 Mensch + Agent: Mit einem ChatGPT-Plus-Konto aus Deutschland per Wegwerf-Skript (außerhalb von `src/`) anmelden, `/v1/models` abrufen und eine `/v1/responses`-Anfrage mit `store: false`, `stream: true` senden. Prüfen: Antwort kommt an (keine regionale `403`); Modellkatalog und Token-Lebensdauer in design.md unter „Open Questions“ eingetragen und Standardmodelle festgelegt.
+- [x] 1.2 Im selben Skript über das AI SDK (`createOpenAI(...).responses`, `streamText`) eine Anfrage mit Systemprompt, zwei Werkzeugen und einem Bild senden. Prüfen: Notiz in design.md, welche Felder das SDK erzeugt, die der Abo-Zugang ablehnt, und ob `providerOptions.openai` reicht oder der `fetch`-Wrapper umformen muss. Scheitern Werkzeuge oder Region, wird der Change pausiert und hier vermerkt.
 
 ## 2. Modellaufruf auf Streaming
 
@@ -11,17 +11,17 @@
 
 ## 3. Anmeldung, Ablage, Erneuerung, Abmelden
 
-- [ ] 3.1 `loopbackLogin` reicht alle Callback-Parameter an `exchange` weiter; Google und Notion bleiben unverändert. Prüfen: bestehende Tests in `src/main/google/oauth.test.ts` und `src/main/notion/auth.test.ts` grün, neuer Test für zusätzliche Parameter.
+- [ ] 3.1 `loopbackLogin` reicht alle Callback-Parameter an `exchange` weiter und erhält einen einstellbaren Callback-Pfad (`/auth/callback` für OpenAI); Google und Notion bleiben unverändert. Prüfen: bestehende Tests in `src/main/google/oauth.test.ts` und `src/main/notion/auth.test.ts` grün, neuer Test für zusätzliche Parameter.
 - [ ] 3.2 Simulierter OpenAI-Anmeldeserver für Tests (Autorisierung mit Rückgabe von `client_id`, Token, Erneuerung mit rotierendem Token, Widerruf). Prüfen: Server startet in einem Unit-Test und beantwortet einen vollständigen Ablauf.
-- [ ] 3.3 `src/main/ai/chatgpt-auth.ts`: Anmeldung mit PKCE, Installationskennung, Prüfung des Scopes `chatgpt.tokens.use.direct`, Ablage als `chatgpt-session` in `safeStorage`. Prüfen: Unit-Tests für Erfolg, Abbruch, fehlende Abo-Freigabe, Kein-Schlüsselbund, gleiche Installationskennung bei erneuter Anmeldung.
+- [ ] 3.3 `src/main/ai/chatgpt-auth.ts`: Anmeldung mit PKCE, Installationskennung, Prüfung des ID-Tokens gegen OpenAIs JWKS und des Scopes `chatgpt.tokens.use.direct`, Ablage als `chatgpt-session` in `safeStorage`. Prüfen: Unit-Tests für Erfolg, Abbruch, fehlende Abo-Freigabe, Kein-Schlüsselbund, gleiche Installationskennung bei erneuter Anmeldung.
 - [ ] 3.4 Erneuerung mit gemeinsamem Promise und endgültige vs. vorübergehende Fehler; Abmelden mit Widerruf und lokalem Löschen auch bei Netzwerkfehler. Prüfen: Unit-Tests „zwei Anfragen → eine Erneuerung“, „`invalid_grant` löscht Token“, „Netzwerkfehler behält Token“, „Widerruf nicht erreichbar löscht lokal“.
 - [ ] 3.5 Test, dass kein Token im Klartext in DB, Log-Datei oder Absturzbericht landet und die Oberfläche nur Status und E-Mail erhält. Prüfen: Unit-Test analog zu `src/main/secrets.test.ts`, Telemetrie-Scrubbing-Test um Token-Muster ergänzt.
 
 ## 4. Anbieter `chatgpt`
 
-- [ ] 4.1 `chatgpt` in `PROVIDERS` und `DEFAULT_MODELS` (Werte aus 1.1); `createProviderModel` mit Token-`fetch` und den Anpassungen aus 1.2. Prüfen: Unit-Test gegen den simulierten Server – gesendeter Body hat `store: false`, `stream: true`, keine verbotenen Felder, keine `role: system`-Nachricht.
+- [ ] 4.1 `chatgpt` in `PROVIDERS` und `DEFAULT_MODELS` (`gpt-6-luna` / `gpt-6.2-sol`); `createProviderModel` mit Token-`fetch` und `providerOptions.openai.store = false`. Prüfen: Unit-Test gegen den simulierten Server – gesendeter Body hat `store: false`, `stream: true`, keine verbotenen Felder, keine `role: system`-Nachricht; Mensch prüft einmal „schnell“ (`gpt-6-luna`) mit einer Werkzeug-Anfrage.
 - [ ] 4.2 Test, dass E-Mail-Adresse und Kontokennungen nie im gesendeten Body stehen. Prüfen: Unit-Test gegen den simulierten Server mit einer Chat-Anfrage.
-- [ ] 4.3 Fehlerzuordnung in `src/main/ai/errors.ts` (neue Kategorien `not-eligible`, `signed-out`, Modell nicht im Abo, `{"detail": …}`-Antworten) und deutsche Texte in `llm-error`. Prüfen: Tabellen-Unit-Test je `subscription_sharing_*`-Code.
+- [ ] 4.3 Fehlerzuordnung in `src/main/ai/errors.ts` über `error.code`, auch für Fehler-Events im Stream mit HTTP 200 (neue Kategorien `not-eligible`, `signed-out`, Modell nicht im Abo, `{"detail": …}`-Antworten) und deutsche Texte in `llm-error`. Prüfen: Tabellen-Unit-Test je `subscription_sharing_*`-Code.
 - [ ] 4.4 Prüfaufruf nach der Anmeldung; Anbieter wird nur bei Erfolg aktiv; Anbieterwechsel lässt die Anmeldung bestehen. Prüfen: Unit-Tests „kostenloses Konto aktiviert nicht“, „Zurück zum ChatGPT-Abo ohne neue Anmeldung“.
 - [ ] 4.5 IPC-Kanäle `chatgpt:signIn`, `chatgpt:signOut`, `chatgpt:status` in `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/index.ts`. Prüfen: Bridge-Form im E2E-Test aktualisiert und grün.
 

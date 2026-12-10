@@ -38,23 +38,21 @@ Vorgaben von OpenAI für die Abo-Nutzung in Open-Source-Apps (developers.openai.
 - Alternative: „OpenAI“ mit Umschalter „Key / ChatGPT-Anmeldung“. Verworfen, weil Spracheingabe dann je nach Umschalter ginge oder nicht, was in der Oberfläche schwer zu erklären ist.
 
 ### 2. Eigene schlanke OAuth-Implementierung auf `oauth-loopback.ts`
-Anmeldung, Erneuerung und Widerruf in einem neuen Modul `src/main/ai/chatgpt-auth.ts`, aufgebaut auf `loopbackLogin`. `exchange` bekommt die vollständigen Callback-Parameter, weil OpenAI bei der Erstanmeldung die neue `client_id` mitschickt.
+Anmeldung, Erneuerung und Widerruf in einem neuen Modul `src/main/ai/chatgpt-auth.ts`, aufgebaut auf `loopbackLogin`. `exchange` bekommt die vollständigen Callback-Parameter, weil OpenAI bei der Erstanmeldung die neue `client_id` mitschickt. Der Callback-Pfad wird einstellbar: OpenAI verlangt genau `http://127.0.0.1:<port>/auth/callback`, Google und Notion bleiben bei `/callback`. Das ID-Token wird gegen OpenAIs JWKS geprüft (Signatur, Aussteller, Zielgruppe = ausgegebene `client_id`, Ablauf, `nonce`).
 - Warum: Das Muster (PKCE, Loopback, `state`, `safeStorage`) existiert schon für Google und Notion und ist getestet. Keine neue Abhängigkeit im Main-Prozess.
 - Alternative: OpenAIs DevKit (`createChatGPT`, `@siwc/react`). Wird im Spike nur als Referenz gelesen; übernommen wird es nicht, solange Lizenz und Speicherformat (eigene Datei statt `safeStorage`) nicht zur Produkt-Invariante „Geheimnisse nur in safeStorage“ passen.
 
 ### 3. Ablage der Anmeldung
 Ein Geheimnis `chatgpt-session` (JSON mit `client_id`, Zugangs-, Erneuerungs- und ID-Token, Ablaufzeit, E-Mail) in `safeStorage`. Die Installationskennung liegt als nicht geheime Einstellung in der Datenbank, weil sie kein Credential ist und Abmelden überdauern muss. Die ausgegebene `client_id` bleibt nach dem Abmelden in den Einstellungen, damit eine erneute Anmeldung denselben Client nutzt.
 
-### 4. Modellaufruf: AI SDK mit angepasstem `fetch`
-`createProviderModel('chatgpt', …)` liefert `createOpenAI({ apiKey: <Zugangstoken>, baseURL: PROVIDER_BASE_URLS.openai, fetch }).responses(modelId)`. Der `fetch`-Wrapper
-- holt vor jeder Anfrage ein gültiges Zugangstoken (Erneuerung über ein gemeinsames Promise, damit parallele Aufrufe nur einmal erneuern),
-- setzt `store: false`, entfernt die verbotenen Felder und wandelt Systemnachrichten in `instructions`,
-- gruppiert Werkzeuge so, wie der Abo-Zugang es verlangt.
+### 4. Modellaufruf: AI SDK mit `store: false` und Token-`fetch`
+`createProviderModel('chatgpt', …)` liefert `createOpenAI({ baseURL: PROVIDER_BASE_URLS.openai, fetch }).responses(modelId)`; jeder Aufruf setzt `providerOptions.openai.store = false`. Der `fetch`-Wrapper holt vor jeder Anfrage ein gültiges Zugangstoken (Erneuerung über ein gemeinsames Promise, damit parallele Aufrufe nur einmal erneuern) und setzt es als `Authorization`. Den Request-Body formt er nicht um.
+
+Spike-Ergebnis (2026-12-10, Plus-Konto aus Deutschland, `gpt-6.2-sol`): Mit `store: false` nimmt der Abo-Zugang die Anfrage des AI SDK unverändert an: Systemprompt als `developer`-Nachricht, zwei Werkzeuge als normale `function`-Einträge, ein Bild, eine Werkzeug-Schleife über mehrere Schritte. Ohne `store: false` kommt `400 {"detail":"Store must be set to false"}`. Das SDK setzt dabei selbst `include: ["reasoning.encrypted_content"]`. Die Doku verlangt gruppierte Werkzeuge und `instructions`; beides war in der Praxis nicht nötig. Ein Test gegen den simulierten Server sichert die gesendete Form ab, damit eine Änderung bei OpenAI auffällt.
 
 Alle Aufrufer wechseln von `generateText` auf `streamText` und warten auf das Endergebnis. Für Key-Anbieter ändert das nur den Transport, nicht das Ergebnis.
 - Warum: Der Wechsel auf Streaming an den zwei Aufrufstellen ist klein. Der Rest der Request-Form ist anbieterspezifisch und gehört an eine Stelle, damit Chat, Briefing und Kennenlernen unverändert bleiben.
 - Alternative: Eigener Responses-Client ohne AI SDK nur für `chatgpt`. Verworfen, weil die Werkzeug-Schleife des Chats (`stopWhen`, Tool-Aufrufe) dann doppelt existieren würde.
-- Ob das AI SDK die nötige Form ohne `fetch`-Umbau schon über `providerOptions.openai` (`store`, `systemMessageMode`) erzeugt, klärt der Spike (Aufgabe 1). Der Wrapper bleibt dann so klein wie möglich.
 
 ### 5. Prüfaufruf statt Key-Test
 Nach der Anmeldung läuft ein minimaler Aufruf („ping“, ohne `maxOutputTokens`, das der Abo-Zugang ablehnt). Erst bei Erfolg wird `chatgpt` aktiv. Fehler laufen durch dieselbe Zuordnung wie im Chat.
@@ -67,7 +65,9 @@ Nach der Anmeldung läuft ein minimaler Aufruf („ping“, ohne `maxOutputToken
 - `subscription_sharing_usage_unavailable`, `…_user_unavailable`, `503` → `unavailable`,
 - `subscription_sharing_unsupported_capability` mit `param=model` → eigene Meldung „Modell nicht im Abo“, sonst `unknown`.
 
-Antworten mit `{"detail": …}` werden über den HTTP-Status zugeordnet. Absturzberichte erhalten wie bisher nur die Kategorie.
+Zugeordnet wird über `error.code`, nie über den HTTP-Status: Im Spike kam „Kontingent aufgebraucht“ als Fehler-Event im Stream (HTTP 200), und das AI SDK meldete ihn als `APICallError` mit `statusCode: 400` und `data.error.code`. Nur Antworten mit `{"detail": …}` ohne Code werden über den HTTP-Status zugeordnet. Absturzberichte erhalten wie bisher nur die Kategorie.
+
+Ob ein Konto berechtigt ist, zeigt nur der Prüfaufruf: Das ID-Token enthält keine Angabe zur Abo-Art.
 
 ### 7. Spracheingabe
 `transcribeAudio` liefert für `chatgpt` sofort `unsupported`; Mikrofon und Hinweis nutzen dieselbe Logik wie bei Anthropic (Liste der Anbieter ohne Audio statt Vergleich mit `'anthropic'`).
@@ -78,8 +78,9 @@ Ein simulierter OpenAI-Server (Autorisierung, Token, Widerruf, `/v1/responses` a
 ## Risks / Trade-offs
 
 - [Abo-Zugang ist eine Vorschau und kann sich ändern] → Anbieter-Code an einer Stelle; Fehler „Unbekannt“ statt Absturz; Gemini/OpenAI-Key bleiben jederzeit möglich.
-- [Regionale Sperre (`403`) für Deutschland/EU nicht ausgeschlossen] → Spike prüft das mit einem echten Konto aus Deutschland. Fällt er negativ aus, wird der Change pausiert.
-- [Werkzeug-Format weicht vom AI SDK ab] → Spike klärt es; notfalls formt der `fetch`-Wrapper die Werkzeuge um. Scheitert auch das, pausiert der Change.
+- [Regionale Sperre für Deutschland/EU] → Im Spike ging alles aus Deutschland durch. Eine spätere Sperre landet als `403` in „Abo nicht berechtigt“ bzw. „Unbekannt“; Key-Anbieter bleiben möglich.
+- [OpenAI erzwingt später das dokumentierte Werkzeug-Format] → Test der gesendeten Form gegen den simulierten Server; der `fetch`-Wrapper ist die Stelle für eine Umformung.
+- [Kontingent ist mit Codex und anderen Agenten desselben Abos geteilt] → Im Spike war es durch andere Nutzung zunächst aufgebraucht. Die Meldung „Kontingent aufgebraucht“ nennt das ausdrücklich.
 - [Plus-Kontingent von fünf Stunden wird mit anderen Apps geteilt] → klare Meldung mit Link zur Nutzungsübersicht; kein automatisches Ausweichen auf einen Key.
 - [Abhängigkeit von `alpha-feedback-1`] → erst nach dessen Archivierung umsetzen; die `voice-input`-Fassung hier baut darauf auf.
 - [Familie verwechselt „OpenAI“ und „ChatGPT-Abo“] → getrennte, klar beschriftete Einträge mit Hinweis „Key nötig“ bzw. „Plus oder Pro nötig, kein Key“.
@@ -90,5 +91,5 @@ Keine Datenmigration: neue Einstellungen erhalten Standardwerte, `provider` blei
 
 ## Open Questions
 
-- Welche Standardmodelle für „schnell“ und „gründlich“? Entscheidet der Spike anhand des Modellkatalogs eines Plus-Kontos.
+- Standardmodelle: Katalog eines Plus-Kontos am 2026-12-10: `gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-terra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-luna`. Gewählt: „gründlich“ = `gpt-6.2-sol` (im Spike mit Werkzeugen und Bild geprüft), „schnell“ = `gpt-6-luna` (vom Server selbst als schnelleres Modell genannt, Header `x-codex-safety-buffering-faster-model`; noch nicht mit Werkzeugen geprüft, das holt Aufgabe 4.1 nach). Beide lassen sich in den Einstellungen ändern.
 - Bleibt der Link „Nutzung ansehen“ auf `https://chatgpt.com/settings/usage` stabil? Wird vor der Veröffentlichung erneut geprüft.
