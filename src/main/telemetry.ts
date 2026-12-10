@@ -41,7 +41,9 @@ export function scrubEvent(event: ErrorEvent, llmProvider: string): ErrorEvent {
 /** Keeps the path below the app bundle; anything else collapses to the file name (drops user names). */
 export function stripPath(path: string): string {
   const normalized = path.replace(/\\/g, '/')
-  const inApp = normalized.match(/(?:app\.asar|\/out)\/(.*)$/)
+  // Idempotent: frames arrive already normalized by Sentry, debug_meta keeps the absolute path; both must end up equal.
+  if (normalized.startsWith('app:///')) return normalized
+  const inApp = normalized.match(/app\.asar\/(.*)$/) ?? normalized.match(/.*\/(out\/.*)$/)
   if (inApp) return `app:///${inApp[1]}`
   return normalized.split('/').pop() ?? ''
 }

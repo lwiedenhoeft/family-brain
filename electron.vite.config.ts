@@ -18,6 +18,8 @@ export default defineConfig({
             url: 'https://de.sentry.io',
             authToken: process.env.SENTRY_AUTH_TOKEN,
             telemetry: false,
+            // Debug IDs link maps to frames; the release comes from app.getVersion() at runtime, and both OS jobs would race to create a SHA release.
+            release: { create: false, inject: false },
             sourcemaps: { filesToDeleteAfterUpload: ['out/main/**/*.map'] }
           })
         ]

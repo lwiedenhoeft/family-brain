@@ -44,10 +44,15 @@ test('keeps technical fields', () => {
 
 test.each([
   ['/opt/Family Brain/resources/app.asar/out/main/index.js', 'app:///out/main/index.js'],
-  ['/home/lars/dev/family-brain/out/main/index.js', 'app:///main/index.js'],
+  ['C:\\Program Files\\Family Brain\\resources\\app.asar\\out\\main\\index.js', 'app:///out/main/index.js'],
+  ['/home/lars/dev/family-brain/out/main/index.js', 'app:///out/main/index.js'],
+  ['app:///out/main/index.js', 'app:///out/main/index.js'],
+  ['app:///main/index.js', 'app:///main/index.js'],
   ['C:\\Users\\Bob\\file.js', 'file.js']
 ])('stripPath %s', (input, expected) => {
   expect(stripPath(input)).toBe(expected)
+  // Sentry may normalize a frame before scrubbing; a second pass must not change it.
+  expect(stripPath(stripPath(input))).toBe(expected)
 })
 
 test('no init without consent or DSN', () => {
@@ -77,4 +82,19 @@ test('keeps only scrubbed sourcemap debug_meta entries', () => {
   })
   expect(JSON.stringify(scrubbed)).not.toContain('Anna')
   expect(JSON.stringify(scrubbed)).not.toContain('anna')
+})
+
+test('frame filename and sourcemap code_file match after scrubbing', () => {
+  // NormalizePaths rewrites frame.filename, while debug_meta keeps the absolute abs_path.
+  const event: ErrorEvent = {
+    ...leaky,
+    exception: {
+      values: [{ type: 'TypeError', stacktrace: { frames: [{ filename: 'app:///out/main/index.js', lineno: 3 }] } }]
+    },
+    debug_meta: {
+      images: [{ type: 'sourcemap', debug_id: 'abc-123', code_file: '/opt/Family Brain/resources/app.asar/out/main/index.js' }]
+    }
+  }
+  const scrubbed = scrubEvent(event, 'gemini')
+  expect(scrubbed.exception?.values?.[0]?.stacktrace?.frames?.[0]?.filename).toBe(scrubbed.debug_meta?.images?.[0]?.code_file)
 })
