@@ -80,6 +80,15 @@ test('missing key maps to no-key', async () => {
   expect(r).toEqual({ ok: false, reason: 'no-key', actions: [], external: false })
 })
 
+test.each([undefined, 1])('prompt values stay literal (ramp-up: %s)', (module) => {
+  const profiles = { a: 'Anna {{parentB}}', b: 'Ben $& $$ {{compass}}' }
+  const settings = { ...DEFAULT_SETTINGS, profiles, activeProfile: 'a' as const }
+  const prompt = systemPrompt(settings, new Date(), module, 'Compass text')
+  expect(prompt).toContain(`: ${profiles.a}. Die Eltern heißen ${profiles.a} und ${profiles.b}.`)
+  if (module) expect(prompt).toContain('Compass text')
+  else expect(prompt).not.toContain('Compass text')
+})
+
 test('system prompt names the active profile', async () => {
   const s = { ...DEFAULT_SETTINGS, profiles: { a: 'Anna', b: 'Ben' }, activeProfile: 'a' as const }
   const p = systemPrompt(s, new Date('2026-12-08T12:00:00Z'))

@@ -132,6 +132,8 @@ export function MicButton({
       : 'Spracheingabe'
   return (
     <Button
+      // Inside a form the default "submit" would make Enter start a recording and a click send the draft.
+      type="button"
       variant={state === 'recording' ? 'destructive' : 'outline'}
       size="icon"
       aria-label={label}

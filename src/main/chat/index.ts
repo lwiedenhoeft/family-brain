@@ -64,23 +64,24 @@ export function systemPrompt(
       ? 'beide Eltern gemeinsam'
       : settings.profiles[settings.activeProfile]
   const module = rampupModule ? RAMPUP_MODULES[rampupModule - 1] : undefined
-  const template = module
-    ? rampupTemplate.replaceAll('{{module}}', module.title).replace('{{topic}}', module.topic)
-    : promptTemplate
-  return template
-    .replace(
-      '{{date}}',
-      now.toLocaleDateString('de-DE', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric'
-      })
-    )
-    .replace('{{profile}}', profile)
-    .replaceAll('{{parentA}}', settings.profiles.a)
-    .replaceAll('{{parentB}}', settings.profiles.b)
-    .replace('{{compass}}', () => compass.slice(0, COMPASS_LIMIT).trim() || '(noch leer)')
+  const template = module ? rampupTemplate : promptTemplate
+  const values: Record<string, string> = {
+    date: now.toLocaleDateString('de-DE', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    }),
+    profile,
+    parentA: settings.profiles.a,
+    parentB: settings.profiles.b,
+    module: module?.title ?? '',
+    topic: module?.topic ?? '',
+    compass: compass.slice(0, COMPASS_LIMIT).trim() || '(noch leer)'
+  }
+  return template.replace(/\{\{(\w+)\}\}/g, (token, key: string) =>
+    Object.hasOwn(values, key) ? values[key] : token
+  )
 }
 
 const OUTCOME: Record<ActionView['status'], string> = {

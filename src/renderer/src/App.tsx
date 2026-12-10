@@ -121,7 +121,7 @@ export default function App(): React.JSX.Element | null {
         </header>
         <main className="flex min-h-0 flex-1 flex-col overflow-auto px-8 py-6">
           <h1 className="mb-5 text-2xl">
-            {active === 'dashboard' ? greeting(new Date(), settings) : current.label}
+            {active === 'dashboard' ? <Greeting settings={settings} /> : current.label}
           </h1>
           {active === 'einstellungen' ? (
             <SettingsPage settings={settings} onChange={setSettings} />
@@ -159,12 +159,23 @@ export default function App(): React.JSX.Element | null {
   )
 }
 
-function Clock(): React.JSX.Element {
+/** Ticks every 30 s; the app stays open in the tray overnight, so time-based text must not freeze. */
+function useNow(): Date {
   const [now, setNow] = useState(new Date())
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30_000)
     return () => clearInterval(t)
   }, [])
+  return now
+}
+
+// Own component so the 30 s tick re-renders only the text, not the whole app.
+function Greeting({ settings }: { settings: Settings }): React.JSX.Element {
+  return <>{greeting(useNow(), settings)}</>
+}
+
+function Clock(): React.JSX.Element {
+  const now = useNow()
   return (
     <div className="text-lg font-bold">
       {now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}

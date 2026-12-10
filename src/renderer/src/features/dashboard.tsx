@@ -53,7 +53,10 @@ export function Dashboard({
           />
           <MicButton
             provider={settings.provider}
-            onText={(t) => setAsk((cur) => (cur ? `${cur} ${t}` : t))}
+            onText={(t) => {
+              setVoiceError(null)
+              setAsk((cur) => (cur ? `${cur} ${t}` : t))
+            }}
             onError={setVoiceError}
           />
           <Button type="submit" aria-label="An Family Brain senden" disabled={!ask.trim()}>

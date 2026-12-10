@@ -117,7 +117,8 @@ export function ChatPage({
   async function send(handedOver?: string): Promise<void> {
     const text = (handedOver ?? input).trim()
     if (!text || thinking || uploading > 0) return
-    const sentIds = attachments.map((a) => a.id)
+    // Handed-over text never carries the chat draft's attachments: the user did not see them go out.
+    const sentIds = handedOver === undefined ? attachments.map((a) => a.id) : []
     const message: Turn = { role: 'user', text, uploads: sentIds }
     const history = [...turns, message]
     setTurns(history)
@@ -137,8 +138,10 @@ export function ChatPage({
     if (!r.ok && r.actions.length === 0) {
       // Nothing happened: drop the turn so the kept input can be retried.
       setTurns(turns)
-      // A message handed over from the dashboard is not in the input yet; keep it for the retry.
-      setInput((current) => current || text)
+      // A message handed over from the dashboard is not in the input yet; keep it next to any draft.
+      if (handedOver !== undefined) {
+        setInput((current) => (current.trim() ? `${current.trimEnd()}\n${text}` : text))
+      }
       setError(r.reason)
       return
     }
