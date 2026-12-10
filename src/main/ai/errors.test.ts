@@ -16,6 +16,7 @@ test.each([
   [403, '', 'invalid-key'],
   [400, '{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}', 'invalid-key'],
   [429, '', 'quota'],
+  [400, '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}', 'quota'],
   [503, '', 'unavailable'],
   [404, 'model not found', 'unknown']
 ])('status %s → %s', (status, body, expected) => {

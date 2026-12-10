@@ -16,7 +16,8 @@ export function classifyLlmError(error: unknown): LlmErrorKind {
     ) {
       return 'invalid-key'
     }
-    if (status === 429) return 'quota'
+    // Anthropic answers an empty prepaid balance with 400 "credit balance is too low".
+    if (status === 429 || /credit balance|insufficient_quota/i.test(error.responseBody ?? error.message)) return 'quota'
     if (status === undefined || status >= 500) return 'unavailable'
     // The UI can only say "check the model name"; the provider's own reason goes to the log for support.
     log.warn(`LLM call failed with ${status}: ${(error.responseBody ?? error.message).slice(0, 500)}`)
