@@ -28,12 +28,12 @@ export function Dashboard({
       <div className="md:col-span-2">
         <BriefingCard onOpenSettings={onOpenSettings} />
       </div>
-      <section className="space-y-2 rounded-lg border p-4 md:col-span-2">
-        <h2 className="font-semibold">Diese Woche</h2>
+      <section className="space-y-3 panel p-5 md:col-span-2">
+        <h2>Diese Woche</h2>
         <WeekView onOpenSettings={onOpenSettings} />
       </section>
-      <section className="space-y-2 rounded-lg border p-4">
-        <h2 className="font-semibold">Überfällig</h2>
+      <section className="space-y-3 panel p-5">
+        <h2 className="text-destructive">Überfällig</h2>
         {buckets.overdue.length ? (
           <TaskList
             label="Überfällig"
@@ -45,8 +45,8 @@ export function Dashboard({
           <p className="text-sm text-muted-foreground">Nichts überfällig.</p>
         )}
       </section>
-      <section className="space-y-2 rounded-lg border p-4">
-        <h2 className="font-semibold">Heute fällig</h2>
+      <section className="space-y-3 panel p-5">
+        <h2>Heute fällig</h2>
         {buckets.today.length ? (
           <TaskList
             label="Heute fällig"

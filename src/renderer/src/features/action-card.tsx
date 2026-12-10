@@ -54,7 +54,7 @@ export function ActionCard({ action, onChange }: { action: ActionView; onChange:
   }
 
   return (
-    <section aria-label="Vorschlag" className="space-y-3 rounded-lg border p-4">
+    <section aria-label="Vorschlag" className="space-y-3 panel p-5">
       <p className="font-medium">{action.summary}</p>
       <p className="text-xs text-muted-foreground">
         {action.kind === 'calendar.create'

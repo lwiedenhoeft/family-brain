@@ -67,7 +67,7 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
   return (
     <div className="max-w-3xl space-y-8">
       <form
-        className="space-y-3 rounded-lg border p-4"
+        className="space-y-3 panel p-5"
         aria-label={editing === null ? 'Neue Aufgabe' : 'Aufgabe bearbeiten'}
         onSubmit={(e) => {
           e.preventDefault()
@@ -155,7 +155,7 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
         </div>
       </form>
 
-      <div className="space-y-3">
+      <div className="panel space-y-3 p-5">
         <div className="flex items-center gap-2">
           <Checkbox
             id="show-done"
@@ -165,7 +165,7 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
           <Label htmlFor="show-done">Erledigte anzeigen</Label>
         </div>
         {tasks.length === 0 ? (
-          <p className="text-muted-foreground">Keine Aufgaben.</p>
+          <p className="text-muted-foreground">Keine Aufgaben. Legen Sie oben die erste an.</p>
         ) : (
           <TaskList
             label="Aufgabenliste"

@@ -1,6 +1,7 @@
-import { BookOpen, HeartHandshake, ListChecks, LayoutDashboard, MessageSquare, Settings as SettingsIcon, type LucideIcon } from 'lucide-react'
+import { BookOpen, HeartHandshake, House, ListChecks, LayoutDashboard, MessageSquare, Settings as SettingsIcon, type LucideIcon } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@renderer/components/ui/button'
+import { cn } from '@renderer/lib/utils'
 import type { Settings } from '../../shared/settings'
 import { ChatPage, useChatSession } from './features/chat'
 import { Dashboard } from './features/dashboard'
@@ -52,16 +53,21 @@ export default function App(): React.JSX.Element | null {
 
   return (
     <div className="flex h-screen">
-      <nav aria-label="Hauptnavigation" className="flex w-56 flex-col gap-1 border-r p-3">
-        <div className="px-3 py-2 text-lg font-semibold">Family Brain</div>
-        <div className="mb-4 px-1">
+      <nav aria-label="Hauptnavigation" className="flex w-60 flex-col gap-1 bg-sidebar p-4">
+        <div className="flex items-center gap-2.5 px-2 py-2">
+          <span aria-hidden className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground">
+            <House className="size-5" />
+          </span>
+          <span className="font-display text-xl font-semibold tracking-tight">Family Brain</span>
+        </div>
+        <div className="mt-2 mb-5 px-1">
           <ProfileSelect settings={settings} onChange={setSettings} />
         </div>
         {sections.map(({ id, label, icon: Icon }) => (
           <Button
             key={id}
-            variant={id === active ? 'secondary' : 'ghost'}
-            className="justify-start"
+            variant="ghost"
+            className={cn('h-10 justify-start text-[15px]', id === active && 'sticky-note font-semibold hover:bg-note hover:text-note-foreground')}
             aria-current={id === active ? 'page' : undefined}
             onClick={() => {
               if (id === active || (unsaved && !window.confirm('Ungespeicherte Änderungen verwerfen?'))) return
@@ -75,8 +81,13 @@ export default function App(): React.JSX.Element | null {
         ))}
         <div className="mt-auto px-3 text-xs text-muted-foreground">Version {version}</div>
       </nav>
-      <main className="flex-1 overflow-auto p-8">
-        <h1 className="mb-6 text-2xl font-semibold">{current.label}</h1>
+      <main className="flex flex-1 flex-col overflow-auto px-10 py-8">
+        {active === 'dashboard' && (
+          <p className="text-sm font-medium text-muted-foreground">
+            {new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}
+          </p>
+        )}
+        <h1 className="mb-6 text-3xl">{current.label}</h1>
         {active === 'einstellungen' ? (
           <SettingsPage settings={settings} onChange={setSettings} />
         ) : active === 'dashboard' ? (

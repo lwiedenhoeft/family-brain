@@ -93,7 +93,7 @@ export function ProviderForm({ provider, onChange, onOpenSettings }: Props): Rea
         ))}
       </RadioGroup>
 
-      <div className="space-y-2 rounded-lg border p-4">
+      <div className="space-y-2 panel p-5">
         <p className="font-medium">So bekommen Sie einen Key für {info.name}:</p>
         <ol className="list-decimal space-y-1 pl-5 text-sm">
           {info.steps.map((s) => (
