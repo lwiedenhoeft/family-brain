@@ -56,3 +56,14 @@ test('only reportLlmError logs, once, on one line and without key parameters', (
   warn.mockRestore()
   info.mockRestore()
 })
+
+test('bearer and JWT-looking tokens never reach the log', () => {
+  const warn = vi.spyOn(log, 'warn').mockImplementation(() => undefined)
+  const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJzdWIiOiJ1In0.c2lnbmF0dXJl'
+  reportLlmError(apiError(418, `echo Authorization: Bearer at-SECRET-1 and ${jwt}`))
+  const line = warn.mock.calls[0]![0]
+  expect(line).not.toContain('at-SECRET-1')
+  expect(line).not.toContain(jwt)
+  expect(line).toContain('Bearer ***')
+  warn.mockRestore()
+})

@@ -11,11 +11,11 @@
 
 ## 3. Anmeldung, Ablage, Erneuerung, Abmelden
 
-- [ ] 3.1 `loopbackLogin` reicht alle Callback-Parameter an `exchange` weiter und erhält einen einstellbaren Callback-Pfad (`/auth/callback` für OpenAI); Google und Notion bleiben unverändert. Prüfen: bestehende Tests in `src/main/google/oauth.test.ts` und `src/main/notion/auth.test.ts` grün, neuer Test für zusätzliche Parameter.
-- [ ] 3.2 Simulierter OpenAI-Anmeldeserver für Tests (Autorisierung mit Rückgabe von `client_id`, Token, Erneuerung mit rotierendem Token, Widerruf). Prüfen: Server startet in einem Unit-Test und beantwortet einen vollständigen Ablauf.
-- [ ] 3.3 `src/main/ai/chatgpt-auth.ts`: Anmeldung mit PKCE, Installationskennung, Prüfung des ID-Tokens gegen OpenAIs JWKS und des Scopes `chatgpt.tokens.use.direct`, Ablage als `chatgpt-session` in `safeStorage`. Prüfen: Unit-Tests für Erfolg, Abbruch, fehlende Abo-Freigabe, Kein-Schlüsselbund, gleiche Installationskennung bei erneuter Anmeldung.
-- [ ] 3.4 Erneuerung mit gemeinsamem Promise und endgültige vs. vorübergehende Fehler; Abmelden mit Widerruf und lokalem Löschen auch bei Netzwerkfehler. Prüfen: Unit-Tests „zwei Anfragen → eine Erneuerung“, „`invalid_grant` löscht Token“, „Netzwerkfehler behält Token“, „Widerruf nicht erreichbar löscht lokal“.
-- [ ] 3.5 Test, dass kein Token im Klartext in DB, Log-Datei oder Absturzbericht landet und die Oberfläche nur Status und E-Mail erhält. Prüfen: Unit-Test analog zu `src/main/secrets.test.ts`, Telemetrie-Scrubbing-Test um Token-Muster ergänzt.
+- [x] 3.1 `loopbackLogin` reicht alle Callback-Parameter an `exchange` weiter und erhält einen einstellbaren Callback-Pfad (`/auth/callback` für OpenAI); Google und Notion bleiben unverändert. Prüfen: bestehende Tests in `src/main/google/oauth.test.ts` und `src/main/notion/auth.test.ts` grün, neuer Test für zusätzliche Parameter.
+- [x] 3.2 Simulierter OpenAI-Anmeldeserver für Tests (Autorisierung mit Rückgabe von `client_id`, Token, Erneuerung mit rotierendem Token, Widerruf). Prüfen: Server startet in einem Unit-Test und beantwortet einen vollständigen Ablauf.
+- [x] 3.3 `src/main/ai/chatgpt-auth.ts`: Anmeldung mit PKCE, Installationskennung, Prüfung des ID-Tokens gegen OpenAIs JWKS und des Scopes `chatgpt.tokens.use.direct`, Ablage als `chatgpt-session` in `safeStorage`. Prüfen: Unit-Tests für Erfolg, Abbruch, fehlende Abo-Freigabe, Kein-Schlüsselbund, gleiche Installationskennung bei erneuter Anmeldung.
+- [x] 3.4 Erneuerung mit gemeinsamem Promise und endgültige vs. vorübergehende Fehler; Abmelden mit Widerruf und lokalem Löschen auch bei Netzwerkfehler. Prüfen: Unit-Tests „zwei Anfragen → eine Erneuerung“, „`invalid_grant` löscht Token“, „Netzwerkfehler behält Token“, „Widerruf nicht erreichbar löscht lokal“.
+- [x] 3.5 Test, dass kein Token im Klartext in DB, Log-Datei oder Absturzbericht landet und die Oberfläche nur Status und E-Mail erhält. Prüfen: Unit-Test analog zu `src/main/secrets.test.ts`, Telemetrie-Scrubbing-Test um Token-Muster ergänzt.
 
 ## 4. Anbieter `chatgpt`
 

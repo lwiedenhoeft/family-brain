@@ -46,6 +46,9 @@ export function reportLlmError(error: unknown): LlmErrorKind {
       `LLM call failed with ${reason
         .replace(/\s+/g, ' ')
         .replace(/([?&]key=)[^&\s"]+/gi, '$1***')
+        // ChatGPT sign-in: access tokens and ID tokens must not end up in a mailed log either.
+        .replace(/(Bearer\s+)[^\s"',]+/gi, '$1***')
+        .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '***')
         .slice(0, 500)}`
     )
   }
