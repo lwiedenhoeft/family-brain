@@ -17,7 +17,9 @@ test.afterAll(async () => {
 
 test('opens with German title and dashboard', async () => {
   await expect(page).toHaveTitle('Family Brain')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboard')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    /^(Gute Nacht|Guten Morgen|Hallo|Guten Abend), /
+  )
   await expect(page.locator('html')).toHaveAttribute('lang', 'de')
 })
 
@@ -42,7 +44,22 @@ test('bridge exposes exactly the contracted functions', async () => {
     return { top: Object.keys(api).sort(), mobile: Object.keys(api.mobile).sort() }
   })
   expect(shape).toEqual({
-    top: ['actions', 'backup', 'briefing', 'calendar', 'chat', 'dataFolderWarning', 'llm', 'mobile', 'settings', 'support', 'tasks', 'vault', 'version', 'voice'],
+    top: [
+      'actions',
+      'backup',
+      'briefing',
+      'calendar',
+      'chat',
+      'dataFolderWarning',
+      'llm',
+      'mobile',
+      'settings',
+      'support',
+      'tasks',
+      'vault',
+      'version',
+      'voice'
+    ],
     mobile: ['dismissNotices', 'repair', 'setup', 'status', 'stop', 'syncIfStale', 'syncNow']
   })
 })
@@ -66,9 +83,13 @@ test('network from renderer is blocked by CSP', async () => {
   const violation = await page.evaluate(
     () =>
       new Promise<{ directive: string; blocked: string }>((resolve) => {
-        document.addEventListener('securitypolicyviolation', (e) => resolve({ directive: e.effectiveDirective, blocked: e.blockedURI }), {
-          once: true
-        })
+        document.addEventListener(
+          'securitypolicyviolation',
+          (e) => resolve({ directive: e.effectiveDirective, blocked: e.blockedURI }),
+          {
+            once: true
+          }
+        )
         void fetch('https://example.org/probe').catch(() => undefined)
       })
   )
@@ -118,5 +139,7 @@ test('external https links need confirmation; cancel opens nothing', async () =>
   await expect
     .poll(() => app.evaluate(() => (globalThis as unknown as { asked: string[] }).asked))
     .toEqual(['example.org'])
-  expect(await app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)).toEqual([])
+  expect(await app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)).toEqual(
+    []
+  )
 })

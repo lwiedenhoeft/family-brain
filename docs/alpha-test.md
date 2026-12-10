@@ -26,15 +26,17 @@ Bitte laut denken: Was erwarten Sie, was passiert stattdessen? Alles, was verwir
 | 1 | Einrichtung durchlaufen. Den Kalender-Schritt mit „Später“ überspringen. | |
 | 2 | „Kennenlernen“: mindestens ein Modul durchsprechen (z. B. Familie, Wochenablauf). | |
 | 3 | In Einstellungen die Namen der beiden Elternteile eintragen. | |
-| 4 | Drei echte Aufgaben für diese Woche anlegen, verschiedenen Personen zuordnen, eine davon wöchentlich wiederholen. | |
+| 4 | Auf dem Dashboard unter „Was steht an?“ drei Aufgaben für diese Woche eintippen oder einsprechen, eine davon wöchentlich. | |
 | 5 | Im Chat eine Aufgabe in eigenen Worten anlegen lassen („Erinner mich, Freitag Turnbeutel zu waschen“). | |
-| 6 | Im Chat etwas merken lassen („Merk dir: …“) und später danach fragen. | |
+| 6 | Im Chat etwas merken lassen („Merk dir: …“). Landet es im Wissen (nicht bei den Aufgaben)? Später danach fragen. | |
 | 7 | Ein Foto oder PDF (z. B. Elternbrief) im Chat hochladen und fragen, was zu tun ist. | |
 | 8 | Unter „Wissen“ die gemerkte Notiz finden und ändern. | |
 | 9 | Auf dem Dashboard eine Aufgabe abhaken. Erscheint die wiederkehrende Aufgabe wieder? | |
 | 10 | „Wochenbriefing jetzt erstellen“ und lesen. Hilfreich? | |
-| 11 | Spracheingabe (Mikrofon im Chat) ausprobieren. | |
+| 11 | Spracheingabe (Mikrofon im Chat oder auf dem Dashboard) ausprobieren. Mit Anthropic: Ist der Hinweis verständlich? | |
 | 12 | Ein Backup erstellen (Einstellungen). | |
+
+Zweiter Durchgang (nach Alpha-Test 1): Einrichtung einmal mit Gemini versuchen; klappt der Key-Test nicht, in Einstellungen → „Log kopieren“ und den Fund ohne Key melden.
 
 ## Abschlussfragen
 

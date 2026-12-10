@@ -1,18 +1,27 @@
+import { Button } from '@renderer/components/ui/button'
+import { Input } from '@renderer/components/ui/input'
 import { useFocusSync } from '@renderer/lib/use-focus-sync'
+import { Send } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { Settings } from '../../../shared/settings'
 import type { DueBuckets } from '../../../shared/tasks'
 import { TaskList } from './task-list'
 import { WeekView } from './week-view'
 import { BriefingCard } from './briefing-card'
+import { MicButton, VoiceHint } from './mic-button'
 
 export function Dashboard({
   settings,
-  onOpenSettings
+  onOpenSettings,
+  onAsk
 }: {
   settings: Settings
   onOpenSettings: () => void
+  /** Hands the text to the chat, which handles it under the usual approval rules. */
+  onAsk: (text: string) => void
 }): React.JSX.Element {
+  const [ask, setAsk] = useState('')
+  const [voiceError, setVoiceError] = useState<string | null>(null)
   const [buckets, setBuckets] = useState<DueBuckets>({ overdue: [], today: [] })
   const refresh = useCallback(async () => setBuckets(await window.api.tasks.dueBuckets()), [])
   useEffect(() => void refresh(), [refresh])
@@ -25,6 +34,42 @@ export function Dashboard({
 
   return (
     <div className="grid max-w-4xl gap-6 md:grid-cols-2">
+      <form
+        className="space-y-2 panel p-5 md:col-span-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (ask.trim()) onAsk(ask.trim())
+        }}
+      >
+        <label htmlFor="dashboard-ask" className="font-medium">
+          Was steht an?
+        </label>
+        <div className="flex gap-2">
+          <Input
+            id="dashboard-ask"
+            placeholder="z. B. „Freitag Turnbeutel waschen“ oder „Merk dir: Lena hat Schuhgröße 32“"
+            value={ask}
+            onChange={(e) => setAsk(e.target.value)}
+          />
+          <MicButton
+            provider={settings.provider}
+            onText={(t) => {
+              setVoiceError(null)
+              setAsk((cur) => (cur ? `${cur} ${t}` : t))
+            }}
+            onError={setVoiceError}
+          />
+          <Button type="submit" aria-label="An Family Brain senden" disabled={!ask.trim()}>
+            <Send />
+          </Button>
+        </div>
+        {voiceError && (
+          <p role="alert" className="text-sm text-destructive">
+            {voiceError}
+          </p>
+        )}
+        <VoiceHint provider={settings.provider} onOpenSettings={onOpenSettings} />
+      </form>
       <div className="md:col-span-2">
         <BriefingCard onOpenSettings={onOpenSettings} />
       </div>
@@ -42,7 +87,7 @@ export function Dashboard({
             onComplete={complete}
           />
         ) : (
-          <p className="text-sm text-muted-foreground">Nichts überfällig.</p>
+          <p className="text-sm text-muted-foreground">Nichts überfällig. Gut gemacht!</p>
         )}
       </section>
       <section className="space-y-3 panel p-5">
@@ -55,7 +100,9 @@ export function Dashboard({
             onComplete={complete}
           />
         ) : (
-          <p className="text-sm text-muted-foreground">Heute steht nichts an.</p>
+          <p className="text-sm text-muted-foreground">
+            Heute steht nichts an. Oben einfach eintragen, was ansteht.
+          </p>
         )}
       </section>
     </div>

@@ -17,7 +17,11 @@ test.each([
   [403, '', 'invalid-key'],
   [400, '{"error":{"details":[{"reason":"API_KEY_INVALID"}]}}', 'invalid-key'],
   [429, '', 'quota'],
-  [400, '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}', 'quota'],
+  [
+    400,
+    '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}',
+    'quota'
+  ],
   [503, '', 'unavailable'],
   [404, 'model not found', 'unknown']
 ])('status %s → %s', (status, body, expected) => {
@@ -42,8 +46,13 @@ test('only reportLlmError logs, once, on one line and without key parameters', (
   expect(warn).not.toHaveBeenCalled()
   expect(reportLlmError(error)).toBe('unknown')
   expect(warn).toHaveBeenCalledTimes(1)
-  expect(warn.mock.calls[0]![0]).toBe('LLM call failed with 404: Not found at https://api/x?key=***&alt=sse')
+  expect(warn.mock.calls[0]![0]).toBe(
+    'LLM call failed with 404: Not found at https://api/x?key=***&alt=sse'
+  )
+  const info = vi.spyOn(log, 'info').mockImplementation(() => {})
   expect(reportLlmError(apiError(429))).toBe('quota')
   expect(warn).toHaveBeenCalledTimes(1)
+  expect(info).toHaveBeenCalledWith('LLM call failed: quota')
   warn.mockRestore()
+  info.mockRestore()
 })
