@@ -55,7 +55,7 @@ Das System vereint die Stärken von *Kinhold*, *OpenFamily*, *FamilyHub* und *ch
 * **UI & Styling:** **Tailwind CSS** + **shadcn/ui**.
 * **KI-Layer (Multi-Provider & Modell-Routing):** **Vercel AI SDK** (`ai` + `@ai-sdk/google`, `@ai-sdk/openai`, `@ai-sdk/anthropic`) im Main-Prozess.
   * Einheitliche Schnittstelle für Chat, Streaming, Multimodalität (Fotos/PDFs, Audio) und Tool-Calling.
-  * **Bring-your-own-Key:** Die Familie hinterlegt ihren eigenen API-Key. **Standard und Empfehlung: Gemini** (Google-AI-Studio-Key kostenlos, in 2 Minuten erstellt, Google-Konto ist ohnehin vorhanden). OpenAI und Anthropic wählbar.
+  * **Bring-your-own-Key oder ChatGPT-Abo:** Die Familie hinterlegt ihren eigenen API-Key. **Standard und Empfehlung: Gemini** (Google-AI-Studio-Key kostenlos, in 2 Minuten erstellt, Google-Konto ist ohnehin vorhanden). OpenAI und Anthropic wählbar. Familien mit ChatGPT Plus oder Pro können sich stattdessen mit ihrem ChatGPT-Konto anmelden („Sign in with ChatGPT“, für lokale Open-Source-Apps von OpenAI freigegeben); dann ohne Key und ohne Spracheingabe. Claude- und Google-AI-Abos lassen die Anbieter in fremden Apps nicht zu.
   * **Konfigurierbares Modell-Routing:**
     * *Fast-Tier (Chat, Extraktion, Routing):* z. B. Gemini Flash, GPT-5-mini oder Claude Haiku.
     * *Reasoning-Tier (Wochen-Briefing, Ramp-up-Auswertung):* z. B. Gemini Pro, GPT-5 oder Claude Sonnet.

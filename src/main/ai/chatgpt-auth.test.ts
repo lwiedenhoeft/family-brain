@@ -6,7 +6,13 @@ import { openDatabase } from '../db'
 import { createSecretStore } from '../secrets'
 import { afterEach, expect, test } from 'vitest'
 import { memorySecrets } from '../test/memory-secrets'
-import { ChatGptSignedOutError, ChatGptUnavailableError, createChatGptAuth, verifyIdToken } from './chatgpt-auth'
+import {
+  ChatGptSignedOutError,
+  ChatGptUnavailableError,
+  createChatGptAuth,
+  verifyIdToken,
+  type ChatGptAuth
+} from './chatgpt-auth'
 import { startFakeOpenAi, type FakeOpenAi } from './fake-openai'
 
 let fake: FakeOpenAi
@@ -20,7 +26,14 @@ const browser = async (url: string): Promise<void> => {
   await fetch(r.headers.get('location')!)
 }
 
-async function setup(behavior: Parameters<typeof startFakeOpenAi>[0] = {}, encryption = true) {
+async function setup(
+  behavior: Parameters<typeof startFakeOpenAi>[0] = {},
+  encryption = true
+): Promise<{
+  secrets: ReturnType<typeof memorySecrets>
+  auth: ChatGptAuth
+  advance: (ms: number) => number
+}> {
   fake = await startFakeOpenAi(behavior)
   const secrets = memorySecrets(encryption)
   let now = Date.now()
@@ -36,8 +49,12 @@ test('sign-in stores an encrypted session and reports only status and email', as
   const authorize = new URL(urls.at(-1)!)
   expect(authorize.searchParams.get('client_id')).toBe('dynamic_agent_client')
   expect(authorize.searchParams.get('agent_name_hint')).toBe('Family Brain')
-  expect(authorize.searchParams.get('redirect_uri')).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/)
-  expect(authorize.searchParams.get('scope')).toBe('openid profile email offline_access resource.invoke chatgpt.tokens.use.direct')
+  expect(authorize.searchParams.get('redirect_uri')).toMatch(
+    /^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/
+  )
+  expect(authorize.searchParams.get('scope')).toBe(
+    'openid profile email offline_access resource.invoke chatgpt.tokens.use.direct'
+  )
   expect(authorize.searchParams.get('code_challenge_method')).toBe('S256')
 })
 
@@ -135,11 +152,20 @@ test('id token checks: signature, issuer, audience, nonce and expiry', () => {
     const p = Buffer.from(JSON.stringify(payload)).toString('base64url')
     return `${h}.${p}.${createSign('RSA-SHA256').update(`${h}.${p}`).sign(key).toString('base64url')}`
   }
-  const good = { iss: 'https://auth.openai.com', aud: ['oaiapp_1'], nonce: 'n', exp: now / 1000 + 60, sub: 'u', email: 'a@b.c' }
+  const good = {
+    iss: 'https://auth.openai.com',
+    aud: ['oaiapp_1'],
+    nonce: 'n',
+    exp: now / 1000 + 60,
+    sub: 'u',
+    email: 'a@b.c'
+  }
   const expected = { issuer: 'https://auth.openai.com', clientId: 'oaiapp_1', nonce: 'n', now }
   expect(verifyIdToken(sign(good), jwks, expected)).toMatchObject({ sub: 'u', email: 'a@b.c' })
   expect(verifyIdToken(sign(good, other.privateKey), jwks, expected)).toBeUndefined()
-  expect(verifyIdToken(sign({ ...good, iss: 'https://evil.example' }), jwks, expected)).toBeUndefined()
+  expect(
+    verifyIdToken(sign({ ...good, iss: 'https://evil.example' }), jwks, expected)
+  ).toBeUndefined()
   expect(verifyIdToken(sign({ ...good, aud: ['oaiapp_2'] }), jwks, expected)).toBeUndefined()
   expect(verifyIdToken(sign({ ...good, nonce: 'x' }), jwks, expected)).toBeUndefined()
   expect(verifyIdToken(sign({ ...good, exp: now / 1000 - 1 }), jwks, expected)).toBeUndefined()
@@ -150,7 +176,11 @@ test('no token reaches the database file in plain text', async () => {
   fake = await startFakeOpenAi()
   const dir = mkdtempSync(join(tmpdir(), 'fb-chatgpt-'))
   const file = join(dir, 'family-brain.db')
-  const opened = await openDatabase({ file, migrationsFolder: join(__dirname, '../../../drizzle'), backupDir: join(dir, 'b') })
+  const opened = await openDatabase({
+    file,
+    migrationsFolder: join(__dirname, '../../../drizzle'),
+    backupDir: join(dir, 'b')
+  })
   // XOR "encryption" is enough to prove the plaintext never reaches the file.
   const secrets = createSecretStore(
     opened.db,
@@ -167,5 +197,6 @@ test('no token reaches the database file in plain text', async () => {
   const session = JSON.parse(secrets.get('chatgpt-session')!) as Record<string, string>
   opened.sqlite.close()
   const bytes = readFileSync(file)
-  for (const value of [session.accessToken, session.refreshToken, session.clientId, session.email]) expect(bytes.includes(value)).toBe(false)
+  for (const value of [session.accessToken, session.refreshToken, session.clientId, session.email])
+    expect(bytes.includes(value)).toBe(false)
 })

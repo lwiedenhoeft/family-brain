@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, test } from 'vitest'
 import { openDatabase, type OpenResult } from '../db'
 import { createSettingsStore } from '../settings'
 import { memorySecrets } from '../test/memory-secrets'
-import { createChatGptAuth } from './chatgpt-auth'
+import { createChatGptAuth, type ChatGptAuth } from './chatgpt-auth'
 import { completeText } from './complete'
 import { startFakeOpenAi, type FakeOpenAi } from './fake-openai'
 import { createChatGptModel, createLlm, keyName } from './index'
@@ -15,7 +15,11 @@ let fake: FakeOpenAi
 let opened: OpenResult
 beforeEach(async () => {
   const dir = mkdtempSync(join(tmpdir(), 'fb-chatgpt-provider-'))
-  opened = await openDatabase({ file: join(dir, 'db'), migrationsFolder: join(__dirname, '../../../drizzle'), backupDir: join(dir, 'b') })
+  opened = await openDatabase({
+    file: join(dir, 'db'),
+    migrationsFolder: join(__dirname, '../../../drizzle'),
+    backupDir: join(dir, 'b')
+  })
   return () => opened.sqlite.close()
 })
 afterEach(() => fake?.close())
@@ -25,12 +29,20 @@ const browser = async (url: string): Promise<void> => {
   await fetch(r.headers.get('location')!)
 }
 
-async function setup(behavior: Parameters<typeof startFakeOpenAi>[0] = {}) {
+async function setup(behavior: Parameters<typeof startFakeOpenAi>[0] = {}): Promise<{
+  secrets: ReturnType<typeof memorySecrets>
+  settings: ReturnType<typeof createSettingsStore>
+  auth: ChatGptAuth
+  llm: ReturnType<typeof createLlm>
+}> {
   fake = await startFakeOpenAi(behavior)
   const secrets = memorySecrets()
   const settings = createSettingsStore(opened.db)
   const auth = createChatGptAuth({ secrets, authOrigin: fake.origin })
-  const llm = createLlm(settings, secrets, undefined, undefined, { auth, baseURL: `${fake.origin}/v1` })
+  const llm = createLlm(settings, secrets, undefined, undefined, {
+    auth,
+    baseURL: `${fake.origin}/v1`
+  })
   return { secrets, settings, auth, llm }
 }
 
@@ -42,13 +54,28 @@ test('requests use the plan route shape: store false, streaming, no system item,
     model,
     system: 'Du bist ein Familienassistent.',
     prompt: 'Hallo',
-    tools: { aufgabe_anlegen: tool({ description: 'Aufgabe', inputSchema: jsonSchema({ type: 'object', properties: { titel: { type: 'string' } } }) }) },
+    tools: {
+      aufgabe_anlegen: tool({
+        description: 'Aufgabe',
+        inputSchema: jsonSchema({ type: 'object', properties: { titel: { type: 'string' } } })
+      })
+    },
     maxRetries: 0
   })
   expect(text).toBe('Antwort über das ChatGPT-Abo.')
   const body = fake.responsesBodies[0]!
   expect(body).toMatchObject({ store: false, stream: true, model: 'gpt-6.2-sol' })
-  for (const field of ['max_output_tokens', 'temperature', 'top_p', 'metadata', 'user', 'previous_response_id', 'truncation', 'safety_identifier']) expect(body).not.toHaveProperty(field)
+  for (const field of [
+    'max_output_tokens',
+    'temperature',
+    'top_p',
+    'metadata',
+    'user',
+    'previous_response_id',
+    'truncation',
+    'safety_identifier'
+  ])
+    expect(body).not.toHaveProperty(field)
   expect((body.input as { role?: string }[]).some((i) => i.role === 'system')).toBe(false)
 })
 
@@ -58,9 +85,13 @@ test('account identifiers never reach the model request', async () => {
   fake.responsesBodies.length = 0
   await completeText({ model: llm.getModel('fast'), prompt: 'Was steht an?', maxRetries: 0 })
   const sent = JSON.stringify(fake.responsesBodies)
-  const reg = JSON.parse(secrets.get('chatgpt-registration')!) as { hostId: string; clientId: string }
+  const reg = JSON.parse(secrets.get('chatgpt-registration')!) as {
+    hostId: string
+    clientId: string
+  }
   expect(auth.status()).toEqual({ connected: true, email: 'eltern@example.org' })
-  for (const id of ['eltern@example.org', reg.hostId, reg.clientId, 'user-123']) expect(sent).not.toContain(id)
+  for (const id of ['eltern@example.org', reg.hostId, reg.clientId, 'user-123'])
+    expect(sent).not.toContain(id)
 })
 
 test('sign-in activates the plan only after a successful test call', async () => {
@@ -72,7 +103,9 @@ test('sign-in activates the plan only after a successful test call', async () =>
 })
 
 test('a free account is not activated and its sign-in is dropped', async () => {
-  const { llm, settings, auth } = await setup({ responsesError: 'subscription_sharing_user_not_eligible' })
+  const { llm, settings, auth } = await setup({
+    responsesError: 'subscription_sharing_user_not_eligible'
+  })
   expect(await llm.chatgptSignIn(browser)).toEqual({ ok: false, reason: 'not-eligible' })
   expect(settings.getAll().provider).toBe('gemini')
   expect(auth.status()).toEqual({ connected: false })

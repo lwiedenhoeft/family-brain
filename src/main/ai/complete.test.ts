@@ -29,13 +29,24 @@ test('returns the text of a streaming model', async () => {
 })
 
 test('rethrows the provider error from the stream, not a generic no-output error', async () => {
-  const error = new APICallError({ message: 'limit', url: 'u', requestBodyValues: {}, statusCode: 400, data: { error: { code: 'subscription_sharing_usage_limit_exceeded' } } })
+  const error = new APICallError({
+    message: 'limit',
+    url: 'u',
+    requestBodyValues: {},
+    statusCode: 400,
+    data: { error: { code: 'subscription_sharing_usage_limit_exceeded' } }
+  })
   const model = streamOnly([{ type: 'error', error }])
   await expect(completeText({ model, prompt: 'p', maxRetries: 0 })).rejects.toBe(error)
 })
 
 test('rethrows when the request itself fails', async () => {
-  const error = new APICallError({ message: 'down', url: 'u', requestBodyValues: {}, statusCode: 503 })
+  const error = new APICallError({
+    message: 'down',
+    url: 'u',
+    requestBodyValues: {},
+    statusCode: 503
+  })
   const model = new MockLanguageModelV4({
     doStream: async () => {
       throw error

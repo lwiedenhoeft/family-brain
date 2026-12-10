@@ -70,7 +70,7 @@ test('bearer and JWT-looking tokens never reach the log', () => {
 })
 
 // ChatGPT plan errors arrive as an in-stream error event; the SDK reports them with status 400 and the code in `data`.
-const planError = (code: string, param: string | null = null, statusCode = 400) =>
+const planError = (code: string, param: string | null = null, statusCode = 400): APICallError =>
   new APICallError({ message: code, url: 'https://api.openai.com/v1/responses', requestBodyValues: {}, statusCode, data: { type: 'error', error: { type: 'invalid_request_error', code, message: code, param } } })
 
 test.each([

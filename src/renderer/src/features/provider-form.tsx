@@ -5,14 +5,20 @@ import { RadioGroup, RadioGroupItem } from '@renderer/components/ui/radio-group'
 import { CheckCircle2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { KeyTestResult, Provider } from '../../../shared/settings'
+import { ChatGptConnect } from './chatgpt-connect'
 import { LlmErrorNotice } from './llm-error'
 
 const PROVIDERS: {
   id: Provider
   name: string
   recommended?: boolean
+  /** Shown next to the name in the choice list. */
+  note?: string
   steps: string[]
-  url: string
+  /** Key page; absent for the ChatGPT plan, which signs in instead. */
+  url?: string
+  /** Shown when the provider has no voice input. */
+  noVoice?: string
 }[] = [
   {
     id: 'gemini',
@@ -43,7 +49,20 @@ const PROVIDERS: {
       'In der Anthropic Console anmelden.',
       '„Create Key“ wählen.',
       'Den Schlüssel kopieren und unten einfügen. Die Nutzung ist kostenpflichtig.'
-    ]
+    ],
+    noVoice: 'Hinweis: Mit Anthropic gibt es keine Spracheingabe. Dafür OpenAI oder Gemini wählen.'
+  },
+  {
+    id: 'chatgpt',
+    name: 'ChatGPT-Abo',
+    note: 'für ChatGPT Plus oder Pro, kein Key nötig',
+    steps: [
+      '„Mit ChatGPT anmelden“ wählen. Ihr Browser öffnet sich.',
+      'Mit Ihrem ChatGPT-Konto anmelden und der Nutzung durch Family Brain zustimmen.',
+      'Zurück zu Family Brain wechseln. Nötig ist ChatGPT Plus oder Pro; die Nutzung zählt zum Kontingent Ihres Abos.'
+    ],
+    noVoice:
+      'Hinweis: Spracheingabe ist mit dem ChatGPT-Abo nicht verfügbar. Dafür OpenAI oder Gemini wählen.'
   }
 ]
 
@@ -64,6 +83,7 @@ export function ProviderForm({ provider, onChange, onOpenSettings }: Props): Rea
     let current = true
     setResult(null)
     setHasKey(false)
+    if (provider === 'chatgpt') return
     void window.api.llm.hasKey(provider).then((stored) => current && setHasKey(stored))
     return () => {
       current = false
@@ -109,53 +129,62 @@ export function ProviderForm({ provider, onChange, onOpenSettings }: Props): Rea
               {p.recommended && (
                 <span className="rounded bg-secondary px-1.5 py-0.5 text-xs">Empfohlen</span>
               )}
+              {p.note && <span className="text-xs text-muted-foreground">({p.note})</span>}
             </Label>
           </div>
         ))}
       </RadioGroup>
 
       <div className="space-y-2 panel p-5">
-        <p className="font-medium">So bekommen Sie einen Key für {info.name}:</p>
+        <p className="font-medium">
+          {info.url
+            ? `So bekommen Sie einen Key für ${info.name}:`
+            : 'So melden Sie sich mit Ihrem ChatGPT-Abo an:'}
+        </p>
         <ol className="list-decimal space-y-1 pl-5 text-sm">
           {info.steps.map((s) => (
             <li key={s}>{s}</li>
           ))}
         </ol>
-        <a href={info.url} target="_blank" rel="noreferrer" className="text-sm underline">
-          Key-Seite von {info.name} öffnen
-        </a>
-        {provider === 'anthropic' && (
-          <p className="text-sm text-muted-foreground">
-            Hinweis: Mit Anthropic gibt es keine Spracheingabe. Dafür OpenAI oder Gemini wählen.
-          </p>
+        {info.url && (
+          <a href={info.url} target="_blank" rel="noreferrer" className="text-sm underline">
+            Key-Seite von {info.name} öffnen
+          </a>
         )}
+        {info.noVoice && <p className="text-sm text-muted-foreground">{info.noVoice}</p>}
       </div>
 
-      {hasKey && (
-        <p className="flex items-center gap-2 text-sm" data-testid="key-status">
-          <CheckCircle2 className="size-4" /> Key gespeichert
-        </p>
-      )}
+      {provider === 'chatgpt' ? (
+        <ChatGptConnect key={provider} onReady={(ready) => onChange('chatgpt', ready)} />
+      ) : (
+        <>
+          {hasKey && (
+            <p className="flex items-center gap-2 text-sm" data-testid="key-status">
+              <CheckCircle2 className="size-4" /> Key gespeichert
+            </p>
+          )}
 
-      <div className="space-y-2">
-        <Label htmlFor="api-key">{hasKey ? 'Neuen Key eingeben (optional)' : 'API-Key'}</Label>
-        <div className="flex gap-2">
-          <Input
-            id="api-key"
-            type="password"
-            autoComplete="off"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-          />
-          <Button onClick={test} disabled={!apiKey.trim() || testing}>
-            {testing ? 'Wird geprüft …' : 'Key testen'}
-          </Button>
-        </div>
-      </div>
+          <div className="space-y-2">
+            <Label htmlFor="api-key">{hasKey ? 'Neuen Key eingeben (optional)' : 'API-Key'}</Label>
+            <div className="flex gap-2">
+              <Input
+                id="api-key"
+                type="password"
+                autoComplete="off"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+              />
+              <Button onClick={test} disabled={!apiKey.trim() || testing}>
+                {testing ? 'Wird geprüft …' : 'Key testen'}
+              </Button>
+            </div>
+          </div>
 
-      {result?.ok && <p role="status">Key funktioniert und wurde sicher gespeichert.</p>}
-      {result && !result.ok && (
-        <LlmErrorNotice reason={result.reason} onOpenSettings={onOpenSettings} />
+          {result?.ok && <p role="status">Key funktioniert und wurde sicher gespeichert.</p>}
+          {result && !result.ok && (
+            <LlmErrorNotice reason={result.reason} onOpenSettings={onOpenSettings} />
+          )}
+        </>
       )}
     </div>
   )

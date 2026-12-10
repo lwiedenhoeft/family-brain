@@ -2,7 +2,13 @@ import { expect, test } from 'vitest'
 import { loopbackLogin } from './oauth-loopback'
 
 // Plays the browser: follows the redirect URI the flow handed to the provider.
-const browser = (query: (state: string) => string, path?: string) => {
+interface FakeBrowser {
+  start: (redirectUri: string, state: string) => Promise<string>
+  openBrowser: (url: string) => Promise<void>
+  readonly redirect: string
+}
+
+const browser = (query: (state: string) => string): FakeBrowser => {
   let redirect = ''
   return {
     start: async (redirectUri: string, state: string) => {
@@ -12,8 +18,7 @@ const browser = (query: (state: string) => string, path?: string) => {
     openBrowser: async (url: string) => void (await fetch(url)),
     get redirect() {
       return redirect
-    },
-    path
+    }
   }
 }
 
@@ -29,14 +34,25 @@ test('custom callback path and all callback parameters reach exchange', async ()
   const r = await loopbackLogin({
     ...b,
     callbackPath: '/auth/callback',
-    exchange: async (code, _uri, params) => ({ code, clientId: params.get('client_id'), scope: params.get('scope') })
+    exchange: async (code, _uri, params) => ({
+      code,
+      clientId: params.get('client_id'),
+      scope: params.get('scope')
+    })
   })
   expect(b.redirect).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/auth\/callback$/)
-  expect(r).toEqual({ ok: true, value: { code: 'c2', clientId: 'oaiapp_1', scope: 'openid email' } })
+  expect(r).toEqual({
+    ok: true,
+    value: { code: 'c2', clientId: 'oaiapp_1', scope: 'openid email' }
+  })
 })
 
 test('access_denied without a code is a cancellation', async () => {
   const b = browser((s) => `error=access_denied&state=${s}`)
-  const r = await loopbackLogin({ ...b, callbackPath: '/auth/callback', exchange: async () => 'never' })
+  const r = await loopbackLogin({
+    ...b,
+    callbackPath: '/auth/callback',
+    exchange: async () => 'never'
+  })
   expect(r).toEqual({ ok: false, reason: 'cancelled' })
 })

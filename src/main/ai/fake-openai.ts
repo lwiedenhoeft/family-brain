@@ -39,20 +39,41 @@ const readBody = (req: IncomingMessage): Promise<string> =>
  * Stand-in for auth.openai.com and api.openai.com: authorization (consent is immediate), token,
  * refresh with rotating tokens, revocation, JWKS and a streaming /v1/responses. Unit and E2E tests only.
  */
-export async function startFakeOpenAi(initial: Partial<FakeOpenAiBehavior> = {}): Promise<FakeOpenAi> {
+export async function startFakeOpenAi(
+  initial: Partial<FakeOpenAiBehavior> = {}
+): Promise<FakeOpenAi> {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
   const kid = 'fake-key'
   const jwk = { ...publicKey.export({ format: 'jwk' }), kid, alg: 'RS256', use: 'sig' }
-  const behavior: FakeOpenAiBehavior = { deny: false, withoutPlanScope: false, expiresIn: 3600, ...initial }
+  const behavior: FakeOpenAiBehavior = {
+    deny: false,
+    withoutPlanScope: false,
+    expiresIn: 3600,
+    ...initial
+  }
   const codes = new Map<string, { clientId: string; nonce: string; scope: string }>()
   const refreshTokens = new Map<string, string>()
-  const state: Omit<FakeOpenAi, 'close' | 'origin' | 'behavior'> = { responsesBodies: [], refreshCount: 0, revoked: [] }
+  const state: Omit<FakeOpenAi, 'close' | 'origin' | 'behavior'> = {
+    responsesBodies: [],
+    refreshCount: 0,
+    revoked: []
+  }
   let origin = ''
 
   const idToken = (clientId: string, nonce: string): string => {
     const header = b64url(JSON.stringify({ alg: 'RS256', kid, typ: 'JWT' }))
     const now = Math.floor(Date.now() / 1000)
-    const payload = b64url(JSON.stringify({ iss: origin, aud: [clientId], sub: 'user-123', email: 'eltern@example.org', nonce, iat: now, exp: now + 3600 }))
+    const payload = b64url(
+      JSON.stringify({
+        iss: origin,
+        aud: [clientId],
+        sub: 'user-123',
+        email: 'eltern@example.org',
+        nonce,
+        iat: now,
+        exp: now + 3600
+      })
+    )
     const sig = createSign('RSA-SHA256').update(`${header}.${payload}`).sign(privateKey)
     return `${header}.${payload}.${b64url(sig)}`
   }
@@ -60,12 +81,20 @@ export async function startFakeOpenAi(initial: Partial<FakeOpenAiBehavior> = {})
   const issue = (clientId: string, nonce: string, scope: string): object => {
     const refresh = `rt-${randomUUID()}`
     refreshTokens.set(refresh, clientId)
-    return { access_token: `at-${randomUUID()}`, refresh_token: refresh, id_token: idToken(clientId, nonce), token_type: 'Bearer', expires_in: behavior.expiresIn, scope }
+    return {
+      access_token: `at-${randomUUID()}`,
+      refresh_token: refresh,
+      id_token: idToken(clientId, nonce),
+      token_type: 'Bearer',
+      expires_in: behavior.expiresIn,
+      scope
+    }
   }
 
   const server: Server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', origin)
-    const json = (status: number, body: unknown): void => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
+    const json = (status: number, body: unknown): void =>
+      void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body))
 
     if (req.method === 'GET' && url.pathname === '/api/accounts/authorize') {
       const p = url.searchParams
@@ -75,7 +104,9 @@ export async function startFakeOpenAi(initial: Partial<FakeOpenAiBehavior> = {})
       else {
         const dynamic = p.get('client_id') === 'dynamic_agent_client'
         const clientId = dynamic ? `oaiapp_${randomUUID().slice(0, 8)}` : (p.get('client_id') ?? '')
-        const scope = behavior.withoutPlanScope ? 'email openid profile' : 'chatgpt.tokens.use.direct email offline_access openid profile resource.invoke'
+        const scope = behavior.withoutPlanScope
+          ? 'email openid profile'
+          : 'chatgpt.tokens.use.direct email offline_access openid profile resource.invoke'
         const code = `code-${randomUUID()}`
         codes.set(code, { clientId, nonce: p.get('nonce') ?? '', scope })
         redirect.searchParams.set('code', code)
@@ -100,8 +131,16 @@ export async function startFakeOpenAi(initial: Partial<FakeOpenAiBehavior> = {})
         const clientId = refreshTokens.get(old)
         // Rotation: a used refresh token is spent.
         refreshTokens.delete(old)
-        if (!clientId || clientId !== p.get('client_id')) return json(400, { error: 'invalid_grant' })
-        return json(200, issue(clientId, '', 'chatgpt.tokens.use.direct email offline_access openid profile resource.invoke'))
+        if (!clientId || clientId !== p.get('client_id'))
+          return json(400, { error: 'invalid_grant' })
+        return json(
+          200,
+          issue(
+            clientId,
+            '',
+            'chatgpt.tokens.use.direct email offline_access openid profile resource.invoke'
+          )
+        )
       }
       return json(400, { error: 'unsupported_grant_type' })
     }
@@ -113,7 +152,8 @@ export async function startFakeOpenAi(initial: Partial<FakeOpenAiBehavior> = {})
       return void res.writeHead(200).end()
     }
 
-    if (req.method === 'GET' && url.pathname === '/.well-known/jwks.json') return json(200, { keys: [jwk] })
+    if (req.method === 'GET' && url.pathname === '/.well-known/jwks.json')
+      return json(200, { keys: [jwk] })
 
     if (req.method === 'POST' && url.pathname === '/v1/responses') {
       const body = JSON.parse(await readBody(req)) as Record<string, unknown>
@@ -121,28 +161,79 @@ export async function startFakeOpenAi(initial: Partial<FakeOpenAiBehavior> = {})
       if (body.store !== false) return json(400, { detail: 'Store must be set to false' })
       if (body.stream !== true) return json(400, { detail: 'Stream must be set to true' })
       res.writeHead(200, { 'content-type': 'text/event-stream' })
-      const send = (event: Record<string, unknown>): boolean => res.write(`data: ${JSON.stringify(event)}\n\n`)
+      const send = (event: Record<string, unknown>): boolean =>
+        res.write(`data: ${JSON.stringify(event)}\n\n`)
       const id = `resp_${randomUUID().slice(0, 8)}`
       const created = Math.floor(Date.now() / 1000)
-      send({ type: 'response.created', sequence_number: 0, response: { id, created_at: created, model: body.model, status: 'in_progress', output: [] } })
+      send({
+        type: 'response.created',
+        sequence_number: 0,
+        response: { id, created_at: created, model: body.model, status: 'in_progress', output: [] }
+      })
       if (behavior.responsesError) {
-        send({ type: 'error', sequence_number: 1, error: { type: 'invalid_request_error', code: behavior.responsesError, message: behavior.responsesError, param: null } })
+        send({
+          type: 'error',
+          sequence_number: 1,
+          error: {
+            type: 'invalid_request_error',
+            code: behavior.responsesError,
+            message: behavior.responsesError,
+            param: null
+          }
+        })
         return void res.end()
       }
       const text = 'Antwort über das ChatGPT-Abo.'
-      const item = { id: 'msg_1', type: 'message', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: [] }] }
-      send({ type: 'response.output_item.added', sequence_number: 1, output_index: 0, item: { ...item, status: 'in_progress', content: [] } })
-      send({ type: 'response.output_text.delta', sequence_number: 2, item_id: 'msg_1', output_index: 0, content_index: 0, delta: text, logprobs: [] })
+      const item = {
+        id: 'msg_1',
+        type: 'message',
+        role: 'assistant',
+        status: 'completed',
+        content: [{ type: 'output_text', text, annotations: [] }]
+      }
+      send({
+        type: 'response.output_item.added',
+        sequence_number: 1,
+        output_index: 0,
+        item: { ...item, status: 'in_progress', content: [] }
+      })
+      send({
+        type: 'response.output_text.delta',
+        sequence_number: 2,
+        item_id: 'msg_1',
+        output_index: 0,
+        content_index: 0,
+        delta: text,
+        logprobs: []
+      })
       send({ type: 'response.output_item.done', sequence_number: 3, output_index: 0, item })
       send({
         type: 'response.completed',
         sequence_number: 4,
-        response: { id, created_at: created, model: body.model, status: 'completed', output: [item], usage: { input_tokens: 1, input_tokens_details: { cached_tokens: 0 }, output_tokens: 1, output_tokens_details: { reasoning_tokens: 0 } } }
+        response: {
+          id,
+          created_at: created,
+          model: body.model,
+          status: 'completed',
+          output: [item],
+          usage: {
+            input_tokens: 1,
+            input_tokens_details: { cached_tokens: 0 },
+            output_tokens: 1,
+            output_tokens_details: { reasoning_tokens: 0 }
+          }
+        }
       })
       return void res.end()
     }
 
-    if (req.method === 'GET' && url.pathname === '/v1/models') return json(200, { models: [{ slug: 'gpt-6-luna', visibility: 'list' }, { slug: 'gpt-6.2-sol', visibility: 'list' }] })
+    if (req.method === 'GET' && url.pathname === '/v1/models')
+      return json(200, {
+        models: [
+          { slug: 'gpt-6-luna', visibility: 'list' },
+          { slug: 'gpt-6.2-sol', visibility: 'list' }
+        ]
+      })
 
     json(404, { error: 'not_found' })
   })

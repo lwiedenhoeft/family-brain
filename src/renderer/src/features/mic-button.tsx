@@ -1,13 +1,13 @@
 import { Button } from '@renderer/components/ui/button'
 import { Mic, Square } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { Provider } from '../../../shared/settings'
+import { NO_VOICE_PROVIDERS, type Provider } from '../../../shared/settings'
 import type { TranscribeResult } from '../../../shared/voice'
 
 const MAX_MS = 2 * 60_000
 
 export const VOICE_ERROR: Record<Exclude<TranscribeResult, { ok: true }>['reason'], string> = {
-  unsupported: 'Spracheingabe ist mit Anthropic nicht verfügbar.',
+  unsupported: 'Spracheingabe ist mit diesem KI-Anbieter nicht verfügbar.',
   'no-key': 'Für den gewählten KI-Anbieter ist kein Key gespeichert.',
   'invalid-key': 'Der Key wurde abgelehnt.',
   quota: 'Das Kontingent beim KI-Anbieter ist erschöpft.',
@@ -36,7 +36,7 @@ export function VoiceHint({
   provider: Provider
   onOpenSettings: () => void
 }): React.JSX.Element | null {
-  if (provider !== 'anthropic') return null
+  if (!NO_VOICE_PROVIDERS.includes(provider)) return null
   return (
     <p className="text-xs text-muted-foreground">
       Spracheingabe braucht OpenAI oder Gemini.{' '}
@@ -60,7 +60,7 @@ export function MicButton({
   const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'transcribing'>('idle')
   const active = useRef<Recording | null>(null)
   const mounted = useRef(true)
-  const disabled = provider === 'anthropic'
+  const disabled = NO_VOICE_PROVIDERS.includes(provider)
 
   // Leaving the page must close the microphone and never upload what was recorded so far.
   useEffect(() => {
@@ -131,7 +131,9 @@ export function MicButton({
   }
 
   const label = disabled
-    ? 'Spracheingabe ist mit Anthropic nicht verfügbar'
+    ? provider === 'chatgpt'
+      ? 'Spracheingabe ist mit dem ChatGPT-Abo nicht verfügbar'
+      : 'Spracheingabe ist mit Anthropic nicht verfügbar'
     : state === 'recording'
       ? 'Aufnahme beenden'
       : 'Spracheingabe'

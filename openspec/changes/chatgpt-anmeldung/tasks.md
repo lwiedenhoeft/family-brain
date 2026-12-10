@@ -23,19 +23,19 @@
 - [x] 4.2 Test, dass E-Mail-Adresse und Kontokennungen nie im gesendeten Body stehen. Prüfen: Unit-Test gegen den simulierten Server mit einer Chat-Anfrage.
 - [x] 4.3 Fehlerzuordnung in `src/main/ai/errors.ts` über `error.code`, auch für Fehler-Events im Stream mit HTTP 200 (neue Kategorien `not-eligible`, `signed-out`, Modell nicht im Abo, `{"detail": …}`-Antworten) und deutsche Texte in `llm-error`. Prüfen: Tabellen-Unit-Test je `subscription_sharing_*`-Code.
 - [x] 4.4 Prüfaufruf nach der Anmeldung; Anbieter wird nur bei Erfolg aktiv; Anbieterwechsel lässt die Anmeldung bestehen. Prüfen: Unit-Tests „kostenloses Konto aktiviert nicht“, „Zurück zum ChatGPT-Abo ohne neue Anmeldung“.
-- [ ] 4.5 IPC-Kanäle `chatgpt:signIn`, `chatgpt:signOut`, `chatgpt:status` in `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/index.ts`. Prüfen: Bridge-Form im E2E-Test aktualisiert und grün.
+- [x] 4.5 IPC-Kanäle `chatgpt:signIn`, `chatgpt:signOut`, `chatgpt:status` in `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/index.ts`. Prüfen: Bridge-Form im E2E-Test aktualisiert und grün.
 
 ## 5. Oberfläche
 
-- [ ] 5.1 Anbieterwahl (`provider-form.tsx`): Eintrag „ChatGPT-Abo“ mit Hinweis, Knopf „Mit ChatGPT anmelden“, Anleitung, Hinweis auf fehlende Spracheingabe; „Weiter“ in der Einrichtung nach erfolgreicher Prüfung. Prüfen: E2E mit simuliertem Server – Einrichtung bis Dashboard ohne Key.
-- [ ] 5.2 Einstellungen: „Mit ChatGPT verbunden“ mit E-Mail, „Abmelden“, „Nutzung ansehen“. Prüfen: E2E – Abmelden zeigt „Nicht verbunden“.
-- [ ] 5.3 Mikrofon und Hinweis für alle Anbieter ohne Audio; `transcribeAudio` lehnt `chatgpt` ab. Prüfen: Unit-Test in `transcribe.test.ts`, E2E analog zu „microphone is disabled with Anthropic“.
-- [ ] 5.4 E2E: Abo-Kontingent aufgebraucht und Anmeldung getrennt zeigen die Meldungen mit Button „Zu den Einstellungen“. Prüfen: E2E mit simuliertem Server, der die Fehler liefert.
+- [x] 5.1 Anbieterwahl (`provider-form.tsx`): Eintrag „ChatGPT-Abo“ mit Hinweis, Knopf „Mit ChatGPT anmelden“, Anleitung, Hinweis auf fehlende Spracheingabe; „Weiter“ in der Einrichtung nach erfolgreicher Prüfung. Prüfen: E2E mit simuliertem Server – Einrichtung bis Dashboard ohne Key.
+- [x] 5.2 Einstellungen: „Mit ChatGPT verbunden“ mit E-Mail, „Abmelden“, „Nutzung ansehen“. Prüfen: E2E – Abmelden zeigt „Nicht verbunden“.
+- [x] 5.3 Mikrofon und Hinweis für alle Anbieter ohne Audio; `transcribeAudio` lehnt `chatgpt` ab. Prüfen: Unit-Test in `transcribe.test.ts`, E2E analog zu „microphone is disabled with Anthropic“.
+- [x] 5.4 E2E: Abo-Kontingent aufgebraucht und Anmeldung getrennt zeigen die Meldungen mit Button „Zu den Einstellungen“. Prüfen: E2E mit simuliertem Server, der die Fehler liefert.
 
 ## 6. Datenschutz und Doku
 
-- [ ] 6.1 `site/datenschutz.html`, Abschnitt KI-Anbieter: Anmeldung bei OpenAI, was lokal gespeichert wird (verschlüsselte Anmeldung, E-Mail nur zur Anzeige, Installationskennung), Nutzung zählt zum Abo, Hinweis auf Trennen in den ChatGPT-Einstellungen. Prüfen: Abschnitt vorhanden, Seite lokal geöffnet.
-- [ ] 6.2 `projektbeschreibung_family_brain.md`: Bring-your-own-Key um „oder ChatGPT-Abo“ ergänzen. Prüfen: Abschnitt angepasst.
+- [x] 6.1 `site/datenschutz.html`, Abschnitt KI-Anbieter: Anmeldung bei OpenAI, was lokal gespeichert wird (verschlüsselte Anmeldung, E-Mail nur zur Anzeige, Installationskennung), Nutzung zählt zum Abo, Hinweis auf Trennen in den ChatGPT-Einstellungen. Prüfen: Abschnitt vorhanden, Seite lokal geöffnet.
+- [x] 6.2 `projektbeschreibung_family_brain.md`: Bring-your-own-Key um „oder ChatGPT-Abo“ ergänzen. Prüfen: Abschnitt angepasst.
 
 ## 7. Abnahme
 

@@ -43,7 +43,8 @@ Anmeldung, Erneuerung und Widerruf in einem neuen Modul `src/main/ai/chatgpt-aut
 - Alternative: OpenAIs DevKit (`createChatGPT`, `@siwc/react`). Wird im Spike nur als Referenz gelesen; übernommen wird es nicht, solange Lizenz und Speicherformat (eigene Datei statt `safeStorage`) nicht zur Produkt-Invariante „Geheimnisse nur in safeStorage“ passen.
 
 ### 3. Ablage der Anmeldung
-Ein Geheimnis `chatgpt-session` (JSON mit `client_id`, Zugangs-, Erneuerungs- und ID-Token, Ablaufzeit, E-Mail) in `safeStorage`. Die Installationskennung liegt als nicht geheime Einstellung in der Datenbank, weil sie kein Credential ist und Abmelden überdauern muss. Die ausgegebene `client_id` bleibt nach dem Abmelden in den Einstellungen, damit eine erneute Anmeldung denselben Client nutzt.
+Ein Geheimnis `chatgpt-session` (JSON mit `client_id`, Zugangs- und Erneuerungstoken, Ablaufzeit, E-Mail) in `safeStorage`. Installationskennung und ausgegebene `client_id` liegen im zweiten Geheimnis `chatgpt-registration`, das Abmelden überdauert, damit eine erneute Anmeldung dieselbe Kennung und denselben Client nutzt.
+- Umsetzung abweichend vom ersten Entwurf (dort: nicht geheime Einstellung): Einstellungen gehen vollständig an die Oberfläche, die laut Spec nur Status und E-Mail sehen darf; die `client_id` ist an das Konto gebunden. Ohne Schlüsselbund ist ohnehin keine Anmeldung möglich, also kostet die verschlüsselte Ablage nichts.
 
 ### 4. Modellaufruf: AI SDK mit `store: false` und Token-`fetch`
 `createProviderModel('chatgpt', …)` liefert `createOpenAI({ apiKey: 'chatgpt-oauth', baseURL: PROVIDER_BASE_URLS.openai, fetch }).responses(modelId)`; jeder Aufruf setzt `providerOptions.openai.store = false`. Der `fetch`-Wrapper holt vor jeder Anfrage ein gültiges Zugangstoken (Erneuerung über ein gemeinsames Promise, damit parallele Aufrufe nur einmal erneuern) und überschreibt damit den `Authorization`-Header. Den Request-Body formt er nicht um.
