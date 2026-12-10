@@ -19,7 +19,7 @@
 
 ## 4. Anbieter `chatgpt`
 
-- [ ] 4.1 `chatgpt` in `PROVIDERS` und `DEFAULT_MODELS` (`gpt-6-luna` / `gpt-6.2-sol`); `createProviderModel` mit Token-`fetch` und `providerOptions.openai.store = false`. Prüfen: Unit-Test gegen den simulierten Server – gesendeter Body hat `store: false`, `stream: true`, keine verbotenen Felder, keine `role: system`-Nachricht; Mensch prüft einmal „schnell“ (`gpt-6-luna`) mit einer Werkzeug-Anfrage.
+- [ ] 4.1 `chatgpt` in `PROVIDERS` und `DEFAULT_MODELS` (`gpt-6-luna` / `gpt-6.2-sol`); `createProviderModel` mit Platzhalter-`apiKey`, Token-`fetch` und `providerOptions.openai.store = false`. Prüfen: Unit-Test gegen den simulierten Server – gesendeter Body hat `store: false`, `stream: true`, keine verbotenen Felder, keine `role: system`-Nachricht; Mensch prüft einmal „schnell“ (`gpt-6-luna`) mit einer Werkzeug-Anfrage.
 - [ ] 4.2 Test, dass E-Mail-Adresse und Kontokennungen nie im gesendeten Body stehen. Prüfen: Unit-Test gegen den simulierten Server mit einer Chat-Anfrage.
 - [ ] 4.3 Fehlerzuordnung in `src/main/ai/errors.ts` über `error.code`, auch für Fehler-Events im Stream mit HTTP 200 (neue Kategorien `not-eligible`, `signed-out`, Modell nicht im Abo, `{"detail": …}`-Antworten) und deutsche Texte in `llm-error`. Prüfen: Tabellen-Unit-Test je `subscription_sharing_*`-Code.
 - [ ] 4.4 Prüfaufruf nach der Anmeldung; Anbieter wird nur bei Erfolg aktiv; Anbieterwechsel lässt die Anmeldung bestehen. Prüfen: Unit-Tests „kostenloses Konto aktiviert nicht“, „Zurück zum ChatGPT-Abo ohne neue Anmeldung“.
