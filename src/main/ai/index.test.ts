@@ -1,5 +1,5 @@
 import { MockLanguageModelV4 } from 'ai/test'
-import { APICallError } from 'ai'
+import { APICallError, generateText } from 'ai'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,7 +8,7 @@ import { DEFAULT_SETTINGS } from '../../shared/settings'
 import { openDatabase, type OpenResult } from '../db'
 import { createSecretStore, type Crypto } from '../secrets'
 import { createSettingsStore } from '../settings'
-import { createLlm, keyName, type ModelFactory } from './index'
+import { createLlm, createProviderModel, keyName, type ModelFactory } from './index'
 
 const crypto = (available = true): Crypto => ({
   isEncryptionAvailable: () => available,
@@ -232,4 +232,18 @@ test('the fallback ping shares the deadline of the first', async () => {
   expect(await llm.testAndSaveKey('gemini', 'g-1')).toEqual({ ok: true })
   expect(signals[0]).toBeInstanceOf(AbortSignal)
   expect(signals[0]).toBe(signals[1])
+})
+
+test('the API key only goes to the official endpoints, whatever *_BASE_URL says', async () => {
+  const { vi } = await import('vitest')
+  vi.stubEnv('ANTHROPIC_BASE_URL', 'https://elsewhere.example/v1')
+  vi.stubEnv('OPENAI_BASE_URL', 'https://elsewhere.example/v1')
+  const urls: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => (urls.push(String(url)), new Response('{}', { status: 500 })))
+  for (const provider of ['anthropic', 'openai'] as const) {
+    await generateText({ model: createProviderModel(provider, 'k', 'm'), prompt: 'p', maxRetries: 0 }).catch(() => undefined)
+  }
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+  expect(urls.map((u) => new URL(u).host)).toEqual(['api.anthropic.com', 'api.openai.com'])
 })

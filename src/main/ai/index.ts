@@ -11,14 +11,20 @@ export const keyName = (provider: Provider): string => `llm-key:${provider}`
 
 export type ModelFactory = (provider: Provider, apiKey: string, modelId: string) => LanguageModel
 
+// Pinned: the SDKs otherwise honour ANTHROPIC_BASE_URL / OPENAI_BASE_URL, which would send the family's key elsewhere.
+export const PROVIDER_BASE_URLS = {
+  openai: 'https://api.openai.com/v1',
+  anthropic: 'https://api.anthropic.com/v1'
+} as const
+
 export const createProviderModel: ModelFactory = (provider, apiKey, modelId) => {
   switch (provider) {
     case 'gemini':
       return createGoogleGenerativeAI({ apiKey })(modelId)
     case 'openai':
-      return createOpenAI({ apiKey })(modelId)
+      return createOpenAI({ apiKey, baseURL: PROVIDER_BASE_URLS.openai })(modelId)
     case 'anthropic':
-      return createAnthropic({ apiKey })(modelId)
+      return createAnthropic({ apiKey, baseURL: PROVIDER_BASE_URLS.anthropic })(modelId)
   }
 }
 

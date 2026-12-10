@@ -2,7 +2,7 @@ import { createOpenAI } from '@ai-sdk/openai'
 import { generateText, transcribe, type LanguageModel } from 'ai'
 import type { Provider } from '../../shared/settings'
 import type { TranscribeResult } from '../../shared/voice'
-import { MissingKeyError } from './index'
+import { MissingKeyError, PROVIDER_BASE_URLS } from './index'
 import { reportLlmError } from './errors'
 
 export interface TranscribeDeps {
@@ -21,7 +21,7 @@ const AUDIO_TYPES = new Set(['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg
 const defaultOpenAi = async (apiKey: string, audio: Uint8Array): Promise<string> =>
   (
     await transcribe({
-      model: createOpenAI({ apiKey }).transcription('gpt-4o-mini-transcribe'),
+      model: createOpenAI({ apiKey, baseURL: PROVIDER_BASE_URLS.openai }).transcription('gpt-4o-mini-transcribe'),
       audio,
       maxRetries: 0
     })
