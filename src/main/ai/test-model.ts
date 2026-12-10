@@ -1,4 +1,4 @@
-import type { LanguageModel } from 'ai'
+import { simulateStreamingMiddleware, wrapLanguageModel, type LanguageModel } from 'ai'
 
 type Prompt = { role: string; content: unknown }[]
 
@@ -23,7 +23,8 @@ const usage = {
  * "merk dir: <text>" → proposes a note; "aufgabe: <text>" → proposes a task; "termin: <text>" → proposes an event tomorrow 17:00; "fertig" in ramp-up → closes the module; anything else → echoes.
  */
 export function createTestModel(): LanguageModel {
-  return {
+  // Callers stream (completeText); the script is written as single responses and streamed by the middleware.
+  const scripted = {
     specificationVersion: 'v4',
     provider: 'test',
     modelId: 'scripted',
@@ -119,8 +120,9 @@ export function createTestModel(): LanguageModel {
         warnings: []
       }
     },
-    async doStream() {
-      throw new Error('Streaming is not used')
-    }
-  } as unknown as LanguageModel
+  }
+  return wrapLanguageModel({
+    model: scripted as unknown as Parameters<typeof wrapLanguageModel>[0]['model'],
+    middleware: simulateStreamingMiddleware()
+  })
 }

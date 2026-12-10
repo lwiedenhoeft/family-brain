@@ -7,7 +7,7 @@
 
 ## 2. Modellaufruf auf Streaming
 
-- [ ] 2.1 Chat (`src/main/chat/index.ts`) und Wochenbriefing (`src/main/briefing/index.ts`) von `generateText` auf `streamText` umstellen und auf das Endergebnis warten. Prüfen: `npm test` und `npm run test:e2e` unverändert grün (Testmodell unterstützt Streaming).
+- [x] 2.1 Chat (`src/main/chat/index.ts`) und Wochenbriefing (`src/main/briefing/index.ts`) von `generateText` auf `streamText` umstellen und auf das Endergebnis warten. Prüfen: `npm test` und `npm run test:e2e` unverändert grün (Testmodell unterstützt Streaming).
 
 ## 3. Anmeldung, Ablage, Erneuerung, Abmelden
 
