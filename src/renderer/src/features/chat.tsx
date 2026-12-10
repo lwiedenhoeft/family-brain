@@ -111,18 +111,18 @@ export function ChatPage({
   }
 
   return (
-    <div className="flex h-full max-w-3xl flex-col gap-4">
+    <div className="flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-4">
       <div className="flex-1 space-y-4 overflow-auto" aria-live="polite">
         {turns.length === 0 && <p className="text-muted-foreground">{placeholder}</p>}
         {turns.map((t, i) => (
-          <div key={i} className={t.role === 'user' ? 'ml-12 rounded-lg bg-secondary p-3' : 'mr-12 space-y-3'}>
+          <div key={i} className={t.role === 'user' ? 'ml-auto w-fit max-w-[80%] rounded-2xl rounded-br-md bg-primary px-4 py-2.5 text-primary-foreground' : 'mr-12 space-y-3'}>
             {t.text && (
               <div className="space-y-2 text-sm" data-role={t.role}>
                 <Markdown>{t.text}</Markdown>
               </div>
             )}
             {t.role === 'user' && (t.uploads?.length ?? 0) > 0 && (
-              <p className="text-xs text-muted-foreground">{t.uploads!.length} Anhang/Anhänge</p>
+              <p className="text-xs opacity-75">{t.uploads!.length} Anhang/Anhänge</p>
             )}
             {t.actions?.map((a) => <ActionCard key={a.id} action={a} onChange={updateAction} />)}
           </div>

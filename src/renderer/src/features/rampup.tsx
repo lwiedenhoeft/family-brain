@@ -16,7 +16,7 @@ export function RampupPage({ settings, onOpenSettings, onRefresh }: { settings: 
   if (module !== null) {
     const m = RAMPUP_MODULES[module - 1]!
     return (
-      <div className="flex h-full flex-col gap-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
         <div className="flex items-center gap-3">
           <Button
             variant="outline"
@@ -24,7 +24,7 @@ export function RampupPage({ settings, onOpenSettings, onRefresh }: { settings: 
           >
             Zurück zur Übersicht
           </Button>
-          <h2 className="font-semibold">
+          <h2>
             Modul {module}: {m.title}
           </h2>
         </div>
@@ -50,7 +50,7 @@ export function RampupPage({ settings, onOpenSettings, onRefresh }: { settings: 
       </p>
       <ol className="space-y-2" aria-label="Module">
         {RAMPUP_MODULES.map((m, i) => (
-          <li key={m.title} className="flex items-center gap-3 rounded-lg border p-3">
+          <li key={m.title} className="flex items-center gap-3 panel p-4">
             {done.includes(i + 1) ? <CheckCircle2 className="size-5" aria-label="erledigt" /> : <Circle className="size-5" aria-label="offen" />}
             <div className="flex-1">
               <div className="font-medium">{m.title}</div>
