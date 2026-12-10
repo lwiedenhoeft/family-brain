@@ -40,7 +40,7 @@
 ## 7. Abnahme
 
 - [ ] 7.1 Mensch: Paketierter Build, Einrichtung mit echtem ChatGPT-Plus-Konto, Chat mit Werkzeug (Aufgabe anlegen), Foto anhängen, Wochenbriefing, Abmelden; Ergebnis in `docs/manuelle-pruefungen.md`. Prüfen: Eintrag vorhanden.
-- [ ] 7.2 `npm run typecheck`, `npm test`, `npm run test:e2e`, `openspec validate chatgpt-anmeldung --strict`. Prüfen: alle grün.
+- [x] 7.2 `npm run typecheck`, `npm test`, `npm run test:e2e`, `openspec validate chatgpt-anmeldung --strict`. Prüfen: alle grün.
 
 ## Workflow follow-up
 
