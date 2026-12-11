@@ -43,7 +43,7 @@ import { createFakeFeedFetcher } from './calendars/fake-feed'
 import { createFeedStore } from './calendars/feeds'
 import { HIDDEN_ARG, hideOnClose, setAutostart, setupTray, showWindow } from './background'
 import { createActionRegistry } from './chat/actions'
-import { createChat } from './chat'
+import { createChat, readCompass } from './chat'
 import { createUploads } from './chat/uploads'
 import { createSecretStore, isEncryptionReal } from './secrets'
 import { createSettingsStore } from './settings'
@@ -507,7 +507,8 @@ async function start(): Promise<void> {
     getModel: () => (useTestModel ? createTestModel() : llm.getModel('reasoning')),
     getSettings: () => settings.getAll(),
     tasks,
-    events: weekEvents
+    events: (from, to) => calendarSource.events(from, to),
+    compass: () => readCompass(vault)
   })
   handle('briefing:latest', () => briefings.latest())
   handle('briefing:dismiss', (id) => briefings.dismiss(id))

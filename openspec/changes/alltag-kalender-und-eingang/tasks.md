@@ -21,8 +21,8 @@
 
 ## 4. Langzeit-Radar im Wochenbriefing (8–45 Tage)
 
-- [ ] 4.1 `src/main/briefing/index.ts` erweitern: sammelt zusätzlich Termine (Google + `.ics`) und Aufgaben im Fenster `+8..+45` Tage sowie den gekappten Familienkompass als getrennte Datenfelder; `resources/prompts/skills/wochenbriefing.md` um optionalen Abschnitt `## Bald im Blick` (max. 3 Hinweise) ergänzen.
-- [ ] 4.2 Unit-Tests in `src/main/briefing/index.test.ts` für 45-Tage-Vorlauf, Betrieb nur mit `.ics`-Feed ohne Google-Konto und Weglassen von `## Bald im Blick` ohne Vorlauf-Daten.
+- [x] 4.1 `src/main/briefing/index.ts` erweitern: sammelt zusätzlich Termine (Google + `.ics`) und Aufgaben im Fenster `+8..+45` Tage sowie den gekappten Familienkompass als getrennte Datenfelder; `resources/prompts/skills/wochenbriefing.md` um optionalen Abschnitt `## Bald im Blick` (max. 3 Hinweise) ergänzen.
+- [x] 4.2 Unit-Tests in `src/main/briefing/index.test.ts` für 45-Tage-Vorlauf, Betrieb nur mit `.ics`-Feed ohne Google-Konto und Weglassen von `## Bald im Blick` ohne Vorlauf-Daten.
 
 ## 5. Einstellungs-UI, Datenschutz & Abschlussprüfung
 

@@ -141,7 +141,7 @@ function toModelMessages(
   })
 }
 
-function readCompass(vault: Vault): string {
+export function readCompass(vault: Vault): string {
   try {
     return vault.read('familienkompass.md')
   } catch {
