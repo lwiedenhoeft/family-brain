@@ -9,6 +9,7 @@ import {
 import { z } from 'zod'
 import { completeText } from '../ai/complete'
 import promptTemplate from '../../../resources/prompts/chief-of-staff.md?raw'
+import parentLetterSkill from '../../../resources/prompts/skills/elternbrief-parser.md?raw'
 import rampupTemplate from '../../../resources/prompts/skills/rampup-interviewer.md?raw'
 import { RAMPUP_MODULES } from '../../shared/rampup'
 import type { ActionProposal, ActionView, ChatMessage, ChatResult } from '../../shared/chat'
@@ -399,12 +400,17 @@ export function createChat(deps: ChatDeps) {
       const text = await completeText({
         model: deps.getModel(),
         // The interview gets the compass up front: told to read it via tool, models claimed to have read it before calling.
-        system: systemPrompt(
-          settings,
-          deps.now?.() ?? new Date(),
-          mode.rampupModule,
-          mode.rampupModule ? readCompass(deps.vault) : ''
-        ),
+        system:
+          systemPrompt(
+            settings,
+            deps.now?.() ?? new Date(),
+            mode.rampupModule,
+            mode.rampupModule ? readCompass(deps.vault) : ''
+          ) +
+          // Only while an attachment is in the conversation: the guide costs tokens on every other turn.
+          (!mode.rampupModule && history.some((m) => m.uploads?.length)
+            ? `\n\n${parentLetterSkill}`
+            : ''),
         messages: toModelMessages(history, deps.uploads, deps.actions),
         // Ramp-up writes only through modul_abschliessen, which always asks; other writers would bypass that.
         tools: mode.rampupModule

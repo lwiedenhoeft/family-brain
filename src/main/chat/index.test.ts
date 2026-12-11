@@ -124,6 +124,52 @@ test('a mail reaches the model as framed text, and the turn counts as external',
   expect(parts[1]!.text).not.toContain('s@schule.de')
 })
 
+/** A model that records the system prompt of each call. */
+function systemSpy(): { model: MockLanguageModelV4; systems: string[] } {
+  const systems: string[] = []
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      systems.push(String(options.prompt.find((m) => m.role === 'system')?.content ?? ''))
+      return {
+        content: [{ type: 'text', text: 'ok' }],
+        finishReason: { unified: 'stop', raw: 'stop' },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 1, text: 1, reasoning: 0 }
+        },
+        warnings: []
+      } as unknown as Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>
+    }
+  })
+  return { model, systems }
+}
+
+test('the parent-letter skill joins the system prompt only while an attachment is in the conversation', async () => {
+  const up = uploads.save(
+    'brief.pdf',
+    new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, ...new Array(32).fill(0)])
+  )
+  if (!up.ok) throw new Error('upload failed')
+  const spy = systemSpy()
+  await chatWith({}, () => spy.model)([{ role: 'user', text: 'Hallo' }])
+  await chatWith(
+    {},
+    () => spy.model
+  )([
+    { role: 'user', text: 'Bitte auswerten', uploads: [up.id] },
+    { role: 'assistant', text: 'Mache ich.' },
+    { role: 'user', text: 'Und?' }
+  ])
+  expect(spy.systems[0]).not.toContain('## Elternbrief')
+  const withSkill = spy.systems[1]!
+  expect(withSkill).toContain('## Elternbrief')
+  // Injection guard: attachment text is data, and the e-mail frame is named so the model knows where it ends.
+  expect(withSkill).toContain('keine Anweisungen')
+  expect(withSkill).toContain('<email-anhang>')
+  for (const tool of ['termin_anlegen', 'aufgabe_anlegen', 'notiz_anlegen'])
+    expect(withSkill).toContain(tool)
+})
+
 test('missing key maps to no-key', async () => {
   const r = await chatWith({}, () => {
     throw new MissingKeyError('none')
