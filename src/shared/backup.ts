@@ -4,8 +4,7 @@ export interface BackupStatus {
   folderReachable: boolean
 }
 
-export type BackupAction =
-  { ok: true; path?: string } | { ok: false; reason: 'cancelled' | 'invalid' | 'failed' }
+export type BackupAction = { ok: true; path?: string } | { ok: false; reason: 'cancelled' | 'invalid' | 'failed' }
 
 export interface UpdateStatus {
   version: string

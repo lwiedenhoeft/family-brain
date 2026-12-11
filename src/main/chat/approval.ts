@@ -5,10 +5,6 @@ export interface ApprovalInput {
   hasExternalContent: boolean
 }
 
-export function decideApproval({
-  external,
-  autoApproveLocal,
-  hasExternalContent
-}: ApprovalInput): 'auto' | 'ask' {
+export function decideApproval({ external, autoApproveLocal, hasExternalContent }: ApprovalInput): 'auto' | 'ask' {
   return !external && autoApproveLocal && !hasExternalContent ? 'auto' : 'ask'
 }

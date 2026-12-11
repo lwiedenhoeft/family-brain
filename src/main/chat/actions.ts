@@ -57,44 +57,26 @@ export function createActionRegistry(vault: Vault, targets: ActionTargets = {}) 
 
   // An edit may change the content, never which note is written.
   function merge(action: ActionView, edited: ActionPayload): ActionView {
-    if (action.kind === 'task.create')
-      return { ...action, payload: { ...action.payload, ...(edited as TaskDraft) } }
-    if (action.kind === 'calendar.create')
-      return { ...action, payload: { ...action.payload, title: (edited as EventDraft).title } }
-    return {
-      ...action,
-      payload: { target: action.payload.target, content: (edited as NotePayload).content }
-    }
+    if (action.kind === 'task.create') return { ...action, payload: { ...action.payload, ...(edited as TaskDraft) } }
+    if (action.kind === 'calendar.create') return { ...action, payload: { ...action.payload, title: (edited as EventDraft).title } }
+    return { ...action, payload: { target: action.payload.target, content: (edited as NotePayload).content } }
   }
 
   function take(id: string): ActionView {
     const action = actions.get(id)
     if (!action) throw new ActionError(`Unknown action ${id}`)
-    if (action.status !== 'pending')
-      throw new ActionError(`Action ${id} is already ${action.status}`)
+    if (action.status !== 'pending') throw new ActionError(`Action ${id} is already ${action.status}`)
     if (inFlight.has(id)) throw new ActionError(`Action ${id} is being applied`)
     return action
   }
 
   return {
-    async propose(
-      proposal: ActionProposal,
-      summary: string,
-      opts: { external: boolean; auto: boolean; tag?: string }
-    ): Promise<ActionView> {
-      if (opts.auto && (opts.external || proposal.kind === 'calendar.create'))
-        throw new ActionError('Outbound actions always need confirmation')
-      const action = {
-        ...proposal,
-        id: randomUUID(),
-        summary,
-        external: opts.external,
-        status: 'pending'
-      } as ActionView
+    async propose(proposal: ActionProposal, summary: string, opts: { external: boolean; auto: boolean; tag?: string }): Promise<ActionView> {
+      if (opts.auto && (opts.external || proposal.kind === 'calendar.create')) throw new ActionError('Outbound actions always need confirmation')
+      const action = { ...proposal, id: randomUUID(), summary, external: opts.external, status: 'pending' } as ActionView
       actions.set(action.id, action)
       if (opts.tag) tags.set(action.id, opts.tag)
-      if (proposal.kind === 'vault.write')
-        baselines.set(action.id, vault.read(proposal.payload.target))
+      if (proposal.kind === 'vault.write') baselines.set(action.id, vault.read(proposal.payload.target))
       if (opts.auto) {
         await apply(action)
         action.status = 'auto-applied'
@@ -105,14 +87,8 @@ export function createActionRegistry(vault: Vault, targets: ActionTargets = {}) 
     async confirm(id: string, edited?: ActionPayload): Promise<ActionView> {
       const action = take(id)
       const baseline = baselines.get(id)
-      if (
-        action.kind === 'vault.write' &&
-        baseline !== undefined &&
-        vault.read(action.payload.target) !== baseline
-      ) {
-        throw new StaleActionError(
-          `Note ${action.payload.target} changed since action ${id} was proposed`
-        )
+      if (action.kind === 'vault.write' && baseline !== undefined && vault.read(action.payload.target) !== baseline) {
+        throw new StaleActionError(`Note ${action.payload.target} changed since action ${id} was proposed`)
       }
       const final = edited ? merge(action, edited) : action
       inFlight.add(id)

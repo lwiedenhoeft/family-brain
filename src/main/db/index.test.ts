@@ -41,9 +41,7 @@ const backups = (): string[] => {
 describe('openDatabase', () => {
   test('fresh install creates schema without a backup', async () => {
     const { sqlite, backupPath } = await openDatabase({ file, migrationsFolder, backupDir })
-    expect(
-      sqlite.prepare(`select name from sqlite_master where name = 'secrets'`).get()
-    ).toBeTruthy()
+    expect(sqlite.prepare(`select name from sqlite_master where name = 'secrets'`).get()).toBeTruthy()
     expect(backupPath).toBeUndefined()
     expect(backups()).toEqual([])
     sqlite.close()
@@ -69,9 +67,7 @@ describe('openDatabase', () => {
     expect(sqlite.prepare(`select name from sqlite_master where name = 'notes'`).get()).toBeTruthy()
     expect(sqlite.prepare('select count(*) as n from secrets').get()).toEqual({ n: 1 })
     const backup = new Database(backupPath!, { readonly: true })
-    expect(
-      backup.prepare(`select name from sqlite_master where name = 'notes'`).get()
-    ).toBeUndefined()
+    expect(backup.prepare(`select name from sqlite_master where name = 'notes'`).get()).toBeUndefined()
     expect(backup.prepare('select count(*) as n from secrets').get()).toEqual({ n: 1 })
     backup.close()
     sqlite.close()

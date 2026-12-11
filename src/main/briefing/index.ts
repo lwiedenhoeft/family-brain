@@ -39,12 +39,7 @@ const CALENDAR_NOTE = {
 
 export function createBriefings(deps: BriefingDeps) {
   const now = (): Date => deps.now?.() ?? new Date()
-  const toView = (r: typeof briefings.$inferSelect): BriefingView => ({
-    id: r.id,
-    createdAt: r.createdAt,
-    text: r.text,
-    error: r.error as LlmErrorKind | null
-  })
+  const toView = (r: typeof briefings.$inferSelect): BriefingView => ({ id: r.id, createdAt: r.createdAt, text: r.text, error: r.error as LlmErrorKind | null })
   let running: Promise<BriefingView> | undefined
 
   async function create(): Promise<BriefingView> {
@@ -55,29 +50,17 @@ export function createBriefings(deps: BriefingDeps) {
     start.setHours(0, 0, 0, 0)
     const end = new Date(start)
     end.setDate(end.getDate() + RADAR_DAYS + 1)
-    const events = await deps
-      .events(start, end)
-      .catch((): EventsResult => ({ ok: false, reason: 'unavailable' }))
+    const events = await deps.events(start, end).catch((): EventsResult => ({ ok: false, reason: 'unavailable' }))
     const all = events.ok ? events.value : []
     // Week = today..+7, lead time = +8..+45, both by the local day an event starts on.
     const weekEnd = addDays(today, 7)
     const thisWeek = all.filter((e) => eventDay(e) <= weekEnd)
     const radarEnd = addDays(today, RADAR_DAYS)
     const later = all.filter((e) => eventDay(e) > weekEnd && eventDay(e) <= radarEnd)
-    const event = (e: EventView): object => ({
-      titel: e.title,
-      beginn: e.start,
-      ende: e.end,
-      ganztaegig: e.allDay
-    })
+    const event = (e: EventView): object => ({ titel: e.title, beginn: e.start, ende: e.end, ganztaegig: e.allDay })
     const problem = events.ok ? events.google : events.reason
     const vars: Record<string, string> = {
-      date: now().toLocaleDateString('de-DE', {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        year: 'numeric'
-      }),
+      date: now().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
       parentA: settings.profiles.a,
       parentB: settings.profiles.b
     }
@@ -85,11 +68,7 @@ export function createBriefings(deps: BriefingDeps) {
     const system = template.replace(/\{\{(\w+)\}\}/g, (_, k: string) => vars[k] ?? '')
     const who = { a: settings.profiles.a, b: settings.profiles.b, shared: 'gemeinsam' } as const
     // Only what the text needs leaves the machine: no ids, no calendar ids (often e-mail addresses).
-    const task = (t: (typeof open)[number]): object => ({
-      titel: t.title,
-      faellig: t.due,
-      zustaendig: who[t.assignee]
-    })
+    const task = (t: (typeof open)[number]): object => ({ titel: t.title, faellig: t.due, zustaendig: who[t.assignee] })
     // Data goes in the user message, instructions in system: event titles are third-party text.
     const prompt = JSON.stringify({
       termine: thisWeek.map(event),
@@ -106,9 +85,7 @@ export function createBriefings(deps: BriefingDeps) {
     let text: string | null = null
     let error: LlmErrorKind | null = null
     try {
-      text =
-        (await completeText({ model: deps.getModel(), system, prompt, maxRetries: 0 })).trim() ||
-        null
+      text = (await completeText({ model: deps.getModel(), system, prompt, maxRetries: 0 })).trim() || null
       if (!text) error = 'unknown'
     } catch (e) {
       error = e instanceof MissingKeyError ? 'no-key' : reportLlmError(e, settings.provider)
@@ -116,13 +93,8 @@ export function createBriefings(deps: BriefingDeps) {
     const stamp = now().toISOString()
     // last_run is set even on failure: a missing key must not trigger a retry every minute.
     return deps.db.transaction((tx) => {
-      tx.insert(jobs)
-        .values({ name: JOB, lastRun: stamp })
-        .onConflictDoUpdate({ target: jobs.name, set: { lastRun: stamp } })
-        .run()
-      return toView(
-        tx.insert(briefings).values({ createdAt: stamp, text, error }).returning().get()
-      )
+      tx.insert(jobs).values({ name: JOB, lastRun: stamp }).onConflictDoUpdate({ target: jobs.name, set: { lastRun: stamp } }).run()
+      return toView(tx.insert(briefings).values({ createdAt: stamp, text, error }).returning().get())
     })
   }
 

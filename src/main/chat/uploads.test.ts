@@ -36,10 +36,7 @@ test.each([
 })
 
 test('executable is rejected', () => {
-  expect(createUploads(dir()).save('evil.jpg', EXE)).toEqual({
-    ok: false,
-    reason: 'unsupported-type'
-  })
+  expect(createUploads(dir()).save('evil.jpg', EXE)).toEqual({ ok: false, reason: 'unsupported-type' })
 })
 
 test('too large is rejected', () => {

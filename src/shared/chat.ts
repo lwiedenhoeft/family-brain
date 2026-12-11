@@ -40,14 +40,8 @@ export interface ChatMessage {
 
 export type ChatResult =
   | { ok: true; text: string; actions: ActionView[]; external: boolean }
-  | {
-      ok: false
-      reason: import('./settings').LlmErrorKind
-      actions: ActionView[]
-      external: boolean
-    }
+  | { ok: false; reason: import('./settings').LlmErrorKind; actions: ActionView[]; external: boolean }
 
-export type UploadResult =
-  { ok: true; id: string } | { ok: false; reason: 'too-large' | 'unsupported-type' }
+export type UploadResult = { ok: true; id: string } | { ok: false; reason: 'too-large' | 'unsupported-type' }
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024

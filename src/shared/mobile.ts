@@ -15,46 +15,24 @@ export function validProfileNames(p: { a: string; b: string }): boolean {
   const a = p.a.trim()
   const b = p.b.trim()
   // eslint-disable-next-line no-control-regex
-  return (
-    a !== '' &&
-    b !== '' &&
-    a !== b &&
-    ![a, b].includes(SHARED_NAME) &&
-    !/[,\u0000-\u001f]/.test(a + b)
-  )
+  return a !== '' && b !== '' && a !== b && ![a, b].includes(SHARED_NAME) && !/[,\u0000-\u001f]/.test(a + b)
 }
 
 export type SyncField = 'title' | 'due' | 'assignee' | 'done'
 
 export type SyncNotice =
   | { kind: 'invalid'; title: string; reason: string }
-  | {
-      kind: 'conflict'
-      title: string
-      field: SyncField
-      kept: 'desktop' | 'notion'
-      desktop: string
-      notion: string
-    }
+  | { kind: 'conflict'; title: string; field: SyncField; kept: 'desktop' | 'notion'; desktop: string; notion: string }
 
 export type MobileProblem = 'reauth' | 'schema' | 'format' | 'too-many' | 'unavailable'
 
 /** `settingUp`: a Notion login is waiting in the browser. */
 export type MobileStatus =
   | { state: 'off'; settingUp: boolean }
-  | {
-      state: 'on'
-      lastSync: string | null
-      running: boolean
-      settingUp: boolean
-      notices: SyncNotice[]
-      problem: MobileProblem | null
-    }
+  | { state: 'on'; lastSync: string | null; running: boolean; settingUp: boolean; notices: SyncNotice[]; problem: MobileProblem | null }
 
 export interface MobileStopResult {
   copyRemoved: boolean
 }
 
-export type MobileSetupResult =
-  | { ok: true }
-  | { ok: false; reason: 'cancelled' | 'timeout' | 'failed' | 'encryption-unavailable' }
+export type MobileSetupResult = { ok: true } | { ok: false; reason: 'cancelled' | 'timeout' | 'failed' | 'encryption-unavailable' }

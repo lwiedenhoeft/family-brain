@@ -20,10 +20,7 @@ export function lastScheduledBefore(now: Date, slot: WeeklySlot): Date {
 }
 
 export const isValidSlot = (slot: WeeklySlot): boolean =>
-  Number.isInteger(slot.weekday) &&
-  slot.weekday >= 0 &&
-  slot.weekday <= 6 &&
-  /^([01]\d|2[0-3]):[0-5]\d$/.test(slot.time)
+  Number.isInteger(slot.weekday) && slot.weekday >= 0 && slot.weekday <= 6 && /^([01]\d|2[0-3]):[0-5]\d$/.test(slot.time)
 
 /** Due once per slot: missed weeks collapse into a single catch-up run. */
 export function isDue(now: Date, lastRun: Date | null, slot: WeeklySlot): boolean {

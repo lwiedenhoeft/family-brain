@@ -163,7 +163,7 @@ export function createTestModel(): LanguageModel {
         usage,
         warnings: []
       }
-    }
+    },
   }
   return wrapLanguageModel({
     model: scripted as unknown as Parameters<typeof wrapLanguageModel>[0]['model'],

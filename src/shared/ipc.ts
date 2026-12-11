@@ -1,11 +1,4 @@
-import type {
-  ChatGptSignInResult,
-  ChatGptSignOutResult,
-  ChatGptStatus,
-  KeyTestResult,
-  Provider,
-  Settings
-} from './settings'
+import type { ChatGptSignInResult, ChatGptSignOutResult, ChatGptStatus, KeyTestResult, Provider, Settings } from './settings'
 import type { NoteSummary, SearchHit } from './vault'
 import type { DueBuckets, Task, TaskDraft } from './tasks'
 import type { TranscribeResult } from './voice'
@@ -65,12 +58,7 @@ export interface IpcContract {
   'tasks:delete': { args: [id: number]; result: void }
   'tasks:dueBuckets': { args: []; result: DueBuckets }
   'calendar:status': { args: []; result: CalendarStatus }
-  'calendar:login': {
-    args: []
-    result:
-      | { ok: true }
-      | { ok: false; reason: 'cancelled' | 'timeout' | 'failed' | 'encryption-unavailable' }
-  }
+  'calendar:login': { args: []; result: { ok: true } | { ok: false; reason: 'cancelled' | 'timeout' | 'failed' | 'encryption-unavailable' } }
   'calendar:disconnect': { args: []; result: void }
   'calendar:list': { args: []; result: CalendarResult<CalendarInfo[]> }
   'calendar:week': { args: []; result: EventsResult }

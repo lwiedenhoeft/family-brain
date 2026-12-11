@@ -11,13 +11,7 @@ import { SyncFolderWarning } from './sync-warning'
 
 const STEPS = ['Willkommen', 'KI-Anbieter', 'Google-Kalender', 'Fehlerberichte', 'Fertig'] as const
 
-export function Onboarding({
-  settings,
-  onDone
-}: {
-  settings: Settings
-  onDone: () => void
-}): React.JSX.Element {
+export function Onboarding({ settings, onDone }: { settings: Settings; onDone: () => void }): React.JSX.Element {
   const [step, setStep] = useState(0)
   const [provider, setProvider] = useState<Provider>(settings.provider)
   const [keyReady, setKeyReady] = useState(false)
@@ -43,11 +37,7 @@ export function Onboarding({
             aria-current={i === step ? 'step' : undefined}
             className={cn(
               'rounded-full px-3 py-1',
-              i === step
-                ? 'bg-primary font-semibold text-primary-foreground'
-                : i < step
-                  ? 'bg-secondary text-foreground'
-                  : 'text-muted-foreground'
+              i === step ? 'bg-primary font-semibold text-primary-foreground' : i < step ? 'bg-secondary text-foreground' : 'text-muted-foreground'
             )}
           >
             {i + 1}. {name}
@@ -61,9 +51,8 @@ export function Onboarding({
         {step === 0 && (
           <>
             <p>
-              Willkommen bei Family Brain! In wenigen Schritten richten wir die App ein. Ihre Daten
-              bleiben auf diesem Rechner – nur für KI-Antworten wird der nötige Ausschnitt an den
-              von Ihnen gewählten KI-Anbieter gesendet.
+              Willkommen bei Family Brain! In wenigen Schritten richten wir die App ein. Ihre Daten bleiben auf diesem
+              Rechner – nur für KI-Antworten wird der nötige Ausschnitt an den von Ihnen gewählten KI-Anbieter gesendet.
             </p>
             <SyncFolderWarning />
           </>
@@ -80,29 +69,19 @@ export function Onboarding({
         {step === 2 && (
           <>
             <p>
-              Verbinden Sie Ihren Google-Kalender, damit Family Brain Ihre Termine zeigt und neue
-              Termine vorschlagen kann. Termine werden nur nach Ihrer Bestätigung eingetragen. Das
-              geht auch später in den Einstellungen.
+              Verbinden Sie Ihren Google-Kalender, damit Family Brain Ihre Termine zeigt und neue Termine vorschlagen kann. Termine werden
+              nur nach Ihrer Bestätigung eingetragen. Das geht auch später in den Einstellungen.
             </p>
             <CalendarConnect settings={settings} onSettings={() => undefined} showChoice={false} />
           </>
         )}
         {step === 3 && (
           <>
-            <p>
-              Sie können uns helfen, Abstürze zu finden. Das ist freiwillig und jederzeit in den
-              Einstellungen änderbar.
-            </p>
+            <p>Sie können uns helfen, Abstürze zu finden. Das ist freiwillig und jederzeit in den Einstellungen änderbar.</p>
             <CrashReportInfo />
             <div className="flex items-center gap-2">
-              <Checkbox
-                id="crash-reports"
-                checked={crashReports}
-                onCheckedChange={(v) => setCrashReports(v === true)}
-              />
-              <Label htmlFor="crash-reports">
-                Anonyme Fehlerberichte senden, um die App zu verbessern
-              </Label>
+              <Checkbox id="crash-reports" checked={crashReports} onCheckedChange={(v) => setCrashReports(v === true)} />
+              <Label htmlFor="crash-reports">Anonyme Fehlerberichte senden, um die App zu verbessern</Label>
             </div>
           </>
         )}

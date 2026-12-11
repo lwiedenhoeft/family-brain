@@ -31,8 +31,7 @@ export type ProfileId = 'a' | 'b' | 'shared'
 
 export const THEME_MODES = ['system', 'light', 'dark'] as const
 export type ThemeMode = (typeof THEME_MODES)[number]
-export const isThemeMode = (v: unknown): v is ThemeMode =>
-  (THEME_MODES as readonly unknown[]).includes(v)
+export const isThemeMode = (v: unknown): v is ThemeMode => (THEME_MODES as readonly unknown[]).includes(v)
 
 export const DEFAULT_SETTINGS: Settings = {
   provider: 'gemini',
@@ -84,22 +83,12 @@ export type LlmErrorKind =
 export type ChatGptStatus = { connected: false } | { connected: true; email: string }
 export type ChatGptSignInResult =
   | { ok: true; email: string }
-  | {
-      ok: false
-      reason:
-        | LlmErrorKind
-        | 'cancelled'
-        | 'timeout'
-        | 'failed'
-        | 'encryption-unavailable'
-        | 'no-plan-scope'
-    }
+  | { ok: false; reason: LlmErrorKind | 'cancelled' | 'timeout' | 'failed' | 'encryption-unavailable' | 'no-plan-scope' }
 export type ChatGptSignOutResult = { revoked: boolean }
 
 /** Where ChatGPT users see and limit what apps use from their plan. */
 export const CHATGPT_USAGE_URL = 'https://chatgpt.com/settings/usage'
-export type KeyTestResult =
-  { ok: true } | { ok: false; reason: LlmErrorKind | 'encryption-unavailable' }
+export type KeyTestResult = { ok: true } | { ok: false; reason: LlmErrorKind | 'encryption-unavailable' }
 
 /** Public privacy policy (site/datenschutz.html on GitHub Pages). */
 export const PRIVACY_URL = 'https://lwiedenhoeft.github.io/family-brain/datenschutz.html'

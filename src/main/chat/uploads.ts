@@ -12,14 +12,11 @@ export type UploadKind =
 
 // The declared MIME type comes from the renderer and is not trusted; the bytes decide.
 export function sniff(bytes: Uint8Array): UploadKind | undefined {
-  const at = (offset: number, sig: number[]): boolean =>
-    sig.every((b, i) => bytes[offset + i] === b)
+  const at = (offset: number, sig: number[]): boolean => sig.every((b, i) => bytes[offset + i] === b)
   if (at(0, [0xff, 0xd8, 0xff])) return { ext: 'jpg', mediaType: 'image/jpeg', part: 'image' }
   if (at(0, [0x89, 0x50, 0x4e, 0x47])) return { ext: 'png', mediaType: 'image/png', part: 'image' }
-  if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50]))
-    return { ext: 'webp', mediaType: 'image/webp', part: 'image' }
-  if (at(0, [0x25, 0x50, 0x44, 0x46, 0x2d]))
-    return { ext: 'pdf', mediaType: 'application/pdf', part: 'file' }
+  if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])) return { ext: 'webp', mediaType: 'image/webp', part: 'image' }
+  if (at(0, [0x25, 0x50, 0x44, 0x46, 0x2d])) return { ext: 'pdf', mediaType: 'application/pdf', part: 'file' }
   if (isEmail(bytes)) return { ext: 'eml', mediaType: 'message/rfc822', part: 'text' }
   return undefined
 }

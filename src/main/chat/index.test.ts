@@ -733,10 +733,7 @@ test('chat prompt routes "Merk dir" to notes and asks to name where things land'
 })
 
 test('anthropic chat and ramp-up enable ephemeral prompt caching; other providers do not', async () => {
-  const capture = async (
-    provider: Settings['provider'],
-    rampupModule?: number
-  ): Promise<unknown> => {
+  const capture = async (provider: Settings['provider'], rampupModule?: number): Promise<unknown> => {
     let seen: unknown
     const model = new MockLanguageModelV4({
       doGenerate: async (options) => {
