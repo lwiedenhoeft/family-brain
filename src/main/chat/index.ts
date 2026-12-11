@@ -377,7 +377,11 @@ export function createChat(deps: ChatDeps) {
           ? { wissen_suchen: tools.wissen_suchen, wissen_lesen: tools.wissen_lesen, ...rampupTools }
           : tools,
         stopWhen: isStepCount(6),
-        maxRetries: 0
+        maxRetries: 0,
+        // Anthropic caches only on opt-in; chat tool loops and follow-ups reuse the prefix within minutes.
+        ...(settings.provider === 'anthropic'
+          ? { providerOptions: { anthropic: { cacheControl: { type: 'ephemeral' } } } }
+          : {})
       })
       return { ok: true, text, actions: proposed, external: externalRead }
     } catch (error) {

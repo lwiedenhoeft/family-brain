@@ -65,3 +65,18 @@ Wechselt der Nutzer den Anbieter, SHALL der Key des vorherigen Anbieters gespeic
 #### Scenario: Zurückwechseln
 - **WHEN** der Nutzer von Gemini zu OpenAI und wieder zu Gemini wechselt
 - **THEN** ist der Gemini-Key weiterhin vorhanden
+
+### Requirement: Prompt-Caching bei Anthropic
+Bei Chat-Aufrufen (inkl. Ramp-up) über Anthropic SHALL die App das automatische Prompt-Caching aktivieren (`cache_control: ephemeral`), damit System-Prompt, Werkzeuge und Verlauf über Werkzeug-Schritte und Folgefragen hinweg wiederverwendet werden. Einmalige Aufrufe ohne Wiederholung (Wochenbriefing, Key-Prüfung) MUST kein Prompt-Caching anfordern. Andere Anbieter erhalten keine Anthropic-Cache-Option.
+
+#### Scenario: Chat-Aufruf über Anthropic
+- **WHEN** der Nutzer eine Nachricht im Chat oder im Ramp-up mit dem Anbieter Anthropic sendet
+- **THEN** sendet die App die Anfrage an Anthropic mit aktiviertem Prompt-Caching (`cache_control: ephemeral`)
+
+#### Scenario: Einmaliger Aufruf über Anthropic
+- **WHEN** das Wochenbriefing oder die Key-Prüfung über Anthropic läuft
+- **THEN** fordert die App kein Prompt-Caching an
+
+#### Scenario: Anderer Anbieter im Chat
+- **WHEN** der Nutzer eine Nachricht im Chat mit Gemini, OpenAI oder dem ChatGPT-Abo sendet
+- **THEN** setzt die App keine Anthropic-Cache-Option

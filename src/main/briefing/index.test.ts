@@ -125,3 +125,13 @@ test('calendar trouble is named precisely; blank model output counts as failure'
   expect(prompt).toContain('muss erneuert werden')
   expect(r).toMatchObject({ text: null, error: 'unknown' })
 })
+
+test('briefing does not request prompt caching even for anthropic', async () => {
+  let providerOptions: unknown
+  await setup(
+    answer('ok', (o) => (providerOptions = (o as { providerOptions?: unknown }).providerOptions)),
+    undefined,
+    () => ({ ...settings, provider: 'anthropic' })
+  ).runNow()
+  expect(providerOptions).toBeUndefined()
+})

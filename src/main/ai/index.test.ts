@@ -247,3 +247,17 @@ test('the API key only goes to the official endpoints, whatever *_BASE_URL says'
   vi.unstubAllGlobals()
   expect(urls.map((u) => new URL(u).host)).toEqual(['api.anthropic.com', 'api.openai.com'])
 })
+
+test('anthropic key test does not request prompt caching', async () => {
+  let seen: unknown
+  const model = (): MockLanguageModelV4 =>
+    new MockLanguageModelV4({
+      doGenerate: async (options) => {
+        seen = options.providerOptions
+        return (await okModel().doGenerate(options)) as never
+      }
+    })
+  const { llm } = setup(model)
+  expect(await llm.testAndSaveKey('anthropic', 'a-1')).toEqual({ ok: true })
+  expect(seen).toBeUndefined()
+})
