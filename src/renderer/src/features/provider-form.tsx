@@ -2,6 +2,7 @@ import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
 import { Label } from '@renderer/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@renderer/components/ui/radio-group'
+import { Badge } from '@renderer/components/ui/badge'
 import { CheckCircle2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { KeyTestResult, Provider } from '../../../shared/settings'
@@ -127,9 +128,7 @@ export function ProviderForm({ provider, onChange, onOpenSettings }: Props): Rea
             <RadioGroupItem value={p.id} id={`provider-${p.id}`} />
             <Label htmlFor={`provider-${p.id}`}>
               {p.name}
-              {p.recommended && (
-                <span className="rounded bg-secondary px-1.5 py-0.5 text-xs">Empfohlen</span>
-              )}
+              {p.recommended && <Badge variant="success">Empfohlen</Badge>}
               {p.note && <span className="text-xs text-muted-foreground">({p.note})</span>}
             </Label>
           </div>
@@ -164,7 +163,10 @@ export function ProviderForm({ provider, onChange, onOpenSettings }: Props): Rea
       ) : (
         <>
           {hasKey && (
-            <p className="flex items-center gap-2 text-sm" data-testid="key-status">
+            <p
+              className="flex items-center gap-2 text-sm font-medium text-success"
+              data-testid="key-status"
+            >
               <CheckCircle2 className="size-4" /> Key gespeichert
             </p>
           )}
@@ -185,7 +187,11 @@ export function ProviderForm({ provider, onChange, onOpenSettings }: Props): Rea
             </div>
           </div>
 
-          {result?.ok && <p role="status">Key funktioniert und wurde sicher gespeichert.</p>}
+          {result?.ok && (
+            <p role="status" className="flex items-center gap-2 text-sm font-medium text-success">
+              <CheckCircle2 className="size-4" /> Key funktioniert und wurde sicher gespeichert.
+            </p>
+          )}
           {result && !result.ok && (
             <LlmErrorNotice reason={result.reason} onOpenSettings={onOpenSettings} />
           )}

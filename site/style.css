@@ -1,18 +1,27 @@
+/* Same palette as the app (src/renderer/src/assets/main.css); tokens.test.ts keeps the two in sync. */
 :root {
-  --bg: #fbfaf7;
-  --fg: #1f2328;
-  --muted: #59636e;
-  --accent: #2f6f4f;
-  --line: #e3e0d8;
+  --bg: #f7f5f0;
+  --fg: #1f2421;
+  --muted: #555b57;
+  --accent: #2b694b;
+  --accent-fg: #ffffff;
+  --line: #e2dfd6;
+  --card: #ffffff;
+  --warning: #9a5b00;
+  --warning-soft: #fff6e0;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #161a1d;
-    --fg: #e6e6e3;
-    --muted: #a3aab1;
-    --accent: #7cc49f;
-    --line: #2c3237;
+    --bg: #151816;
+    --fg: #ecefe9;
+    --muted: #a5aea8;
+    --accent: #7bc79e;
+    --accent-fg: #112219;
+    --line: #303732;
+    --card: #1f2421;
+    --warning: #f0b84b;
+    --warning-soft: #382b12;
   }
 }
 * { box-sizing: border-box; }
@@ -30,9 +39,12 @@ h3 { font-size: 1.05rem; margin-top: 1.6rem; }
 a { color: var(--accent); }
 .lead { font-size: 1.15rem; color: var(--muted); }
 .button {
-  display: inline-block; margin: 1rem 0; padding: .7rem 1.2rem; border-radius: .5rem;
-  background: var(--accent); color: var(--bg); text-decoration: none; font-weight: 600;
+  display: inline-block; margin: 1rem 0; padding: .7rem 1.2rem; border-radius: .75rem;
+  background: var(--accent); color: var(--accent-fg); text-decoration: none; font-weight: 600;
 }
-.note { border-left: 3px solid var(--accent); padding: .2rem 1rem; color: var(--muted); }
+.note {
+  border-left: 3px solid var(--warning); padding: .6rem 1rem; color: var(--fg);
+  background: var(--warning-soft); border-radius: 0 .75rem .75rem 0;
+}
 footer { margin-top: 3rem; padding-bottom: 2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
 footer a { margin-right: 1rem; }

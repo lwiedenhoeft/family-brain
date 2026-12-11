@@ -9,13 +9,21 @@ test('create a backup, choose auto folder, copy log', async () => {
   const app = await launch(await onboardedProfile())
   const page = await app.firstWindow()
   await app.evaluate(({ dialog }, dir) => {
-    dialog.showSaveDialog = (async () => ({ canceled: false, filePath: `${dir}/manual.zip` })) as typeof dialog.showSaveDialog
-    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [dir] })) as typeof dialog.showOpenDialog
+    dialog.showSaveDialog = (async () => ({
+      canceled: false,
+      filePath: `${dir}/manual.zip`
+    })) as typeof dialog.showSaveDialog
+    dialog.showOpenDialog = (async () => ({
+      canceled: false,
+      filePaths: [dir]
+    })) as typeof dialog.showOpenDialog
   }, out)
   await page.getByRole('navigation').getByRole('button', { name: 'Einstellungen' }).click()
 
   await page.getByRole('button', { name: 'Backup erstellen' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Backup gespeichert' })).toContainText('manual.zip')
+  await expect(page.getByRole('status').filter({ hasText: 'Backup gespeichert' })).toContainText(
+    'manual.zip'
+  )
   expect(existsSync(join(out, 'manual.zip'))).toBe(true)
 
   await page.getByRole('button', { name: 'Ordner wählen' }).click()
@@ -32,12 +40,18 @@ test('create a backup, choose auto folder, copy log', async () => {
 test('invalid backup is rejected', async () => {
   const app = await launch(await onboardedProfile())
   const page = await app.firstWindow()
-  await app.evaluate(({ dialog }, file) => {
-    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [file] })) as typeof dialog.showOpenDialog
-  }, join(__dirname, '../resources/icon.png'))
+  await app.evaluate(
+    ({ dialog }, file) => {
+      dialog.showOpenDialog = (async () => ({
+        canceled: false,
+        filePaths: [file]
+      })) as typeof dialog.showOpenDialog
+    },
+    join(__dirname, '../resources/icon.png')
+  )
   await page.getByRole('navigation').getByRole('button', { name: 'Einstellungen' }).click()
-  page.once('dialog', (d) => void d.accept())
   await page.getByRole('button', { name: 'Backup laden' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Backup laden' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'kein gültiges' })).toBeVisible()
   await app.close()
 })

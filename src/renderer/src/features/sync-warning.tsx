@@ -1,4 +1,5 @@
 import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/alert'
+import { TriangleAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 export function SyncFolderWarning(): React.JSX.Element | null {
@@ -8,11 +9,13 @@ export function SyncFolderWarning(): React.JSX.Element | null {
   }, [])
   if (!folder) return null
   return (
-    <Alert>
+    <Alert variant="warning">
+      <TriangleAlert />
       <AlertTitle>Datenordner liegt in einem Sync-Ordner</AlertTitle>
       <AlertDescription>
-        Die Daten von Family Brain liegen im Ordner „{folder}“. Sync-Programme können die Datenbank beschädigen, wenn sie
-        Dateien kopieren, während die App schreibt. Die App funktioniert trotzdem; sichern Sie Ihre Daten regelmäßig.
+        Die Daten von Family Brain liegen im Ordner „{folder}“. Sync-Programme können die Datenbank
+        beschädigen, wenn sie Dateien kopieren, während die App schreibt. Die App funktioniert
+        trotzdem; sichern Sie Ihre Daten regelmäßig.
       </AlertDescription>
     </Alert>
   )

@@ -33,7 +33,7 @@ export function Dashboard({
   }
 
   return (
-    <div className="grid max-w-4xl gap-6 md:grid-cols-2">
+    <div className="grid max-w-6xl gap-6 md:grid-cols-2">
       <form
         className="space-y-2 panel p-5 md:col-span-2"
         onSubmit={(e) => {

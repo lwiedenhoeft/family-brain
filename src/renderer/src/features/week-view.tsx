@@ -40,9 +40,9 @@ export function WeekView({ onOpenSettings }: { onOpenSettings: () => void }): Re
     const key = dayKey(e) < keys[0]! ? keys[0]! : dayKey(e)
     days.get(key)?.push(e)
   }
-  // Each calendar gets its own pastel, like the family member colours.
+  // Each calendar gets its own colour, deliberately not a member colour: a school calendar is not a parent.
   const calendars = [...new Set(result.value.map((e) => e.calendarId))]
-  const tints = ['bg-member-b-soft', 'bg-member-a-soft', 'bg-member-shared-soft', 'bg-card']
+  const tints = ['bg-cal-1-soft text-cal-1', 'bg-cal-2-soft text-cal-2', 'bg-cal-3-soft text-cal-3', 'bg-cal-4-soft text-cal-4']
   return (
     <div className="grid grid-cols-7 gap-2" aria-label="Termine der Woche">
       {[...days].map(([key, events], i) => (
@@ -56,7 +56,13 @@ export function WeekView({ onOpenSettings }: { onOpenSettings: () => void }): Re
                 key={`${e.calendarId}-${e.id}`}
                 className={cn('rounded-lg px-2 py-1.5 font-semibold break-words hyphens-auto', tints[calendars.indexOf(e.calendarId) % tints.length])}
               >
-                {e.allDay ? e.title : `${time(e.start)} ${e.title}`}
+                {e.allDay ? (
+                  e.title
+                ) : (
+                  <>
+                    <span className="tabular-nums">{time(e.start)}</span> {e.title}
+                  </>
+                )}
               </li>
             ))}
           </ul>

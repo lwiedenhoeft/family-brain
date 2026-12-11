@@ -9,6 +9,9 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useTheme } from './lib/theme'
+import { DISCARD_PROMPT } from '@renderer/components/discard-prompt'
+import { useConfirm } from '@renderer/components/use-confirm'
 import { Button } from '@renderer/components/ui/button'
 import { cn } from '@renderer/lib/utils'
 import type { Settings } from '../../shared/settings'
@@ -20,7 +23,6 @@ import { KnowledgePage } from './features/knowledge'
 import { Onboarding } from './features/onboarding'
 import { RampupPage } from './features/rampup'
 import { ProfileSelect } from './features/profile-select'
-import { MemberAvatar } from './features/task-list'
 import { SettingsPage } from './features/settings-page'
 
 type Section = 'dashboard' | 'chat' | 'aufgaben' | 'wissen' | 'kennenlernen' | 'einstellungen'
@@ -40,6 +42,8 @@ export default function App(): React.JSX.Element | null {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [unsaved, setUnsaved] = useState(false)
   const chat = useChatSession()
+  useTheme(settings?.theme)
+  const { dialog, ask } = useConfirm()
 
   useEffect(() => {
     void window.api.version().then(setVersion)
@@ -64,6 +68,7 @@ export default function App(): React.JSX.Element | null {
 
   return (
     <div className="flex h-screen">
+      {dialog}
       <nav
         aria-label="Hauptnavigation"
         className="flex w-24 shrink-0 flex-col items-center gap-1 border-r bg-sidebar py-4"
@@ -83,12 +88,8 @@ export default function App(): React.JSX.Element | null {
               id === active && 'bg-accent text-primary hover:bg-accent hover:text-primary'
             )}
             aria-current={id === active ? 'page' : undefined}
-            onClick={() => {
-              if (
-                id === active ||
-                (unsaved && !window.confirm('Ungespeicherte Änderungen verwerfen?'))
-              )
-                return
+            onClick={async () => {
+              if (id === active || (unsaved && !(await ask(DISCARD_PROMPT)))) return
               setUnsaved(false)
               setActive(id)
             }}
@@ -104,20 +105,7 @@ export default function App(): React.JSX.Element | null {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b bg-card px-8">
           <Clock />
-          <div className="flex items-center gap-3">
-            <div className="flex -space-x-1.5" aria-hidden>
-              {(['a', 'b', 'shared'] as const).map((who) => (
-                <MemberAvatar
-                  key={who}
-                  who={who}
-                  name={who === 'shared' ? 'Gemeinsam' : settings.profiles[who]}
-                />
-              ))}
-            </div>
-            <div className="w-40">
-              <ProfileSelect settings={settings} onChange={setSettings} />
-            </div>
-          </div>
+          <ProfileSelect settings={settings} onChange={setSettings} />
         </header>
         <main className="flex min-h-0 flex-1 flex-col overflow-auto px-8 py-6">
           <h1 className="mb-5 text-2xl">
@@ -177,7 +165,7 @@ function Greeting({ settings }: { settings: Settings }): React.JSX.Element {
 function Clock(): React.JSX.Element {
   const now = useNow()
   return (
-    <div className="text-lg font-bold">
+    <div className="text-lg font-bold tabular-nums">
       {now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
       <span className="mx-2 font-normal text-muted-foreground">|</span>
       <span className="font-semibold">
