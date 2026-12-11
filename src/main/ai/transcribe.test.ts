@@ -66,6 +66,18 @@ test('anthropic is unsupported, openai without key is no-key', async () => {
   ).toEqual({ ok: false, reason: 'no-key' })
 })
 
+test('the ChatGPT plan never transcribes and sends no audio', async () => {
+  let sent = false
+  const d = deps({
+    provider: () => 'chatgpt',
+    apiKey: () => 'sk-stray-openai-key',
+    openaiTranscribe: async () => ((sent = true), 'x'),
+    getModel: () => ((sent = true), new MockLanguageModelV4())
+  })
+  expect(await transcribeAudio(d, audio, 'audio/webm')).toEqual({ ok: false, reason: 'unsupported' })
+  expect(sent).toBe(false)
+})
+
 test('provider errors map to categories; empty audio rejected', async () => {
   const failing = new MockLanguageModelV4({
     doGenerate: async () => {

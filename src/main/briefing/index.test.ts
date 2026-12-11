@@ -1,4 +1,8 @@
 import { MockLanguageModelV4 } from 'ai/test'
+import { simulateStreamingMiddleware, wrapLanguageModel, type LanguageModel } from 'ai'
+
+// Production code streams; these mocks answer whole steps, so the middleware streams them.
+const streaming = (model: MockLanguageModelV4): LanguageModel => wrapLanguageModel({ model, middleware: simulateStreamingMiddleware() })
 import { APICallError } from 'ai'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -27,7 +31,7 @@ type Events = () => Promise<CalendarResult<EventView[]>>
 const settings = { ...DEFAULT_SETTINGS, onboardingDone: true }
 
 function setup(model: MockLanguageModelV4, events: Events = async () => ({ ok: true, value: [] }), getSettings = () => settings) {
-  return createBriefings({ db: opened.db, getModel: () => model, getSettings, tasks, events, now: () => clock })
+  return createBriefings({ db: opened.db, getModel: () => streaming(model), getSettings, tasks, events, now: () => clock })
 }
 
 test('briefing uses tasks and events and is due once', async () => {

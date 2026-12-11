@@ -13,6 +13,11 @@ const api: FamilyBrainApi = {
     hasKey: (provider) => ipcRenderer.invoke('llm:hasKey', provider),
     activate: (provider) => ipcRenderer.invoke('llm:activate', provider)
   },
+  chatgpt: {
+    signIn: () => ipcRenderer.invoke('chatgpt:signIn'),
+    signOut: () => ipcRenderer.invoke('chatgpt:signOut'),
+    status: () => ipcRenderer.invoke('chatgpt:status')
+  },
   vault: {
     list: () => ipcRenderer.invoke('vault:list'),
     read: (id) => ipcRenderer.invoke('vault:read', id),

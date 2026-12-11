@@ -44,7 +44,9 @@ export async function transcribeAudio(
   const provider = deps.provider()
   try {
     switch (provider) {
+      // OpenAI excludes transcription from ChatGPT-plan access; Anthropic has no audio input.
       case 'anthropic':
+      case 'chatgpt':
         return { ok: false, reason: 'unsupported' }
       case 'openai': {
         const key = deps.apiKey('openai')

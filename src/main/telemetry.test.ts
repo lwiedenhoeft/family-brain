@@ -15,7 +15,7 @@ const leaky: ErrorEvent = {
     values: [
       {
         type: 'TypeError',
-        value: 'Cannot read Arzttermin of undefined',
+        value: 'Cannot read Arzttermin of undefined (Bearer at-TOKEN-MARKER)',
         stacktrace: {
           frames: [
             { filename: 'C:\\Users\\Anna\\AppData\\Local\\Programs\\family-brain\\resources\\app.asar\\out\\main\\index.js', lineno: 3, function: 'start' },
@@ -29,7 +29,7 @@ const leaky: ErrorEvent = {
 
 test('scrubbed event contains no personal content', () => {
   const json = JSON.stringify(scrubEvent(leaky, 'gemini'))
-  for (const forbidden of ['Anna', 'anna', 'Arzttermin', 'ANNAS-PC', 'example.org', 'secret']) {
+  for (const forbidden of ['Anna', 'anna', 'Arzttermin', 'ANNAS-PC', 'example.org', 'secret', 'at-TOKEN-MARKER']) {
     expect(json).not.toContain(forbidden)
   }
 })

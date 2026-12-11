@@ -2,6 +2,10 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { MockLanguageModelV4 } from 'ai/test'
+import { simulateStreamingMiddleware, wrapLanguageModel, type LanguageModel } from 'ai'
+
+// Production code streams; these mocks answer whole steps, so the middleware streams them.
+const streaming = (model: MockLanguageModelV4): LanguageModel => wrapLanguageModel({ model, middleware: simulateStreamingMiddleware() })
 import { beforeEach, expect, test } from 'vitest'
 import { DEFAULT_SETTINGS, type Settings } from '../../shared/settings'
 import { MissingKeyError } from '../ai'
@@ -32,9 +36,12 @@ beforeEach(async () => {
   return () => opened.sqlite.close()
 })
 
-const chatWith = (settings: Partial<Settings> = {}, getModel = createTestModel) =>
+const chatWith = (settings: Partial<Settings> = {}, getModel: () => LanguageModel = createTestModel) =>
   createChat({
-    getModel,
+    getModel: () => {
+      const model = getModel()
+      return model instanceof MockLanguageModelV4 ? streaming(model) : model
+    },
     getSettings: () => ({ ...DEFAULT_SETTINGS, ...settings }),
     vault,
     actions: createActionRegistry(vault, { tasks }),
@@ -309,7 +316,7 @@ test('later turns tell the model how earlier proposals were decided', async () =
     }
   })
   const send = createChat({
-    getModel: () => model,
+    getModel: () => streaming(model),
     getSettings: () => DEFAULT_SETTINGS,
     vault,
     actions,
@@ -339,7 +346,7 @@ test('calendar proposals always ask, even with auto-approve; confirm writes the 
     zusammenfassung: 'Termin eintragen'
   })
   const send = createChat({
-    getModel: () => m.model,
+    getModel: () => streaming(m.model),
     getSettings: () => ({ ...DEFAULT_SETTINGS, autoApproveLocal: true }),
     vault,
     actions,
@@ -377,7 +384,7 @@ test('ramp-up module proposal always asks and marks the module on confirm', asyn
     zusammenfassung: 'Abschnitt ergänzen'
   })
   const send = createChat({
-    getModel: () => m.model,
+    getModel: () => streaming(m.model),
     getSettings: () => ({ ...DEFAULT_SETTINGS, autoApproveLocal: true }),
     vault,
     actions,
@@ -454,7 +461,7 @@ test('after reading calendar events, local proposals need confirmation even with
   ])
   const actions = createActionRegistry(vault, { tasks })
   const send = createChat({
-    getModel: () => m.model,
+    getModel: () => streaming(m.model),
     getSettings: () => ({ ...DEFAULT_SETTINGS, autoApproveLocal: true }),
     vault,
     actions,
@@ -476,7 +483,7 @@ test('calendar read: bad range and Google outage become tool answers', async () 
     ['termine_lesen', { von: '2026-12-09', bis: '2026-12-10' }]
   ])
   const send = createChat({
-    getModel: () => m.model,
+    getModel: () => streaming(m.model),
     getSettings: () => DEFAULT_SETTINGS,
     vault,
     actions: createActionRegistry(vault, { tasks }),
@@ -511,7 +518,7 @@ test.each([
 ])('invalid event proposal %o is refused', async (input, message) => {
   const m = toolCallModel('termin_anlegen', { ...input, zusammenfassung: 'x' })
   const send = createChat({
-    getModel: () => m.model,
+    getModel: () => streaming(m.model),
     getSettings: () => DEFAULT_SETTINGS,
     vault,
     actions: createActionRegistry(vault, { tasks }),
@@ -555,7 +562,7 @@ test('a task title edited in Notion is external content: later proposals in that
     ['notiz_aendern', { id: 'familienkompass.md', inhalt: 'gekapert', zusammenfassung: 'x' }]
   ])
   const send = createChat({
-    getModel: () => m.model,
+    getModel: () => streaming(m.model),
     getSettings: () => ({ ...DEFAULT_SETTINGS, autoApproveLocal: true }),
     vault,
     actions: createActionRegistry(vault, { tasks }),

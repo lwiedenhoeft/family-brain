@@ -19,15 +19,16 @@
 
   <h2>2. Grundsatz: Ihre Daten bleiben auf Ihrem Rechner</h2>
   <p>Family Brain ist eine Desktop-App. Termine, Aufgaben, Notizen, Fotos, Chats und Einstellungen werden ausschließlich auf Ihrem Rechner gespeichert. Es gibt keinen Family-Brain-Server und kein Benutzerkonto bei uns. <strong>Wir erhalten keine Inhalte aus Ihrer App.</strong></p>
-  <p>Zugangsdaten (KI-Schlüssel, Google- und Notion-Anmeldung) speichert die App verschlüsselt über den Schlüsselbund Ihres Betriebssystems.</p>
+  <p>Zugangsdaten (KI-Schlüssel, ChatGPT-, Google- und Notion-Anmeldung) speichert die App verschlüsselt über den Schlüsselbund Ihres Betriebssystems.</p>
   <p>Daten verlassen Ihren Rechner nur auf den unten beschriebenen Wegen. Bei den Abschnitten 3 bis 5 schließen Sie selbst den Vertrag mit dem jeweiligen Anbieter (eigener Schlüssel bzw. eigenes Konto); dort gelten zusätzlich dessen Datenschutzbestimmungen.</p>
 
-  <h2>3. KI-Anbieter (Google Gemini, OpenAI oder Anthropic)</h2>
+  <h2>3. KI-Anbieter (Google Gemini, OpenAI, Anthropic oder Ihr ChatGPT-Abo)</h2>
   <p><strong>Was:</strong> Ihre Chat-Nachrichten und die für eine Antwort nötigen Ausschnitte (z. B. passende Notizen, Aufgaben, Termine der betroffenen Tage), angehängte Fotos und PDFs, beim Wochenbriefing eine Zusammenfassung der Woche. Sprachaufnahmen werden zur Umwandlung in Text an Google Gemini bzw. OpenAI gesendet.</p>
-  <p><strong>An wen:</strong> nur an den Anbieter, den Sie in der Einrichtung gewählt haben, mit Ihrem eigenen Schlüssel.</p>
+  <p><strong>An wen:</strong> nur an den Anbieter, den Sie in der Einrichtung gewählt haben, mit Ihrem eigenen Schlüssel oder Ihrer ChatGPT-Anmeldung.</p>
+  <p><strong>Mit dem ChatGPT-Abo:</strong> Statt eines Schlüssels melden Sie sich im Browser bei OpenAI an und stimmen der Nutzung durch Family Brain zu. Die Anfragen gehen dann an OpenAI und zählen zum Kontingent Ihres Abos; es gelten Ihre ChatGPT-Bedingungen. Family Brain speichert auf Ihrem Rechner verschlüsselt die Anmeldung (Zugangs- und Erneuerungsschlüssel), die E-Mail-Adresse Ihres ChatGPT-Kontos nur zur Anzeige in den Einstellungen sowie eine zufällige Kennung dieser Installation, die OpenAI bei jeder Anmeldung erhält. E-Mail-Adresse und Kontokennungen gehen nie an das KI-Modell. Spracheingabe ist mit dem ChatGPT-Abo nicht verfügbar, Sprachaufnahmen werden dann nicht gesendet. Mit „Abmelden“ widerruft die App die Anmeldung bei OpenAI und löscht sie lokal; zusätzlich können Sie den Zugriff von Family Brain jederzeit in den ChatGPT-Einstellungen unter „Nutzung“ beenden.</p>
   <p><strong>Wann:</strong> wenn Sie chatten, ein Foto senden, die Spracheingabe nutzen oder ein Briefing erstellt wird.</p>
   <p><strong>Hinweis:</strong> Bei kostenlosen Kontingenten mancher Anbieter (z. B. der Gemini API ohne aktivierte Abrechnung) darf der Anbieter Eingaben zur Verbesserung seiner Dienste verwenden. Prüfen Sie die Bedingungen Ihres Anbieters.</p>
-  <p><strong>Abschaltbar:</strong> Die KI ist Kern der App; ohne Schlüssel funktionieren nur Kalender, Aufgaben und Notizen ohne KI-Funktionen.</p>
+  <p><strong>Abschaltbar:</strong> Die KI ist Kern der App; ohne Schlüssel oder ChatGPT-Anmeldung funktionieren nur Kalender, Aufgaben und Notizen ohne KI-Funktionen.</p>
 
   <h2>4. Google Kalender</h2>
   <p><strong>Was:</strong> Mit Ihrer Zustimmung liest Family Brain die Liste Ihrer Kalender und die Termine der ausgewählten Kalender und legt Termine an oder ändert sie (Berechtigungen <code>calendar.calendarlist.readonly</code> und <code>calendar.events</code>). Außerdem erhält die App bei der Anmeldung die E-Mail-Adresse Ihres Google-Kontos (Berechtigungen <code>openid</code> und <code>email</code>). Sie wird nur verschlüsselt auf Ihrem Rechner gespeichert, um in den Einstellungen anzuzeigen, welches Konto verbunden ist, und nie weitergegeben – auch nicht an den KI-Anbieter.</p>

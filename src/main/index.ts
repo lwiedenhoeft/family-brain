@@ -15,6 +15,9 @@ import { startAutoUpdates, updateStatus } from './updates'
 import { jobs } from './db/schema'
 import type { BackupStatus } from '../shared/backup'
 import { createLlm } from './ai'
+import { createChatGptAuth, OPENAI_AUTH_ORIGIN } from './ai/chatgpt-auth'
+import { startFakeOpenAi } from './ai/fake-openai'
+import { memorySecrets } from './test/memory-secrets'
 import { createTestModel } from './ai/test-model'
 import { transcribeAudio } from './ai/transcribe'
 import { createBriefings } from './briefing'
@@ -146,7 +149,11 @@ async function start(): Promise<void> {
 
   const secrets = createSecretStore(db, safeStorage)
   const settings = createSettingsStore(db)
-  const llm = createLlm(settings, secrets)
+  // E2E tests use a local stand-in for OpenAI's sign-in and API (and an in-memory keyring); packaged builds ignore this.
+  const fakeOpenAi = !app.isPackaged && process.env['FAMILY_BRAIN_TEST_OPENAI'] === '1' ? await startFakeOpenAi() : undefined
+  if (fakeOpenAi) (globalThis as { __fakeOpenAi?: unknown }).__fakeOpenAi = fakeOpenAi
+  const chatgptAuth = createChatGptAuth({ secrets: fakeOpenAi ? memorySecrets() : secrets, authOrigin: fakeOpenAi?.origin })
+  const llm = createLlm(settings, secrets, undefined, undefined, { auth: chatgptAuth, baseURL: fakeOpenAi && `${fakeOpenAi.origin}/v1` })
 
   const crashReports = await initCrashReports({
     consent: settings.getAll().crashReports,
@@ -178,6 +185,20 @@ async function start(): Promise<void> {
   handle('llm:testKey', (provider, apiKey) => llm.testAndSaveKey(provider, apiKey))
   handle('llm:hasKey', (provider) => llm.hasKey(provider))
   handle('llm:activate', (provider) => llm.activate(provider))
+  handle('chatgpt:signIn', () =>
+    llm.chatgptSignIn(async (url) => {
+      if (fakeOpenAi) {
+        // Plays the browser: the fake consents at once and redirects to our loopback listener.
+        const consent = await fetch(url, { redirect: 'manual' })
+        await fetch(consent.headers.get('location') ?? '')
+        return
+      }
+      if (new URL(url).origin !== OPENAI_AUTH_ORIGIN) throw new Error(`Unexpected auth URL ${url}`)
+      await shell.openExternal(url)
+    })
+  )
+  handle('chatgpt:signOut', () => llm.chatgptSignOut())
+  handle('chatgpt:status', () => llm.chatgptStatus())
 
   // Everything the renderer writes is a user action; LLM writes go through the chat's approval flow.
   const vault = createVault(join(userData, 'memory'), sqlite)

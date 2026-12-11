@@ -1,4 +1,4 @@
-import type { KeyTestResult, Provider, Settings } from './settings'
+import type { ChatGptSignInResult, ChatGptSignOutResult, ChatGptStatus, KeyTestResult, Provider, Settings } from './settings'
 import type { NoteSummary, SearchHit } from './vault'
 import type { DueBuckets, Task, TaskDraft } from './tasks'
 import type { TranscribeResult } from './voice'
@@ -19,6 +19,9 @@ export interface IpcContract {
   'llm:testKey': { args: [provider: Provider, apiKey: string]; result: KeyTestResult }
   'llm:hasKey': { args: [provider: Provider]; result: boolean }
   'llm:activate': { args: [provider: Provider]; result: boolean }
+  'chatgpt:signIn': { args: []; result: ChatGptSignInResult }
+  'chatgpt:signOut': { args: []; result: ChatGptSignOutResult }
+  'chatgpt:status': { args: []; result: ChatGptStatus }
   'vault:list': { args: []; result: NoteSummary[] }
   'vault:read': { args: [id: string]; result: string }
   'vault:create': { args: [title: string]; result: string }
@@ -71,6 +74,9 @@ export const IPC_CHANNELS = [
   'llm:testKey',
   'llm:hasKey',
   'llm:activate',
+  'chatgpt:signIn',
+  'chatgpt:signOut',
+  'chatgpt:status',
   'vault:list',
   'vault:read',
   'vault:create',
@@ -124,6 +130,12 @@ export interface FamilyBrainApi {
     testKey(provider: Provider, apiKey: string): Promise<KeyTestResult>
     hasKey(provider: Provider): Promise<boolean>
     activate(provider: Provider): Promise<boolean>
+  }
+  /** The UI only ever learns connected/not connected and the account's e-mail; tokens stay in main. */
+  chatgpt: {
+    signIn(): Promise<ChatGptSignInResult>
+    signOut(): Promise<ChatGptSignOutResult>
+    status(): Promise<ChatGptStatus>
   }
   vault: {
     list(): Promise<NoteSummary[]>

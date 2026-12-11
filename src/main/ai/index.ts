@@ -1,10 +1,25 @@
 import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
-import { APICallError, generateText, type LanguageModel } from 'ai'
-import { DEFAULT_MODELS, type KeyTestResult, type Provider, type Tier } from '../../shared/settings'
+import {
+  APICallError,
+  defaultSettingsMiddleware,
+  generateText,
+  wrapLanguageModel,
+  type LanguageModel,
+  type LanguageModelMiddleware
+} from 'ai'
+import {
+  DEFAULT_MODELS,
+  type ChatGptSignInResult,
+  type KeyTestResult,
+  type Provider,
+  type Tier
+} from '../../shared/settings'
 import type { SecretStore } from '../secrets'
 import type { SettingsStore } from '../settings'
+import { ChatGptSignedOutError, type ChatGptAuth } from './chatgpt-auth'
+import { completeText } from './complete'
 import { classifyLlmError, reportLlmError } from './errors'
 
 export const keyName = (provider: Provider): string => `llm-key:${provider}`
@@ -25,7 +40,63 @@ export const createProviderModel: ModelFactory = (provider, apiKey, modelId) => 
       return createOpenAI({ apiKey, baseURL: PROVIDER_BASE_URLS.openai })(modelId)
     case 'anthropic':
       return createAnthropic({ apiKey, baseURL: PROVIDER_BASE_URLS.anthropic })(modelId)
+    case 'chatgpt':
+      throw new Error('The ChatGPT plan uses a sign-in, not a key: use createChatGptModel')
   }
+}
+
+// Stream chunk type, derived so `@ai-sdk/provider` need not become a direct dependency.
+type DoStream = Parameters<NonNullable<LanguageModelMiddleware['wrapStream']>>[0]['doStream']
+type StreamPart =
+  Awaited<ReturnType<DoStream>>['stream'] extends ReadableStream<infer P> ? P : never
+
+/** OpenAI Responses API paid from the user's ChatGPT plan: bearer from the sign-in, `store: false` on every call. */
+export function createChatGptModel(
+  accessToken: () => Promise<string>,
+  modelId: string,
+  baseURL: string = PROVIDER_BASE_URLS.openai,
+  onSignedOut: () => void = () => undefined
+): LanguageModel {
+  const openai = createOpenAI({
+    // Placeholder: without it the SDK reads OPENAI_API_KEY and throws when unset; the real token is set per request below.
+    apiKey: 'chatgpt-oauth',
+    baseURL,
+    fetch: async (url, init) => {
+      const headers = new Headers(init?.headers)
+      headers.set('authorization', `Bearer ${await accessToken()}`)
+      return fetch(url, { ...init, headers })
+    }
+  })
+  // The plan route rejects stored responses and `system` input items; the SDK picks `developer` only for models it knows.
+  const settingsMiddleware = defaultSettingsMiddleware({
+    settings: { providerOptions: { openai: { store: false, systemMessageMode: 'developer' } } }
+  })
+  // OpenAI rejected the sign-in (disconnected in ChatGPT settings): drop it so the settings offer a new sign-in.
+  const check = (error: unknown): void => {
+    if (classifyLlmError(error, 'chatgpt') === 'signed-out') onSignedOut()
+  }
+  const signedOutMiddleware: LanguageModelMiddleware = {
+    specificationVersion: 'v4',
+    wrapStream: async ({ doStream }) => {
+      try {
+        const r = await doStream()
+        const watch = new TransformStream<StreamPart, StreamPart>({
+          transform(part, controller) {
+            if (part.type === 'error') check(part.error)
+            controller.enqueue(part)
+          }
+        })
+        return { ...r, stream: r.stream.pipeThrough(watch) }
+      } catch (error) {
+        check(error)
+        throw error
+      }
+    }
+  }
+  return wrapLanguageModel({
+    model: openai.responses(modelId),
+    middleware: [settingsMiddleware, signedOutMiddleware]
+  })
 }
 
 export function modelIdFor(
@@ -42,11 +113,52 @@ export function createLlm(
   settings: SettingsStore,
   secrets: SecretStore,
   factory: ModelFactory = createProviderModel,
-  keyTestMs = 20_000
+  keyTestMs = 20_000,
+  chatgpt?: { auth: ChatGptAuth; baseURL?: string }
 ) {
+  const chatgptModel = (modelId: string): LanguageModel => {
+    if (!chatgpt?.auth.connected()) throw new ChatGptSignedOutError('not signed in')
+    return createChatGptModel(
+      () => chatgpt.auth.accessToken(),
+      modelId,
+      chatgpt.baseURL,
+      () => chatgpt.auth.forget()
+    )
+  }
+  // One browser sign-in at a time: a second flow would race the client registration and the provider switch.
+  let signingIn: Promise<ChatGptSignInResult> | undefined
+  const hasKey = (provider: Provider): boolean =>
+    provider === 'chatgpt' ? (chatgpt?.auth.connected() ?? false) : secrets.has(keyName(provider))
+
+  /** Browser sign-in, then one test call; the plan becomes active only if that call works. */
+  async function signInOnce(
+    openBrowser: (url: string) => void | Promise<void>,
+    timeoutMs?: number
+  ): Promise<ChatGptSignInResult> {
+    if (!chatgpt) return { ok: false, reason: 'failed' }
+    const signedIn = await chatgpt.auth.signIn(openBrowser, timeoutMs)
+    if (!signedIn.ok) return signedIn
+    try {
+      // No maxOutputTokens: the plan route rejects it.
+      await completeText({
+        model: chatgptModel(modelIdFor(settings.getAll(), 'chatgpt', 'fast')),
+        prompt: 'ping',
+        maxRetries: 0,
+        abortSignal: AbortSignal.timeout(keyTestMs)
+      })
+    } catch (error) {
+      // An account that cannot use its plan here is of no use; leave nothing behind.
+      await chatgpt.auth.signOut()
+      return { ok: false, reason: reportLlmError(error, 'chatgpt') }
+    }
+    settings.update({ provider: 'chatgpt' })
+    return signedIn
+  }
+
   return {
     getModel(tier: Tier): LanguageModel {
       const s = settings.getAll()
+      if (s.provider === 'chatgpt') return chatgptModel(modelIdFor(s, 'chatgpt', tier))
       const apiKey = secrets.get(keyName(s.provider))
       if (!apiKey) throw new MissingKeyError(`No key for ${s.provider}`)
       return factory(s.provider, apiKey, modelIdFor(s, s.provider, tier))
@@ -93,15 +205,27 @@ export function createLlm(
       return { ok: true }
     },
 
-    hasKey: (provider: Provider): boolean => secrets.has(keyName(provider)),
+    hasKey,
 
     apiKey: (provider: Provider): string | undefined => secrets.get(keyName(provider)),
 
     /** Switches to a provider whose key is already stored; false if there is none. */
     activate(provider: Provider): boolean {
-      if (!secrets.has(keyName(provider))) return false
+      if (!hasKey(provider)) return false
       settings.update({ provider })
       return true
-    }
+    },
+
+    chatgptSignIn(
+      openBrowser: (url: string) => void | Promise<void>,
+      timeoutMs?: number
+    ): Promise<ChatGptSignInResult> {
+      signingIn ??= signInOnce(openBrowser, timeoutMs).finally(() => (signingIn = undefined))
+      return signingIn
+    },
+
+    chatgptStatus: () => chatgpt?.auth.status() ?? { connected: false as const },
+
+    chatgptSignOut: async () => (chatgpt ? chatgpt.auth.signOut() : { revoked: true })
   }
 }

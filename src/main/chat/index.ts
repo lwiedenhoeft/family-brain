@@ -1,5 +1,4 @@
 import {
-  generateText,
   isStepCount,
   tool,
   type ToolSet,
@@ -8,6 +7,7 @@ import {
   type UserContent
 } from 'ai'
 import { z } from 'zod'
+import { completeText } from '../ai/complete'
 import promptTemplate from '../../../resources/prompts/chief-of-staff.md?raw'
 import rampupTemplate from '../../../resources/prompts/skills/rampup-interviewer.md?raw'
 import { RAMPUP_MODULES } from '../../shared/rampup'
@@ -362,7 +362,7 @@ export function createChat(deps: ChatDeps) {
       : {}
 
     try {
-      const result = await generateText({
+      const text = await completeText({
         model: deps.getModel(),
         // The interview gets the compass up front: told to read it via tool, models claimed to have read it before calling.
         system: systemPrompt(
@@ -379,12 +379,12 @@ export function createChat(deps: ChatDeps) {
         stopWhen: isStepCount(6),
         maxRetries: 0
       })
-      return { ok: true, text: result.text, actions: proposed, external: externalRead }
+      return { ok: true, text, actions: proposed, external: externalRead }
     } catch (error) {
       // Proposals made before the failure still exist (auto-applied ones are already written), so report them.
       if (error instanceof MissingKeyError)
         return { ok: false, reason: 'no-key', actions: proposed, external: externalRead }
-      return { ok: false, reason: reportLlmError(error), actions: proposed, external: externalRead }
+      return { ok: false, reason: reportLlmError(error, settings.provider), actions: proposed, external: externalRead }
     }
   }
 }

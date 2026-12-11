@@ -37,7 +37,7 @@ export function SettingsPage({ settings, onChange }: { settings: Settings; onCha
           provider={provider}
           onChange={(p) => onChange({ ...settings, provider: p })}
         />
-        <p className="text-sm text-muted-foreground">Aktiv ist der gewählte Anbieter, sobald für ihn ein Key gespeichert ist.</p>
+        <p className="text-sm text-muted-foreground">Aktiv ist der gewählte Anbieter, sobald für ihn ein Key gespeichert oder die ChatGPT-Anmeldung erfolgt ist.</p>
       </section>
 
       <section className="space-y-4">

@@ -1,10 +1,11 @@
-import { generateText, type LanguageModel } from 'ai'
+import type { LanguageModel } from 'ai'
 import { desc, eq } from 'drizzle-orm'
 import template from '../../../resources/prompts/skills/wochenbriefing.md?raw'
 import type { BriefingView } from '../../shared/briefing'
 import type { CalendarResult, EventView } from '../../shared/calendar'
 import type { LlmErrorKind, Settings } from '../../shared/settings'
 import { MissingKeyError } from '../ai'
+import { completeText } from '../ai/complete'
 import { reportLlmError } from '../ai/errors'
 import type { Db } from '../db'
 import { briefings, jobs } from '../db/schema'
@@ -61,10 +62,10 @@ export function createBriefings(deps: BriefingDeps) {
     let text: string | null = null
     let error: LlmErrorKind | null = null
     try {
-      text = (await generateText({ model: deps.getModel(), system, prompt, maxRetries: 0 })).text.trim() || null
+      text = (await completeText({ model: deps.getModel(), system, prompt, maxRetries: 0 })).trim() || null
       if (!text) error = 'unknown'
     } catch (e) {
-      error = e instanceof MissingKeyError ? 'no-key' : reportLlmError(e)
+      error = e instanceof MissingKeyError ? 'no-key' : reportLlmError(e, settings.provider)
     }
     const stamp = now().toISOString()
     // last_run is set even on failure: a missing key must not trigger a retry every minute.

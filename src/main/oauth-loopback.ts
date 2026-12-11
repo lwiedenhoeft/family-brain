@@ -10,17 +10,19 @@ const PAGE = (text: string): string =>
 export interface LoopbackFlow<T> {
   /** Builds the provider's authorization URL for this redirect URI and state. */
   start: (redirectUri: string, state: string) => Promise<string>
-  /** Exchanges the code; throwing means the login failed. */
-  exchange: (code: string, redirectUri: string) => Promise<T>
+  /** Exchanges the code; throwing means the login failed. `params` is the whole callback query (OpenAI adds `client_id`). */
+  exchange: (code: string, redirectUri: string, params: URLSearchParams) => Promise<T>
   openBrowser: (url: string) => void | Promise<void>
   timeoutMs?: number
+  /** OpenAI accepts only `/auth/callback`; Google and Notion are registered with `/callback`. */
+  callbackPath?: string
 }
 
 /**
  * Desktop OAuth: loopback redirect on a random port. `state` guards the callback against
  * other local processes; PKCE (inside `start`/`exchange`) guards the code exchange.
  */
-export async function loopbackLogin<T>({ start, exchange, openBrowser, timeoutMs = 5 * 60_000 }: LoopbackFlow<T>): Promise<LoopbackResult<T>> {
+export async function loopbackLogin<T>({ start, exchange, openBrowser, timeoutMs = 5 * 60_000, callbackPath = '/callback' }: LoopbackFlow<T>): Promise<LoopbackResult<T>> {
   const state = randomBytes(24).toString('base64url')
   let server: Server | undefined
   try {
@@ -48,7 +50,7 @@ export async function loopbackLogin<T>({ start, exchange, openBrowser, timeoutMs
           res.writeHead(400).end()
           return
         }
-        if (req.method !== 'GET' || url.pathname !== '/callback' || handled) {
+        if (req.method !== 'GET' || url.pathname !== callbackPath || handled) {
           res.writeHead(404).end()
           return
         }
@@ -56,7 +58,7 @@ export async function loopbackLogin<T>({ start, exchange, openBrowser, timeoutMs
         if (url.searchParams.get('state') !== state) return reply(res, 400, 'Ungültige Anfrage', { ok: false, reason: 'failed' })
         const code = url.searchParams.get('code')
         if (!code) return reply(res, 200, 'Anmeldung abgebrochen', { ok: false, reason: 'cancelled' })
-        exchange(code, redirectUri)
+        exchange(code, redirectUri, url.searchParams)
           .then((value) => reply(res, 200, 'Anmeldung erfolgreich', { ok: true, value }))
           .catch(() => reply(res, 500, 'Anmeldung fehlgeschlagen', { ok: false, reason: 'failed' }))
       })
@@ -64,7 +66,7 @@ export async function loopbackLogin<T>({ start, exchange, openBrowser, timeoutMs
 
       server.listen(0, '127.0.0.1', () => {
         const { port } = server!.address() as AddressInfo
-        redirectUri = `http://127.0.0.1:${port}/callback`
+        redirectUri = `http://127.0.0.1:${port}${callbackPath}`
         start(redirectUri, state)
           .then((url) => openBrowser(url))
           .catch(() => finish({ ok: false, reason: 'failed' }))
