@@ -10,6 +10,8 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTheme } from './lib/theme'
+import { DISCARD_PROMPT } from '@renderer/components/discard-prompt'
+import { useConfirm } from '@renderer/components/use-confirm'
 import { Button } from '@renderer/components/ui/button'
 import { cn } from '@renderer/lib/utils'
 import type { Settings } from '../../shared/settings'
@@ -41,6 +43,7 @@ export default function App(): React.JSX.Element | null {
   const [unsaved, setUnsaved] = useState(false)
   const chat = useChatSession()
   useTheme(settings?.theme)
+  const { dialog, ask } = useConfirm()
 
   useEffect(() => {
     void window.api.version().then(setVersion)
@@ -65,6 +68,7 @@ export default function App(): React.JSX.Element | null {
 
   return (
     <div className="flex h-screen">
+      {dialog}
       <nav
         aria-label="Hauptnavigation"
         className="flex w-24 shrink-0 flex-col items-center gap-1 border-r bg-sidebar py-4"
@@ -84,12 +88,8 @@ export default function App(): React.JSX.Element | null {
               id === active && 'bg-accent text-primary hover:bg-accent hover:text-primary'
             )}
             aria-current={id === active ? 'page' : undefined}
-            onClick={() => {
-              if (
-                id === active ||
-                (unsaved && !window.confirm('Ungespeicherte Änderungen verwerfen?'))
-              )
-                return
+            onClick={async () => {
+              if (id === active || (unsaved && !(await ask(DISCARD_PROMPT)))) return
               setUnsaved(false)
               setActive(id)
             }}

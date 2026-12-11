@@ -29,8 +29,8 @@ test('create, edit, search, restore and delete a note', async () => {
   await page.getByRole('button', { name: 'Vorherige Version wiederherstellen' }).click()
   await expect(page.getByTestId('note-view')).toContainText('Lena: 32 Schuhe')
 
-  page.once('dialog', (d) => void d.accept())
   await page.getByRole('button', { name: 'Notiz löschen' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Löschen' }).click()
   await expect(page.getByRole('list', { name: 'Notizen' }).getByText('Schuhgrößen')).toHaveCount(0)
   await app.close()
 })
@@ -63,19 +63,22 @@ test('unsaved draft is protected when switching notes or sections', async () => 
   await page.getByRole('button', { name: 'Notiz anlegen' }).click()
   await page.getByLabel('Notiztext').fill('# Entwurf\n\nnoch nicht gespeichert')
 
-  const prompts: string[] = []
-  page.on('dialog', (d) => {
-    prompts.push(d.message())
-    void d.dismiss()
+  // Asked in the app's own dialog, never a native one.
+  page.on('dialog', () => {
+    throw new Error('native dialog')
   })
+  const dialog = page.getByRole('alertdialog')
   await page.getByRole('list', { name: 'Notizen' }).getByText('Familienkompass').click()
+  await expect(dialog).toContainText('Ungespeicherte Änderungen verwerfen?')
+  await dialog.getByRole('button', { name: 'Weiter bearbeiten' }).click()
   await page.getByRole('navigation').getByRole('button', { name: 'Dashboard' }).click()
-
-  expect(prompts).toEqual([
-    'Ungespeicherte Änderungen verwerfen?',
-    'Ungespeicherte Änderungen verwerfen?'
-  ])
+  await expect(dialog).toContainText('Ungespeicherte Änderungen verwerfen?')
+  await dialog.getByRole('button', { name: 'Weiter bearbeiten' }).click()
   await expect(page.getByLabel('Notiztext')).toHaveValue('# Entwurf\n\nnoch nicht gespeichert')
+
+  await page.getByRole('navigation').getByRole('button', { name: 'Dashboard' }).click()
+  await dialog.getByRole('button', { name: 'Verwerfen' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).not.toHaveText('Wissen')
   await app.close()
 })
 
