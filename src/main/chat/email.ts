@@ -207,7 +207,9 @@ const unframe = (text: string): string =>
 function sender(from: string | undefined): string {
   if (!from) return 'unbekannt'
   const decoded = decodeWords(from)
-  const name = noMarkup(decoded.replace(/<[^>]*>/g, '').replace(/"/g, '')).trim()
+  // The display name is what precedes the address in angle brackets.
+  const lt = decoded.lastIndexOf('<')
+  const name = noMarkup((lt >= 0 ? decoded.slice(0, lt) : decoded).replace(/"/g, '')).trim()
   if (name && !name.includes('@')) return name
   const domain = decoded.match(/@([A-Za-z0-9.-]+)/)?.[1]
   return domain ? `(Adresse bei ${domain})` : 'unbekannt'
