@@ -9,6 +9,7 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { useTheme } from './lib/theme'
 import { Button } from '@renderer/components/ui/button'
 import { cn } from '@renderer/lib/utils'
 import type { Settings } from '../../shared/settings'
@@ -40,6 +41,7 @@ export default function App(): React.JSX.Element | null {
   const [settings, setSettings] = useState<Settings | null>(null)
   const [unsaved, setUnsaved] = useState(false)
   const chat = useChatSession()
+  useTheme(settings?.theme)
 
   useEffect(() => {
     void window.api.version().then(setVersion)

@@ -23,9 +23,15 @@ export interface Settings {
   backupFolder: string | null
   /** Notion data source of the mobile task database; set by the app, never by the renderer. */
   notionDataSource: string | null
+  /** "system" follows the OS; "light"/"dark" override it. */
+  theme: ThemeMode
 }
 
 export type ProfileId = 'a' | 'b' | 'shared'
+
+export const THEME_MODES = ['system', 'light', 'dark'] as const
+export type ThemeMode = (typeof THEME_MODES)[number]
+export const isThemeMode = (v: unknown): v is ThemeMode => (THEME_MODES as readonly unknown[]).includes(v)
 
 export const DEFAULT_SETTINGS: Settings = {
   provider: 'gemini',
@@ -46,7 +52,8 @@ export const DEFAULT_SETTINGS: Settings = {
   autostart: true,
   trayHintShown: false,
   backupFolder: null,
-  notionDataSource: null
+  notionDataSource: null,
+  theme: 'system'
 }
 
 export const DEFAULT_MODELS: Record<Provider, Record<Tier, string>> = {

@@ -28,7 +28,7 @@ import { createChat } from './chat'
 import { createUploads } from './chat/uploads'
 import { createSecretStore, isEncryptionReal } from './secrets'
 import { createSettingsStore } from './settings'
-import { DEFAULT_SETTINGS } from '../shared/settings'
+import { DEFAULT_SETTINGS, isThemeMode } from '../shared/settings'
 import { isRampupModule } from '../shared/rampup'
 import { findSyncFolder } from './sync-folder'
 import { initCrashReports } from './telemetry'
@@ -173,6 +173,7 @@ async function start(): Promise<void> {
     if (patch.backupFolder) delete patch.backupFolder
     delete patch.notionDataSource
     if (patch.profiles && !validProfileNames(patch.profiles)) throw new Error('Invalid profile names')
+    if ('theme' in patch && !isThemeMode(patch.theme)) throw new Error('Invalid theme')
     const before = settings.getAll().profiles
     const next = settings.update(patch)
     if ('autostart' in patch) trySetAutostart(next.autostart)
