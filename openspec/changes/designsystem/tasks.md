@@ -10,8 +10,8 @@
 
 ## 2. Gemeinsame UI-Komponenten
 
-- [ ] 2.1 Fehlende shadcn-Primitives `alert-dialog.tsx` und `badge.tsx` (mit Varianten `default`, `secondary`, `success`, `warning`, `destructive`, `outline`) in `src/renderer/src/components/ui/` ergänzen, `alert.tsx` um die Variante `warning` erweitern und ungenutztes `card.tsx` entfernen; Verifikation über `npm run typecheck` und Suche nach verwaisten `card`-Imports.
-- [ ] 2.2 Wiederverwendbare Komponente `src/renderer/src/components/confirm-dialog.tsx` auf Basis von `AlertDialog` erstellen (deutsche Standard-Buttons, Tastaturfokus, optionale destruktive Primäraktion); Verifikation über `npm run typecheck`.
+- [x] 2.1 Fehlende shadcn-Primitives `alert-dialog.tsx` und `badge.tsx` (mit Varianten `default`, `secondary`, `success`, `warning`, `destructive`, `outline`) in `src/renderer/src/components/ui/` ergänzen, `alert.tsx` um die Variante `warning` erweitern und ungenutztes `card.tsx` entfernen; Verifikation über `npm run typecheck` und Suche nach verwaisten `card`-Imports.
+- [x] 2.2 Wiederverwendbare Komponente `src/renderer/src/components/confirm-dialog.tsx` auf Basis von `AlertDialog` erstellen (deutsche Standard-Buttons, Tastaturfokus, optionale destruktive Primäraktion); Verifikation über `npm run typecheck`.
 
 ## 3. Kopfzeile, Profil-Wechsler und Dashboard
 

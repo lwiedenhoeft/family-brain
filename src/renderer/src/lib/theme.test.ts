@@ -2,7 +2,9 @@ import { expect, test } from 'vitest'
 import { isThemeMode } from '../../../shared/settings'
 import { applyTheme, watchTheme } from './theme'
 
-const fakeRoot = (): { classList: { toggle: (c: string, on: boolean) => void; has: () => boolean } } => {
+const fakeRoot = (): {
+  classList: { toggle: (c: string, on: boolean) => void; has: () => boolean }
+} => {
   let dark = false
   return {
     classList: {
@@ -14,12 +16,20 @@ const fakeRoot = (): { classList: { toggle: (c: string, on: boolean) => void; ha
   }
 }
 
-const fakeMedia = (initial: boolean) => {
+interface FakeMedia {
+  matches: boolean
+  addEventListener: (type: 'change', l: () => void) => void
+  removeEventListener: (type: 'change', l: () => void) => void
+  flip: (to: boolean) => void
+  listeners: Set<() => void>
+}
+
+const fakeMedia = (initial: boolean): FakeMedia => {
   const listeners = new Set<() => void>()
-  const m = {
+  const m: FakeMedia = {
     matches: initial,
-    addEventListener: (_: 'change', l: () => void) => listeners.add(l),
-    removeEventListener: (_: 'change', l: () => void) => listeners.delete(l),
+    addEventListener: (_, l) => void listeners.add(l),
+    removeEventListener: (_, l) => void listeners.delete(l),
     flip(to: boolean) {
       m.matches = to
       listeners.forEach((l) => l())

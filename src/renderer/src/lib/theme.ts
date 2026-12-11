@@ -26,8 +26,12 @@ export function watchTheme(mode: ThemeMode, media: Media, root: Root): () => voi
 const darkQuery = (): MediaQueryList => window.matchMedia('(prefers-color-scheme: dark)')
 
 /** Before settings load: follow the OS, so the default "system" never flashes the wrong theme. */
-export const applySystemTheme = (): void => applyTheme('system', darkQuery().matches, document.documentElement)
+export const applySystemTheme = (): void =>
+  applyTheme('system', darkQuery().matches, document.documentElement)
 
 export function useTheme(mode: ThemeMode | undefined): void {
-  useEffect(() => (mode ? watchTheme(mode, darkQuery(), document.documentElement) : undefined), [mode])
+  useEffect(
+    () => (mode ? watchTheme(mode, darkQuery(), document.documentElement) : undefined),
+    [mode]
+  )
 }

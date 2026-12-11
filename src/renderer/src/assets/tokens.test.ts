@@ -11,7 +11,8 @@ function tokens(css: string, blockStart: RegExp): Record<string, string> {
   if (start < 0) throw new Error(`block ${blockStart} not found`)
   const block = css.slice(start, css.indexOf('}', start))
   const out: Record<string, string> = {}
-  for (const m of block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})\b/gi)) out[m[1]!] = m[2]!.toLowerCase()
+  for (const m of block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})\b/gi))
+    out[m[1]!] = m[2]!.toLowerCase()
   return out
 }
 
@@ -61,7 +62,23 @@ describe.each([
   ['dark', appDark]
 ])('app tokens (%s)', (_, t) => {
   test('core tokens are defined, including popover', () => {
-    for (const name of ['background', 'foreground', 'card', 'popover', 'sidebar', 'muted', 'muted-foreground', 'primary', 'primary-foreground', 'border', 'input', 'ring', 'destructive', 'warning', 'success'])
+    for (const name of [
+      'background',
+      'foreground',
+      'card',
+      'popover',
+      'sidebar',
+      'muted',
+      'muted-foreground',
+      'primary',
+      'primary-foreground',
+      'border',
+      'input',
+      'ring',
+      'destructive',
+      'warning',
+      'success'
+    ])
       expect(t[name], name).toMatch(/^#[0-9a-f]{6}$/)
   })
 
