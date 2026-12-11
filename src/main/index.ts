@@ -14,6 +14,7 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { eq } from 'drizzle-orm'
 import { OAuth2Client } from 'google-auth-library'
 import { join } from 'node:path'
+import { z } from 'zod'
 import { pathToFileURL } from 'node:url'
 import icon from '../../resources/icon.png?asset'
 import { MigrationError, openDatabase } from './db'
@@ -471,6 +472,31 @@ async function start(): Promise<void> {
     return calendarSource.events(from, to)
   }
   handle('calendar:week', weekEvents)
+  // Renderer input is untrusted shape-wise: the URL and credentials end up in requests and safeStorage.
+  const feedId = z.number().int().positive()
+  const feedText = (max: number): z.ZodString => z.string().max(max)
+  handle('feeds:list', () => feeds.list())
+  handle('feeds:add', (input) =>
+    feeds.add(
+      z
+        .strictObject({
+          name: feedText(200),
+          url: feedText(2000),
+          auth: z.strictObject({ user: feedText(200), pass: feedText(500) }).optional()
+        })
+        .parse(input)
+    )
+  )
+  handle('feeds:update', (id, patch) =>
+    feeds.update(
+      feedId.parse(id),
+      z
+        .strictObject({ name: feedText(200).optional(), enabled: z.boolean().optional() })
+        .parse(patch)
+    )
+  )
+  handle('feeds:remove', (id) => feeds.remove(feedId.parse(id)))
+  handle('feeds:refresh', (id) => feeds.refresh(feedId.parse(id)))
 
   const briefings = createBriefings({
     db,

@@ -1,10 +1,25 @@
-import type { ChatGptSignInResult, ChatGptSignOutResult, ChatGptStatus, KeyTestResult, Provider, Settings } from './settings'
+import type {
+  ChatGptSignInResult,
+  ChatGptSignOutResult,
+  ChatGptStatus,
+  KeyTestResult,
+  Provider,
+  Settings
+} from './settings'
 import type { NoteSummary, SearchHit } from './vault'
 import type { DueBuckets, Task, TaskDraft } from './tasks'
 import type { TranscribeResult } from './voice'
 import type { BriefingView } from './briefing'
 import type { BackupAction, BackupStatus, UpdateStatus } from './backup'
-import type { CalendarInfo, CalendarResult, CalendarStatus, EventView } from './calendar'
+import type {
+  CalendarInfo,
+  CalendarResult,
+  CalendarStatus,
+  EventsResult,
+  FeedInput,
+  FeedResult,
+  FeedView
+} from './calendar'
 import type { MobileSetupResult, MobileStatus, MobileStopResult } from './mobile'
 import type { ActionPayload, ActionView, ChatMessage, ChatResult, UploadResult } from './chat'
 
@@ -42,10 +57,23 @@ export interface IpcContract {
   'tasks:delete': { args: [id: number]; result: void }
   'tasks:dueBuckets': { args: []; result: DueBuckets }
   'calendar:status': { args: []; result: CalendarStatus }
-  'calendar:login': { args: []; result: { ok: true } | { ok: false; reason: 'cancelled' | 'timeout' | 'failed' | 'encryption-unavailable' } }
+  'calendar:login': {
+    args: []
+    result:
+      | { ok: true }
+      | { ok: false; reason: 'cancelled' | 'timeout' | 'failed' | 'encryption-unavailable' }
+  }
   'calendar:disconnect': { args: []; result: void }
   'calendar:list': { args: []; result: CalendarResult<CalendarInfo[]> }
-  'calendar:week': { args: []; result: CalendarResult<EventView[]> }
+  'calendar:week': { args: []; result: EventsResult }
+  'feeds:list': { args: []; result: FeedView[] }
+  'feeds:add': { args: [input: FeedInput]; result: FeedResult }
+  'feeds:update': {
+    args: [id: number, patch: { name?: string; enabled?: boolean }]
+    result: FeedView
+  }
+  'feeds:remove': { args: [id: number]; result: void }
+  'feeds:refresh': { args: [id: number]; result: FeedView }
   'briefing:latest': { args: []; result: BriefingView | null }
   'briefing:dismiss': { args: [id: number]; result: void }
   'briefing:runNow': { args: []; result: BriefingView }
@@ -101,6 +129,11 @@ export const IPC_CHANNELS = [
   'calendar:disconnect',
   'calendar:list',
   'calendar:week',
+  'feeds:list',
+  'feeds:add',
+  'feeds:update',
+  'feeds:remove',
+  'feeds:refresh',
   'briefing:latest',
   'briefing:dismiss',
   'briefing:runNow',
@@ -171,7 +204,15 @@ export interface FamilyBrainApi {
     login(): Promise<IpcContract['calendar:login']['result']>
     disconnect(): Promise<void>
     list(): Promise<CalendarResult<CalendarInfo[]>>
-    week(): Promise<CalendarResult<EventView[]>>
+    week(): Promise<EventsResult>
+  }
+  /** Read-only .ics subscriptions; credentials go in once and never come back to the UI. */
+  feeds: {
+    list(): Promise<FeedView[]>
+    add(input: FeedInput): Promise<FeedResult>
+    update(id: number, patch: { name?: string; enabled?: boolean }): Promise<FeedView>
+    remove(id: number): Promise<void>
+    refresh(id: number): Promise<FeedView>
   }
   briefing: {
     latest(): Promise<BriefingView | null>
