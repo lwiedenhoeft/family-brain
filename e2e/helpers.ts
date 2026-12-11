@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 export const newProfile = (): string => mkdtempSync(join(tmpdir(), 'fb-e2e-'))
 
-export const launch = (userData: string, opts: { testModel?: boolean; testCalendar?: boolean; testNotion?: boolean; testOpenAi?: boolean } = {}): Promise<ElectronApplication> =>
+export const launch = (userData: string, opts: { testModel?: boolean; testCalendar?: boolean; testNotion?: boolean; testOpenAi?: boolean; testFeeds?: boolean } = {}): Promise<ElectronApplication> =>
   electron.launch({
     // Fake media device: a synthetic microphone, no permission UI, no real audio hardware needed.
     args: ['.', `--user-data-dir=${userData}`, '--use-fake-device-for-media-stream'],
@@ -16,7 +16,8 @@ export const launch = (userData: string, opts: { testModel?: boolean; testCalend
       ...(opts.testModel ? { FAMILY_BRAIN_TEST_MODEL: '1' } : {}),
       ...(opts.testCalendar ? { FAMILY_BRAIN_TEST_CALENDAR: '1' } : {}),
       ...(opts.testNotion ? { FAMILY_BRAIN_TEST_NOTION: '1' } : {}),
-      ...(opts.testOpenAi ? { FAMILY_BRAIN_TEST_OPENAI: '1' } : {})
+      ...(opts.testOpenAi ? { FAMILY_BRAIN_TEST_OPENAI: '1' } : {}),
+      ...(opts.testFeeds ? { FAMILY_BRAIN_TEST_FEEDS: '1' } : {})
     }
   })
 

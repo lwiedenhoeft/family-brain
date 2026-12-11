@@ -4,9 +4,24 @@ import type { DueBuckets, Task, TaskDraft } from './tasks'
 import type { TranscribeResult } from './voice'
 import type { BriefingView } from './briefing'
 import type { BackupAction, BackupStatus, UpdateStatus } from './backup'
-import type { CalendarInfo, CalendarResult, CalendarStatus, EventView } from './calendar'
+import type {
+  CalendarInfo,
+  CalendarResult,
+  CalendarStatus,
+  EventsResult,
+  FeedInput,
+  FeedResult,
+  FeedView
+} from './calendar'
 import type { MobileSetupResult, MobileStatus, MobileStopResult } from './mobile'
-import type { ActionPayload, ActionView, ChatMessage, ChatResult, UploadResult } from './chat'
+import type {
+  ActionPayload,
+  ActionView,
+  BulkConfirmResult,
+  ChatMessage,
+  ChatResult,
+  UploadResult
+} from './chat'
 
 export type SecretSetResult = { ok: true } | { ok: false; reason: 'encryption-unavailable' }
 
@@ -35,6 +50,7 @@ export interface IpcContract {
   'chat:upload': { args: [name: string, bytes: Uint8Array]; result: UploadResult }
   'actions:confirm': { args: [id: string, edited?: ActionPayload]; result: ActionView }
   'actions:discard': { args: [id: string]; result: ActionView }
+  'actions:confirmAll': { args: [ids: string[]]; result: BulkConfirmResult[] }
   'tasks:list': { args: [includeDone: boolean]; result: Task[] }
   'tasks:create': { args: [draft: TaskDraft]; result: Task }
   'tasks:update': { args: [id: number, draft: TaskDraft]; result: Task }
@@ -45,7 +61,15 @@ export interface IpcContract {
   'calendar:login': { args: []; result: { ok: true } | { ok: false; reason: 'cancelled' | 'timeout' | 'failed' | 'encryption-unavailable' } }
   'calendar:disconnect': { args: []; result: void }
   'calendar:list': { args: []; result: CalendarResult<CalendarInfo[]> }
-  'calendar:week': { args: []; result: CalendarResult<EventView[]> }
+  'calendar:week': { args: []; result: EventsResult }
+  'feeds:list': { args: []; result: FeedView[] }
+  'feeds:add': { args: [input: FeedInput]; result: FeedResult }
+  'feeds:update': {
+    args: [id: number, patch: { name?: string; enabled?: boolean }]
+    result: FeedView
+  }
+  'feeds:remove': { args: [id: number]; result: void }
+  'feeds:refresh': { args: [id: number]; result: FeedView | null }
   'briefing:latest': { args: []; result: BriefingView | null }
   'briefing:dismiss': { args: [id: number]; result: void }
   'briefing:runNow': { args: []; result: BriefingView }
@@ -90,6 +114,7 @@ export const IPC_CHANNELS = [
   'chat:upload',
   'actions:confirm',
   'actions:discard',
+  'actions:confirmAll',
   'tasks:list',
   'tasks:create',
   'tasks:update',
@@ -101,6 +126,11 @@ export const IPC_CHANNELS = [
   'calendar:disconnect',
   'calendar:list',
   'calendar:week',
+  'feeds:list',
+  'feeds:add',
+  'feeds:update',
+  'feeds:remove',
+  'feeds:refresh',
   'briefing:latest',
   'briefing:dismiss',
   'briefing:runNow',
@@ -154,6 +184,8 @@ export interface FamilyBrainApi {
   actions: {
     confirm(id: string, edited?: ActionPayload): Promise<ActionView>
     discard(id: string): Promise<ActionView>
+    /** Confirms the given cards one after the other; failures stay on their card. */
+    confirmAll(ids: string[]): Promise<BulkConfirmResult[]>
   }
   tasks: {
     list(includeDone: boolean): Promise<Task[]>
@@ -171,7 +203,15 @@ export interface FamilyBrainApi {
     login(): Promise<IpcContract['calendar:login']['result']>
     disconnect(): Promise<void>
     list(): Promise<CalendarResult<CalendarInfo[]>>
-    week(): Promise<CalendarResult<EventView[]>>
+    week(): Promise<EventsResult>
+  }
+  /** Read-only .ics subscriptions; credentials go in once and never come back to the UI. */
+  feeds: {
+    list(): Promise<FeedView[]>
+    add(input: FeedInput): Promise<FeedResult>
+    update(id: number, patch: { name?: string; enabled?: boolean }): Promise<FeedView>
+    remove(id: number): Promise<void>
+    refresh(id: number): Promise<FeedView | null>
   }
   briefing: {
     latest(): Promise<BriefingView | null>

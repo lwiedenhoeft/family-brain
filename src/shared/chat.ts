@@ -24,6 +24,10 @@ export type ActionView = ActionProposal & {
   status: ActionStatus
 }
 
+/** One card's outcome of "Alle bestätigen"; `error` is the main-side message the card maps to German. */
+export type BulkConfirmResult =
+  { id: string; ok: true; action: ActionView } | { id: string; ok: false; error: string }
+
 export interface ChatMessage {
   role: 'user' | 'assistant'
   text: string

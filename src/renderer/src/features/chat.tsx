@@ -3,11 +3,19 @@ import { Textarea } from '@renderer/components/ui/textarea'
 import { Paperclip, Send, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
-import { MAX_UPLOAD_BYTES, type ActionView, type ChatMessage } from '../../../shared/chat'
+import {
+  MAX_UPLOAD_BYTES,
+  type ActionView,
+  type BulkConfirmResult,
+  type ChatMessage
+} from '../../../shared/chat'
 import type { LlmErrorKind } from '../../../shared/settings'
 import { ActionCard } from './action-card'
+import { ActionBundle } from './action-bundle'
+import { confirmErrorText } from './action-errors'
 import { LlmErrorNotice } from './llm-error'
 import { MicButton, VoiceHint } from './mic-button'
+import { pastedFiles } from './attachments'
 import type { Provider } from '../../../shared/settings'
 
 interface Turn extends ChatMessage {
@@ -30,13 +38,49 @@ export function useChatSession() {
   const [error, setError] = useState<LlmErrorKind | null>(null)
   /** Text handed over from elsewhere (the dashboard); the chat page sends it once on mount. */
   const [queued, setQueued] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(0)
+  const [uploadError, setUploadError] = useState<string | null>(null)
   const reset = (): void => {
     setTurns([])
     setInput('')
     setAttachments([])
     setError(null)
   }
+
+  /** Stores the files in main (which checks their bytes) and lists them; resolves to how many were taken. */
+  async function attach(files: File[]): Promise<number> {
+    setUploadError(null)
+    let taken = 0
+    for (const file of files) {
+      if (file.size > MAX_UPLOAD_BYTES) {
+        setUploadError('Die Datei ist größer als 10 MB.')
+        continue
+      }
+      setUploading((n) => n + 1)
+      try {
+        const r = await window.api.chat.upload(file.name, new Uint8Array(await file.arrayBuffer()))
+        if (!r.ok) {
+          setUploadError(
+            r.reason === 'too-large'
+              ? 'Die Datei ist größer als 10 MB.'
+              : 'Nur Fotos (JPEG, PNG, WebP), PDF-Dateien und E-Mails (.eml) können angehängt werden.'
+          )
+          continue
+        }
+        setAttachments((a) => [...a, { id: r.id, name: file.name }])
+        taken++
+      } finally {
+        setUploading((n) => n - 1)
+      }
+    }
+    return taken
+  }
+
   return {
+    attach,
+    uploading,
+    uploadError,
+    setUploadError,
     turns,
     setTurns,
     input,
@@ -53,7 +97,7 @@ export function useChatSession() {
 
 export type ChatSession = ReturnType<typeof useChatSession>
 
-const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
+const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf,.eml,message/rfc822'
 
 export function ChatPage({
   session,
@@ -78,30 +122,35 @@ export function ChatPage({
     error,
     setError,
     queued,
-    setQueued
+    setQueued,
+    attach,
+    uploading,
+    uploadError,
+    setUploadError
   } = session
   const [thinking, setThinking] = useState(false)
-  const [uploading, setUploading] = useState(0)
-  const [uploadError, setUploadError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const [editing, setEditing] = useState<ReadonlySet<string>>(new Set())
+  const [bulkErrors, setBulkErrors] = useState<Record<string, string>>({})
 
-  async function attach(file: File): Promise<void> {
-    setUploadError(null)
-    if (file.size > MAX_UPLOAD_BYTES) return setUploadError('Die Datei ist größer als 10 MB.')
-    setUploading((n) => n + 1)
-    try {
-      const r = await window.api.chat.upload(file.name, new Uint8Array(await file.arrayBuffer()))
-      if (!r.ok) {
-        return setUploadError(
-          r.reason === 'too-large'
-            ? 'Die Datei ist größer als 10 MB.'
-            : 'Nur Fotos (JPEG, PNG, WebP) und PDF-Dateien können angehängt werden.'
-        )
-      }
-      setAttachments((a) => [...a, { id: r.id, name: file.name }])
-    } finally {
-      setUploading((n) => n - 1)
-    }
+  const setCardEditing = (id: string, on: boolean): void =>
+    setEditing((cur) => {
+      if (cur.has(id) === on) return cur
+      const next = new Set(cur)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+
+  function applyBulk(results: BulkConfirmResult[]): void {
+    for (const r of results) if (r.ok) updateAction(r.action)
+    setBulkErrors((cur) => {
+      const next = { ...cur }
+      for (const r of results)
+        if (r.ok) delete next[r.id]
+        else next[r.id] = confirmErrorText(r.error)
+      return next
+    })
   }
 
   const updateAction = (updated: ActionView): void =>
@@ -186,8 +235,27 @@ export function ChatPage({
             {t.role === 'user' && (t.uploads?.length ?? 0) > 0 && (
               <p className="text-xs opacity-75">{t.uploads!.length} Anhang/Anhänge</p>
             )}
+            {(() => {
+              const open = t.actions?.filter((a) => a.status === 'pending') ?? []
+              return (
+                open.length >= 2 && (
+                  <ActionBundle
+                    pending={open}
+                    editing={open.some((a) => editing.has(a.id))}
+                    onResults={applyBulk}
+                    onChange={updateAction}
+                  />
+                )
+              )
+            })()}
             {t.actions?.map((a) => (
-              <ActionCard key={a.id} action={a} onChange={updateAction} />
+              <ActionCard
+                key={a.id}
+                action={a}
+                onChange={updateAction}
+                bulkError={bulkErrors[a.id]}
+                onEditingChange={(on) => setCardEditing(a.id, on)}
+              />
             ))}
           </div>
         ))}
@@ -226,7 +294,7 @@ export function ChatPage({
           onChange={(e) => {
             const file = e.target.files?.[0]
             e.target.value = ''
-            if (file) void attach(file)
+            if (file) void attach([file])
           }}
         />
         <Button
@@ -248,6 +316,10 @@ export function ChatPage({
           className="min-h-12"
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          onPaste={(e) => {
+            const files = pastedFiles(e)
+            if (files.length) void attach(files)
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault()

@@ -20,7 +20,7 @@ const usage = {
 
 /**
  * Deterministic stand-in for a provider, for E2E tests without network or keys.
- * "merk dir: <text>" → proposes a note; "aufgabe: <text>" → proposes a task; "termin: <text>" → proposes an event tomorrow 17:00; "fertig" in ramp-up → closes the module; anything else → echoes.
+ * "elternbrief" → two tasks and an event in one answer; "merk dir: <text>" → proposes a note; "aufgabe: <text>" → proposes a task; "termin: <text>" → proposes an event tomorrow 17:00; "fertig" in ramp-up → closes the module; anything else → echoes.
  */
 export function createTestModel(): LanguageModel {
   // Callers stream (completeText); the script is written as single responses and streamed by the middleware.
@@ -56,6 +56,50 @@ export function createTestModel(): LanguageModel {
         return {
           content: [
             { type: 'tool-call', toolCallId: 'call-4', toolName: 'modul_abschliessen', input }
+          ],
+          finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
+          usage,
+          warnings: []
+        }
+      }
+      if (/^elternbrief/i.test(text)) {
+        const friday = new Date()
+        friday.setDate(friday.getDate() + 3)
+        const day = `${friday.getFullYear()}-${String(friday.getMonth() + 1).padStart(2, '0')}-${String(friday.getDate()).padStart(2, '0')}`
+        const task = (titel: string): string =>
+          JSON.stringify({
+            titel,
+            faellig: null,
+            zustaendig: 'shared',
+            wiederholung: null,
+            zusammenfassung: `Aufgabe: ${titel}`
+          })
+        return {
+          content: [
+            {
+              type: 'tool-call',
+              toolCallId: 'call-5a',
+              toolName: 'aufgabe_anlegen',
+              input: task('5 € mitgeben')
+            },
+            {
+              type: 'tool-call',
+              toolCallId: 'call-5b',
+              toolName: 'aufgabe_anlegen',
+              input: task('Regenjacke einpacken')
+            },
+            {
+              type: 'tool-call',
+              toolCallId: 'call-5c',
+              toolName: 'termin_anlegen',
+              input: JSON.stringify({
+                titel: 'Zooausflug',
+                beginn: day,
+                ende: null,
+                ganztaegig: true,
+                zusammenfassung: 'Termin: Zooausflug'
+              })
+            }
           ],
           finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
           usage,

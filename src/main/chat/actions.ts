@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import type { ActionPayload, ActionProposal, ActionView, NotePayload } from '../../shared/chat'
+import type {
+  ActionPayload,
+  ActionProposal,
+  ActionView,
+  BulkConfirmResult,
+  NotePayload
+} from '../../shared/chat'
 import type { TaskDraft } from '../../shared/tasks'
 import type { TaskStore } from '../tasks'
 import type { EventDraft } from '../../shared/calendar'
@@ -96,6 +102,26 @@ export function createActionRegistry(vault: Vault, targets: ActionTargets = {}) 
       const tag = tags.get(id)
       if (tag) targets.onApplied?.(tag)
       return { ...done }
+    },
+
+    /**
+     * The bundle button: one confirm after the other, so a failure (stale note, Google down) stays on
+     * its own card and the rest still go through. Never part of auto-approve; the family clicked it.
+     */
+    async confirmAll(ids: string[]): Promise<BulkConfirmResult[]> {
+      const results: BulkConfirmResult[] = []
+      for (const id of ids) {
+        try {
+          results.push({ id, ok: true, action: await this.confirm(id) })
+        } catch (error) {
+          results.push({
+            id,
+            ok: false,
+            error: error instanceof Error ? error.message : String(error)
+          })
+        }
+      }
+      return results
     },
 
     get: (id: string): ActionView | undefined => {

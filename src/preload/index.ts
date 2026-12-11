@@ -34,7 +34,8 @@ const api: FamilyBrainApi = {
   },
   actions: {
     confirm: (id, edited) => ipcRenderer.invoke('actions:confirm', id, edited),
-    discard: (id) => ipcRenderer.invoke('actions:discard', id)
+    discard: (id) => ipcRenderer.invoke('actions:discard', id),
+    confirmAll: (ids) => ipcRenderer.invoke('actions:confirmAll', ids)
   },
   tasks: {
     list: (includeDone) => ipcRenderer.invoke('tasks:list', includeDone),
@@ -53,6 +54,13 @@ const api: FamilyBrainApi = {
     disconnect: () => ipcRenderer.invoke('calendar:disconnect'),
     list: () => ipcRenderer.invoke('calendar:list'),
     week: () => ipcRenderer.invoke('calendar:week')
+  },
+  feeds: {
+    list: () => ipcRenderer.invoke('feeds:list'),
+    add: (input) => ipcRenderer.invoke('feeds:add', input),
+    update: (id, patch) => ipcRenderer.invoke('feeds:update', id, patch),
+    remove: (id) => ipcRenderer.invoke('feeds:remove', id),
+    refresh: (id) => ipcRenderer.invoke('feeds:refresh', id)
   },
   briefing: {
     latest: () => ipcRenderer.invoke('briefing:latest'),

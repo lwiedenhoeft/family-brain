@@ -14,10 +14,11 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { eq } from 'drizzle-orm'
 import { OAuth2Client } from 'google-auth-library'
 import { join } from 'node:path'
+import { z } from 'zod'
 import { pathToFileURL } from 'node:url'
 import icon from '../../resources/icon.png?asset'
 import { MigrationError, openDatabase } from './db'
-import type { CalendarResult, EventView } from '../shared/calendar'
+import type { CalendarResult, EventsResult } from '../shared/calendar'
 import { createHandle } from './ipc'
 import { formatError, initLog, log, tailLog } from './log'
 import {
@@ -37,9 +38,12 @@ import { memorySecrets } from './test/memory-secrets'
 import { createTestModel } from './ai/test-model'
 import { transcribeAudio } from './ai/transcribe'
 import { createBriefings } from './briefing'
+import { createCalendarSource } from './calendars'
+import { createFakeFeedFetcher } from './calendars/fake-feed'
+import { createFeedStore } from './calendars/feeds'
 import { HIDDEN_ARG, hideOnClose, setAutostart, setupTray, showWindow } from './background'
 import { createActionRegistry } from './chat/actions'
-import { createChat } from './chat'
+import { createChat, readCompass } from './chat'
 import { createUploads } from './chat/uploads'
 import { createSecretStore, isEncryptionReal } from './secrets'
 import { createSettingsStore } from './settings'
@@ -293,6 +297,21 @@ async function start(): Promise<void> {
     }
   }
 
+  // E2E tests serve .ics feeds from memory; packaged builds ignore this.
+  const useTestFeeds = !app.isPackaged && process.env['FAMILY_BRAIN_TEST_FEEDS'] === '1'
+  const feeds = createFeedStore({
+    db,
+    secrets: useTestFeeds ? testSecrets : secrets,
+    fetch: useTestFeeds ? createFakeFeedFetcher() : undefined
+  })
+  const calendarSource = createCalendarSource({
+    google: (from, to) =>
+      withCalendar((api) =>
+        api.listEvents(settings.getAll().calendars.visible, from.toISOString(), to.toISOString())
+      ),
+    feeds
+  })
+
   const actions = createActionRegistry(vault, {
     tasks,
     onApplied: (tag) => {
@@ -388,6 +407,7 @@ async function start(): Promise<void> {
     uploads,
     tasks,
     calendar: () => google.api(),
+    events: (from, to) => calendarSource.events(from, to),
     externalTaskIds: () => tasks.externalIds()
   })
   handle('chat:send', (history, rampupModule) =>
@@ -414,6 +434,9 @@ async function start(): Promise<void> {
   handle('chat:upload', (name, bytes) => uploads.save(name, bytes))
   handle('actions:confirm', (id, edited) => actions.confirm(id, edited))
   handle('actions:discard', (id) => actions.discard(id))
+  handle('actions:confirmAll', (ids) =>
+    actions.confirmAll(z.array(z.string().max(100)).max(50).parse(ids))
+  )
   handle('tasks:list', (includeDone) => tasks.list(includeDone))
   handle('tasks:create', (draft) => tasks.create(draft))
   handle('tasks:update', (id, draft) => tasks.update(id, draft))
@@ -445,23 +468,47 @@ async function start(): Promise<void> {
     settings.update({ calendars: DEFAULT_SETTINGS.calendars })
   })
   handle('calendar:list', () => withCalendar((api) => api.listCalendars()))
-  const weekEvents = (): Promise<CalendarResult<EventView[]>> => {
+  const weekEvents = (): Promise<EventsResult> => {
     const from = new Date()
     from.setHours(0, 0, 0, 0)
     const to = new Date(from)
     to.setDate(to.getDate() + 7)
-    return withCalendar((api) =>
-      api.listEvents(settings.getAll().calendars.visible, from.toISOString(), to.toISOString())
-    )
+    return calendarSource.events(from, to)
   }
   handle('calendar:week', weekEvents)
+  // Renderer input is untrusted shape-wise: the URL and credentials end up in requests and safeStorage.
+  const feedId = z.number().int().positive()
+  const feedText = (max: number): z.ZodString => z.string().max(max)
+  handle('feeds:list', () => feeds.list())
+  handle('feeds:add', (input) =>
+    feeds.add(
+      z
+        .strictObject({
+          name: feedText(200),
+          url: feedText(2000),
+          auth: z.strictObject({ user: feedText(200), pass: feedText(500) }).optional()
+        })
+        .parse(input)
+    )
+  )
+  handle('feeds:update', (id, patch) =>
+    feeds.update(
+      feedId.parse(id),
+      z
+        .strictObject({ name: feedText(200).optional(), enabled: z.boolean().optional() })
+        .parse(patch)
+    )
+  )
+  handle('feeds:remove', (id) => feeds.remove(feedId.parse(id)))
+  handle('feeds:refresh', (id) => feeds.refresh(feedId.parse(id)))
 
   const briefings = createBriefings({
     db,
     getModel: () => (useTestModel ? createTestModel() : llm.getModel('reasoning')),
     getSettings: () => settings.getAll(),
     tasks,
-    events: weekEvents
+    events: (from, to) => calendarSource.events(from, to),
+    compass: () => readCompass(vault)
   })
   handle('briefing:latest', () => briefings.latest())
   handle('briefing:dismiss', (id) => briefings.dismiss(id))
@@ -559,6 +606,7 @@ async function start(): Promise<void> {
       void briefings.tick().catch((e) => log.warn(`Briefing failed: ${formatError(e)}`))
       void autoBackup().catch((e) => log.warn(`Auto backup failed: ${formatError(e)}`))
       void mobileAccess.tick()
+      void feeds.refreshDue().catch((e) => log.warn(`Feed refresh failed: ${formatError(e)}`))
     }
     tick()
     // At start, not up to five minutes later: the phone may have changed things overnight.

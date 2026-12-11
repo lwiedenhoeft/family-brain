@@ -16,6 +16,8 @@ import { Button } from '@renderer/components/ui/button'
 import { cn } from '@renderer/lib/utils'
 import type { Settings } from '../../shared/settings'
 import { ChatPage, useChatSession } from './features/chat'
+import { ATTACHMENT_PROMPT } from './features/attachments'
+import { useFileDrop } from './lib/use-file-drop'
 import { greeting } from '../../shared/greeting'
 import { Dashboard } from './features/dashboard'
 import { TasksPage } from './features/tasks-page'
@@ -45,6 +47,17 @@ export default function App(): React.JSX.Element | null {
   useTheme(settings?.theme)
   const { dialog, ask } = useConfirm()
 
+  // From the dashboard a document opens the chat with a suggestion; the family still presses send.
+  const takeFiles = async (files: File[]): Promise<void> => {
+    if (active !== 'chat') setActive('chat')
+    const taken = await chat.attach(files)
+    if (taken && active !== 'chat') chat.setInput((cur) => (cur.trim() ? cur : ATTACHMENT_PROMPT))
+  }
+  const dropping = useFileDrop(
+    !!settings?.onboardingDone && (active === 'dashboard' || active === 'chat'),
+    (files) => void takeFiles(files)
+  )
+
   useEffect(() => {
     void window.api.version().then(setVersion)
     void window.api.settings.get().then(setSettings)
@@ -69,6 +82,16 @@ export default function App(): React.JSX.Element | null {
   return (
     <div className="flex h-screen">
       {dialog}
+      {dropping && (
+        <div
+          aria-hidden
+          className="pointer-events-none fixed inset-3 z-50 grid place-items-center rounded-2xl border-2 border-dashed border-primary bg-primary/10"
+        >
+          <p className="rounded-xl bg-card px-5 py-3 font-medium text-primary shadow-sm">
+            Zum Anhängen loslassen
+          </p>
+        </div>
+      )}
       <nav
         aria-label="Hauptnavigation"
         className="flex w-24 shrink-0 flex-col items-center gap-1 border-r bg-sidebar py-4"
@@ -121,6 +144,7 @@ export default function App(): React.JSX.Element | null {
                 chat.setQueued(text)
                 setActive('chat')
               }}
+              onFiles={(files) => void takeFiles(files)}
             />
           ) : active === 'aufgaben' ? (
             <TasksPage settings={settings} />

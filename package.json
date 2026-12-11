@@ -47,6 +47,7 @@
     "electron-updater": "^6.8.11",
     "fflate": "^0.8.4",
     "google-auth-library": "^11.4.0",
+    "ical.js": "^2.2.1",
     "lucide-react": "^1.89.0",
     "radix-ui": "^1.8.4",
     "react-markdown": "^10.1.0",

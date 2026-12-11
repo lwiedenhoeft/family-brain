@@ -16,6 +16,7 @@ import { DEFAULT_MODELS, type Settings, type ThemeMode, type Tier } from '../../
 import { SHARED_NAME, validProfileNames } from '../../../shared/mobile'
 import { BackupSection } from './backup-section'
 import { CalendarConnect } from './calendar-connect'
+import { CalendarFeeds } from './calendar-feeds'
 import { MobileAccessSection } from './mobile-access'
 import { CrashReportInfo } from './crash-report-info'
 import { ProviderForm } from './provider-form'
@@ -202,6 +203,9 @@ export function SettingsPage({
       <Group id="kalender">
         <Part title="Google-Kalender">
           <CalendarConnect settings={settings} onSettings={onChange} />
+        </Part>
+        <Part title="Weitere Kalender (.ics-Abos)">
+          <CalendarFeeds />
         </Part>
         <Part title="Mobiler Zugriff (Pilot)">
           <MobileAccessSection />
