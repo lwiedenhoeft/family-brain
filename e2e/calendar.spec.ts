@@ -12,14 +12,13 @@ test('connect, choose calendars, propose event and confirm it', async () => {
   await expect(page.getByRole('status').filter({ hasText: 'Verbunden mit' })).toHaveText(
     'Verbunden mit familie@example.org'
   )
-  await page.getByLabel('Familie', { exact: true }).click()
-  await expect(page.getByLabel('Familie', { exact: true })).toBeChecked()
+  await page.getByRole('checkbox', { name: 'Familie', exact: true }).click()
+  await expect(page.getByRole('checkbox', { name: 'Familie', exact: true })).toBeChecked()
   // Read-only calendars can be shown but never chosen as write target.
   await expect(page.getByLabel('Feiertage')).toBeVisible()
-  await expect(page.getByLabel('Neue Termine eintragen in').locator('option')).toHaveText([
-    'Mein Kalender',
-    'Familie'
-  ])
+  await page.getByRole('combobox', { name: 'Neue Termine eintragen in' }).click()
+  await expect(page.getByRole('option')).toHaveText(['Mein Kalender', 'Familie'])
+  await page.keyboard.press('Escape')
 
   // Auto-approve is on, yet a calendar entry still needs confirmation.
   await page.getByLabel('Lokale Änderungen ohne Rückfrage übernehmen').click()

@@ -30,7 +30,7 @@
 
 ## 6. Strukturierte Einstellungsseite und Erscheinungsbild-Auswahl
 
-- [ ] 6.1 `SettingsPage` (`src/renderer/src/features/settings-page.tsx`) in klar beschriftete `panel`-Karten-Gruppen mit kompakter Sprungleiste oben gliedern, das native Wochentag-`<select>` durch Radix `Select` ersetzen und die Auswahl „Erscheinungsbild“ (`System`, `Hell`, `Dunkel`) integrieren; E2E-Test für Theme-Wechsel und Persistenz über App-Neustart ergänzen und über `npx playwright test e2e/onboarding.spec.ts e2e/background.spec.ts` (sowie den neuen Theme-Test) verifizieren.
+- [x] 6.1 `SettingsPage` (`src/renderer/src/features/settings-page.tsx`) in klar beschriftete `panel`-Karten-Gruppen mit kompakter Sprungleiste oben gliedern, das native Wochentag-`<select>` durch Radix `Select` ersetzen und die Auswahl „Erscheinungsbild“ (`System`, `Hell`, `Dunkel`) integrieren; E2E-Test für Theme-Wechsel und Persistenz über App-Neustart ergänzen und über `npx playwright test e2e/onboarding.spec.ts e2e/background.spec.ts` (sowie den neuen Theme-Test) verifizieren.
 
 ## 7. Gesamtverifikation
 
