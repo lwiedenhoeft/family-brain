@@ -151,6 +151,15 @@ describe('text for the model', () => {
     expect(body).toContain('Kinder ‹ 6')
   })
 
+  test('a sender name cannot smuggle markup either', () => {
+    const text = emailToText(
+      mail('From: "Schule <scr<x>ipt>" <s@schule.de>', 'Subject: x', '', 'y')
+    )
+    const from = text.split('\n').find((l) => l.startsWith('Von: '))!
+    expect(from).not.toMatch(/[<>]/)
+    expect(from).not.toContain('s@schule.de')
+  })
+
   test('a mail cannot close the attachment frame and speak as the user', () => {
     const text = emailToText(
       mail(

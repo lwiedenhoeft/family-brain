@@ -167,9 +167,12 @@ const ENTITIES: Record<string, string> = {
   euro: '€'
 }
 
+// Leftovers of split tags (`<scr<b>ipt>`) and decoded `&lt;…&gt;` must not read as markup again.
+const noMarkup = (text: string): string => text.replace(/</g, '‹').replace(/>/g, '›')
+
 /** Text only: scripts, styles and markup go; links and images never reach the model as URLs to load. */
 function htmlToText(html: string): string {
-  return (
+  return noMarkup(
     html
       .replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/gi, ' ')
       .replace(/<!--[\s\S]*?-->/g, ' ')
@@ -185,9 +188,6 @@ function htmlToText(html: string): string {
         }
         return ENTITIES[e] ?? whole
       })
-      // Leftovers of split tags (`<scr<b>ipt>`) and decoded `&lt;…&gt;` must not read as markup again.
-      .replace(/</g, '‹')
-      .replace(/>/g, '›')
   )
 }
 
@@ -207,10 +207,7 @@ const unframe = (text: string): string =>
 function sender(from: string | undefined): string {
   if (!from) return 'unbekannt'
   const decoded = decodeWords(from)
-  const name = decoded
-    .replace(/<[^>]*>/g, '')
-    .replace(/"/g, '')
-    .trim()
+  const name = noMarkup(decoded.replace(/<[^>]*>/g, '').replace(/"/g, '')).trim()
   if (name && !name.includes('@')) return name
   const domain = decoded.match(/@([A-Za-z0-9.-]+)/)?.[1]
   return domain ? `(Adresse bei ${domain})` : 'unbekannt'
