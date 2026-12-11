@@ -25,8 +25,10 @@ function splitMessage(raw: Buffer): Part | undefined {
     else {
       const h = line.match(/^([!-9;-~]+):\s*(.*)$/)
       if (!h) continue
-      last = h[1]!.toLowerCase()
-      if (!headers.has(last)) headers.set(last, h[2]!)
+      const name = h[1]!.toLowerCase()
+      // A repeated header is ignored, and so are its folded continuation lines.
+      last = headers.has(name) ? '' : name
+      if (last) headers.set(last, h[2]!)
     }
   }
   return {
@@ -186,7 +188,8 @@ function htmlToText(html: string): string {
             ? String.fromCodePoint(code)
             : ' '
         }
-        return ENTITIES[e] ?? whole
+        // Umlauts differ by case (`&Auml;`); the rest also arrives as `&AMP;` or `&NBSP;`.
+        return ENTITIES[e] ?? ENTITIES[e.toLowerCase()] ?? whole
       })
   )
 }
