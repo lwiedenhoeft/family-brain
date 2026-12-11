@@ -78,10 +78,14 @@ export async function createBackup(
  * (its Notion login is not in the copy, so a restore starts with it off; tasks keep their "came from Notion" mark).
  */
 function stripMachineState(db: Database.Database): void {
+  const has = (table: string): boolean =>
+    db.prepare(`select 1 from sqlite_master where type = 'table' and name = ?`).get(table) !==
+    undefined
   db.prepare('delete from secrets').run()
-  db.prepare('delete from notion_links').run()
   db.prepare(`delete from settings where key in ('notionDataSource', 'backupFolder')`).run()
-  db.prepare(`delete from jobs where name = 'notion-sync'`).run()
+  // Backups from before mobile access lack these tables; the migration on next start adds them.
+  if (has('notion_links')) db.prepare('delete from notion_links').run()
+  if (has('jobs')) db.prepare(`delete from jobs where name = 'notion-sync'`).run()
 }
 
 /** Zip-slip guard: only known top-level entries, no absolute paths, no `..`, no backslashes. */
@@ -113,6 +117,18 @@ function assertUsableDb(file: string): void {
     )
     const missing = REQUIRED_TABLES.find((t) => !tables.has(t))
     if (missing) throw new InvalidBackupError(`Database lacks table ${missing}`)
+    // Our schema has no triggers or views and one FTS5 table; anything else could undo the cleanup below.
+    const foreign = db
+      .prepare(
+        `select type, name from sqlite_master
+         where type in ('trigger', 'view')
+            or (type = 'table' and sql like 'create virtual table%' collate nocase and name <> 'notes_fts')`
+      )
+      .all() as { type: string; name: string }[]
+    if (foreign.length > 0)
+      throw new InvalidBackupError(
+        `Unexpected ${foreign.map((f) => `${f.type} ${f.name}`).join(', ')}`
+      )
   } catch (error) {
     throw error instanceof InvalidBackupError
       ? error
@@ -166,11 +182,16 @@ export function stageRestore(
     // The file may be hand-made: strip again, and keep this machine's backup folder instead of the file's.
     const staged = new BetterSqlite(join(staging, DB_FILE))
     try {
+      // Schema SQL from the file must not run functions while we modify it.
+      staged.pragma('trusted_schema = OFF')
       stripMachineState(staged)
       if (keep.backupFolder)
         staged
           .prepare(`insert into settings (key, value) values ('backupFolder', ?)`)
           .run(JSON.stringify(keep.backupFolder))
+      // As in createBackup: one self-contained file, and deleted rows purged from free pages.
+      staged.pragma('journal_mode = DELETE')
+      staged.exec('VACUUM')
     } finally {
       staged.close()
     }

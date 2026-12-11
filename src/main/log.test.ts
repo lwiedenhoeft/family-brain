@@ -54,3 +54,27 @@ test('every log line hides key- and token-looking values, whatever logged them',
   expect(text).toContain('Calendar request failed: GaxiosError: invalid_grant')
   expect(text).toContain('"token_type":"Bearer"')
 })
+
+test('escaped JSON and form-encoded OAuth bodies are redacted too', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'fb-log-'))
+  initLog(dir)
+  // An error message that quotes a JSON body: the quotes arrive backslash-escaped.
+  log.warn(
+    `Error: ${JSON.stringify(JSON.stringify({ access_token: 'SECRET-E1', refresh_token: 'SECRET-E2' }))}`
+  )
+  log.warn('POST body refresh_token=SECRET-F1&client_secret=SECRET-F2&grant_type=refresh_token')
+  log.warn('body: id_token=SECRET-F3 api_key=SECRET-F4')
+  log.warn('client GOCSPX-abcdefghijklmnop1234 rejected')
+  const text = tailLog()
+  for (const s of [
+    'SECRET-E1',
+    'SECRET-E2',
+    'SECRET-F1',
+    'SECRET-F2',
+    'SECRET-F3',
+    'SECRET-F4',
+    'GOCSPX-abcdefghijklmnop1234'
+  ])
+    expect(text).not.toContain(s)
+  expect(text).toContain('grant_type=refresh_token')
+})

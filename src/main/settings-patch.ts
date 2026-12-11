@@ -47,5 +47,8 @@ export function parseSettingsPatch(patch: unknown): Partial<Settings> {
     throw new InvalidSettingsError(
       `Invalid settings: ${r.error.issues.map((i) => i.path.join('.') || i.code).join(', ')}`
     )
-  return r.data
+  // `.partial()` keeps `{ key: undefined }`; it would fail the NOT NULL value and trigger the `'key' in patch` side effects.
+  return Object.fromEntries(
+    Object.entries(r.data).filter(([, v]) => v !== undefined)
+  ) as Partial<Settings>
 }

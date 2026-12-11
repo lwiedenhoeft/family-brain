@@ -36,3 +36,9 @@ test.each([
 ])('rejects %s', (_, patch) => {
   expect(() => parseSettingsPatch(patch)).toThrow(InvalidSettingsError)
 })
+
+test('explicit undefined values are dropped, so no key reaches the store without a value', () => {
+  const r = parseSettingsPatch({ provider: undefined, theme: 'dark' })
+  expect(r).toEqual({ theme: 'dark' })
+  expect('provider' in r).toBe(false)
+})

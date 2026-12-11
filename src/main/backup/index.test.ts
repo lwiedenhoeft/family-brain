@@ -144,6 +144,45 @@ test("restore keeps this machine's backup folder, not the file's", async () => {
   staged.close()
 })
 
+async function craftedZip(prepare: (db: BetterSqlite.Database) => void): Promise<Uint8Array> {
+  const dir = mkdtempSync(join(tmpdir(), 'fb-crafted-'))
+  await opened.sqlite.backup(join(dir, 'crafted.db'))
+  const db = new BetterSqlite(join(dir, 'crafted.db'))
+  prepare(db)
+  db.close()
+  const zip = zipSync({ 'family-brain.db': readFileSync(join(dir, 'crafted.db')) })
+  rmSync(dir, { recursive: true })
+  return zip
+}
+
+test.each([
+  [
+    'a trigger that blocks the cleanup',
+    `create trigger keep before delete on settings begin select raise(ignore); end`
+  ],
+  [
+    'a trigger that puts secrets back',
+    `create trigger back after delete on secrets begin insert into secrets values (old.name, old.value); end`
+  ],
+  ['a view', `create view v as select * from settings`]
+])('a backup with %s is rejected', async (_, sql) => {
+  const zip = await craftedZip((db) => db.exec(sql))
+  expect(() => stageRestore(zip, userData)).toThrow(InvalidBackupError)
+  expect(existsSync(join(userData, 'restore-pending'))).toBe(false)
+})
+
+test('deleted secrets leave no bytes behind in the staged database', async () => {
+  stageRestore(await craftedZip(() => undefined), userData)
+  expect(
+    readFileSync(join(userData, 'restore-pending', 'family-brain.db')).includes('SECRET-KEY-123')
+  ).toBe(false)
+})
+
+test('a backup from before mobile access (no notion_links, no jobs) still restores', async () => {
+  const zip = await craftedZip((db) => db.exec('drop table notion_links; drop table jobs'))
+  expect(() => stageRestore(zip, userData)).not.toThrow()
+})
+
 test('restore round trip keeps the previous state', async () => {
   const zip = await createBackup(opened.sqlite, userData, '0.1.0')
   writeFileSync(join(userData, 'memory', 'wissen', 'arzt.md'), '# Geändert')

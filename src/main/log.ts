@@ -29,11 +29,20 @@ export function tailLog(lines = 300): string {
 
 // Users mail the log via "Log kopieren"; any error text (Google, Notion, updater, LLM) may echo a credential.
 const SECRET_PATTERNS: [RegExp, string][] = [
-  [/([?&](?:key|access_token|token)=)[^&\s"']+/gi, '$1***'],
+  // Query strings and form-encoded OAuth bodies, also as the first parameter.
+  [
+    /((?:^|[?&\s])(?:key|token|access_token|refresh_token|id_token|client_secret|api_key|code)=)[^&\s"']+/gi,
+    '$1***'
+  ],
   [/(Bearer\s+)[^\s"',]+/gi, '$1***'],
-  [/("(?:access_token|refresh_token|id_token|api_key|client_secret)"\s*:\s*")[^"]*/gi, '$1***'],
+  // JSON bodies, also quoted inside another string (\" instead of ").
+  [
+    /(\\?"(?:access_token|refresh_token|id_token|api_key|client_secret)\\?"\s*:\s*\\?")[^"\\]*/gi,
+    '$1***'
+  ],
   [/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '***'],
   [/\bAIza[\w-]{30,}/g, '***'],
+  [/\bGOCSPX-[\w-]{10,}/g, '***'],
   [/\bsk-[\w-]{16,}/g, '***'],
   [/\bya29\.[\w.-]{10,}/g, '***'],
   [/\b1\/\/[\w-]{20,}/g, '***'],
