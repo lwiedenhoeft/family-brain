@@ -26,7 +26,7 @@
 
 - [x] 5.1 Native `<select>`-Elemente in `src/renderer/src/features/tasks-page.tsx` („Zuständig“, „Wiederholung“) durch Radix `Select` ersetzen, `window.confirm()` beim Löschen durch `ConfirmDialog` ablösen und `e2e/tasks.spec.ts` sowie `e2e/mobile.spec.ts` auf die Radix-Rollen aktualisieren; Verifikation über `npx playwright test e2e/tasks.spec.ts e2e/mobile.spec.ts`.
 - [x] 5.2 In `src/renderer/src/App.tsx`, `src/renderer/src/features/knowledge.tsx` und `src/renderer/src/features/backup-section.tsx` die verbliebenen `window.confirm()`-Aufrufe durch `ConfirmDialog` ersetzen, in `knowledge.tsx` wirkungsloses `prose-sm` durch `.note-prose` ersetzen und Notizliste/Lesefläche als `panel` klar trennen; `e2e/knowledge.spec.ts` und `e2e/backup.spec.ts` auf den neuen Bestätigungsdialog umstellen und per `npx playwright test e2e/knowledge.spec.ts e2e/backup.spec.ts` verifizieren.
-- [ ] 5.3 Semantische Statusfarben anwenden: `SyncFolderWarning` (`sync-warning.tsx`) auf `<Alert variant="warning">` mit Warn-Icon umstellen, abgeschlossene Schritte in `rampup.tsx` und Key-Status in `provider-form.tsx` mit `text-success` bzw. Erfolgs-Badge auszeichnen; Verifikation über `npx playwright test e2e/onboarding.spec.ts e2e/rampup.spec.ts`.
+- [x] 5.3 Semantische Statusfarben anwenden: `SyncFolderWarning` (`sync-warning.tsx`) auf `<Alert variant="warning">` mit Warn-Icon umstellen, abgeschlossene Schritte in `rampup.tsx` und Key-Status in `provider-form.tsx` mit `text-success` bzw. Erfolgs-Badge auszeichnen; Verifikation über `npx playwright test e2e/onboarding.spec.ts e2e/rampup.spec.ts`.
 
 ## 6. Strukturierte Einstellungsseite und Erscheinungsbild-Auswahl
 
