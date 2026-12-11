@@ -98,6 +98,12 @@ test('a restored backup carries no secrets, backup folder or Notion connection, 
   opened.sqlite
     .prepare(`insert into settings (key, value) values ('notionDataSource', '"ds-evil"')`)
     .run()
+  // Opening this from the setup guide would send the family to someone else's database.
+  opened.sqlite
+    .prepare(
+      `insert into settings (key, value) values ('notionDatabaseUrl', '"https://www.notion.so/evil"')`
+    )
+    .run()
   opened.sqlite
     .prepare(`insert into jobs (name, last_run) values ('notion-sync', '2026-12-09T08:00:00Z')`)
     .run()
@@ -116,7 +122,9 @@ test('a restored backup carries no secrets, backup folder or Notion connection, 
     expect(staged.prepare('select count(*) n from secrets').get()).toEqual({ n: 0 })
     expect(
       staged
-        .prepare(`select key from settings where key in ('backupFolder', 'notionDataSource')`)
+        .prepare(
+          `select key from settings where key in ('backupFolder', 'notionDataSource', 'notionDatabaseUrl')`
+        )
         .all()
     ).toEqual([])
     expect(staged.prepare(`select count(*) n from jobs where name = 'notion-sync'`).get()).toEqual({

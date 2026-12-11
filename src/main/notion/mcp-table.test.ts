@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import fixtures from './fixtures/notion-mcp.json'
-import { createMcpTable, parseRows, parseSchema, schemaDdl, schemaProblems, NotionFormatError, type McpCall } from './mcp-table'
+import { createMcpTable, parseDatabaseUrl, parseRows, parseSchema, schemaDdl, schemaProblems, NotionFormatError, type McpCall } from './mcp-table'
 import { NotionLimitError, NotionSchemaError } from './table'
 
 // Fixtures are real mcp.notion.com answers (recorded 2026-12-09, ids replaced).
@@ -24,8 +24,14 @@ function replay(overrides: Partial<Record<string, string>> = {}, names = { a: 'A
     return answers[tool]!
   }
   let stored: string | null = null
-  const table = createMcpTable({ call, names: () => names, dataSource: { get: () => stored, set: (id) => void (stored = id) } })
-  return { table, calls, stored: () => stored }
+  let url: string | null = null
+  const table = createMcpTable({
+    call,
+    names: () => names,
+    dataSource: { get: () => stored, set: (id) => void (stored = id) },
+    databaseUrl: { get: () => url, set: (u) => void (url = u) }
+  })
+  return { table, calls, stored: () => stored, url: () => url, setStored: (id: string | null) => (stored = id) }
 }
 
 test('first use creates the database once and remembers its data source', async () => {
@@ -112,5 +118,51 @@ test('repair keeps names rows still carry, quotes names and escapes a foreign ti
   expect(r.calls.at(-1)?.[1]).toEqual({
     data_source_id: DS,
     statements: `RENAME COLUMN "Was ""genau""" TO "Aufgabe"; ALTER COLUMN "Zuständig" SET SELECT('Anna O''Connor', 'Ben', 'Gemeinsam', 'Anna')`
+  })
+})
+
+describe('database url', () => {
+  const DB_URL = 'https://app.notion.com/p/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+
+  test('creating the database remembers its web address', async () => {
+    const r = replay()
+    await r.table.list()
+    expect(r.url()).toBe(DB_URL)
+  })
+
+  test('an existing installation learns the address on its next sync', async () => {
+    const r = replay()
+    r.setStored(DS)
+    await r.table.list()
+    expect(r.calls.some(([t]) => t === 'notion-create-database')).toBe(false)
+    expect(r.url()).toBe(DB_URL)
+  })
+
+  test('removing the copy forgets the address', async () => {
+    const r = replay()
+    await r.table.list()
+    await r.table.drop()
+    expect(r.url()).toBeNull()
+  })
+
+  test.each([
+    ['https://app.notion.com/p/abc', 'https://app.notion.com/p/abc'],
+    ['https://www.notion.so/abc', 'https://www.notion.so/abc'],
+    ['https://notion.so/abc', 'https://notion.so/abc'],
+    ['http://app.notion.com/p/abc', null],
+    ['https://app.notion.com.evil.example/p/abc', null],
+    ['https://evil.example/?next=https://app.notion.com', null],
+    ['https://user:pw@app.notion.com/p/abc', null],
+    ['javascript:alert(1)', null]
+  ])('only official Notion addresses count: %s', (raw, expected) => {
+    expect(parseDatabaseUrl(`<database url="${raw}" inline="false">`)).toBe(expected)
+  })
+
+  test('a foreign address in an answer is not stored', async () => {
+    const evil = fixtures.fetchDataSource.replaceAll('https://app.notion.com/p/', 'https://evil.example/p/')
+    const r = replay({ 'notion-fetch': evil })
+    r.setStored(DS)
+    await r.table.list()
+    expect(r.url()).toBeNull()
   })
 })

@@ -2,10 +2,10 @@
 
 ## 1. Notion-Datenbank-URL & Einstellungen (Main & Shared)
 
-- [ ] 1.1 `notionDatabaseUrl` (nur Main-Prozess) und `mobileGuide` (`app`, `partnerShared`, `tested`, `dismissedHint`) in `src/shared/settings.ts` ergänzen und im strengen `settings:update`-Schema (`src/main/index.ts`) validieren; Unit-Tests für Validierung und Ablehnung von renderer-seitigem `notionDatabaseUrl`.
-- [ ] 1.2 `parseDatabaseUrl` und strikte Host-Prüfung (`app.notion.com`, `www.notion.so`, `notion.so`) in `src/main/notion/mcp-table.ts` ergänzen; URL beim Anlegen und beim Abrufen (`fetchDataSource`, automatisches Backfill bestehender Installationen) speichern und beim Beenden (`reset`) löschen. Unit-Tests gegen `notion-mcp.json` sowie Ablehnung fremder Domains.
-- [ ] 1.3 IPC-Kanal `mobile:openLink` (nimmt ausschließlich symbolische Schlüssel `'notion-signup' | 'claude' | 'chatgpt' | 'gemini' | 'database'`, nie freie URLs) in `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/index.ts` und E2E-Bridge-Test registrieren.
-- [ ] 1.4 Hilfsfunktion für die personalisierte Handy-Anweisung (`buildMobilePrompt(profiles)`) in `src/shared/mobile.ts` (enthält `Family Brain – Aufgaben`, echte Elternnamen, „Gemeinsam“ und Bestätigungsregel) + Unit-Test.
+- [x] 1.1 `notionDatabaseUrl` (nur Main-Prozess) und `mobileGuide` (`app`, `partnerShared`, `tested`, `dismissedHint`) in `src/shared/settings.ts` ergänzen und im strengen `settings:update`-Schema (`src/main/index.ts`) validieren; Unit-Tests für Validierung und Ablehnung von renderer-seitigem `notionDatabaseUrl`.
+- [x] 1.2 `parseDatabaseUrl` und strikte Host-Prüfung (`app.notion.com`, `www.notion.so`, `notion.so`) in `src/main/notion/mcp-table.ts` ergänzen; URL beim Anlegen und beim Abrufen (`fetchDataSource`, automatisches Backfill bestehender Installationen) speichern und beim Beenden (`reset`) löschen. Unit-Tests gegen `notion-mcp.json` sowie Ablehnung fremder Domains.
+- [x] 1.3 IPC-Kanal `mobile:openLink` (nimmt ausschließlich symbolische Schlüssel `'notion-signup' | 'claude' | 'chatgpt' | 'gemini' | 'database'`, nie freie URLs) in `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/index.ts` und E2E-Bridge-Test registrieren.
+- [x] 1.4 Hilfsfunktion für die personalisierte Handy-Anweisung (`buildMobilePrompt(profiles)`) in `src/shared/mobile.ts` (enthält `Family Brain – Aufgaben`, echte Elternnamen, „Gemeinsam“ und Bestätigungsregel) + Unit-Test.
 
 ## 2. Lokaler SVG-QR-Code & Geführter 4-Schritte-Assistent
 

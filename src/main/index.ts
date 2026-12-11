@@ -65,7 +65,8 @@ import { loginWithGoogle } from './google/oauth'
 import { createNotionAuth, NOTION_MCP_URL } from './notion/auth'
 import { connectNotionMcp, createMcpTable } from './notion/mcp-table'
 import { createNotionSync } from './notion/sync'
-import { createFakeTable } from './notion/table'
+import { createFakeTable, FAKE_NOTION_DATABASE_URL } from './notion/table'
+import { mobileLinkUrl } from './notion/links'
 import { createMobileAccess, type MobileAccess } from './notion/index'
 import { hardenWindow, restrictPermissions } from './security'
 
@@ -333,6 +334,9 @@ async function start(): Promise<void> {
   const fakeNotion = useTestNotion ? createFakeTable() : undefined
   // E2E tests play the phone by editing this table from the Playwright side.
   if (fakeNotion) (globalThis as { __fakeNotion?: unknown }).__fakeNotion = fakeNotion
+  let openedLinks: string[] | undefined
+  if (fakeNotion)
+    Object.defineProperty(globalThis, '__openedLinks', { get: () => openedLinks ?? [] })
   const notionAuth = createNotionAuth({
     secrets: useTestNotion ? testSecrets : secrets,
     canStore: () => isEncryptionReal(safeStorage)
@@ -347,6 +351,10 @@ async function start(): Promise<void> {
       dataSource: {
         get: () => settings.getAll().notionDataSource,
         set: (id) => void settings.update({ notionDataSource: id })
+      },
+      databaseUrl: {
+        get: () => settings.getAll().notionDatabaseUrl,
+        set: (url) => void settings.update({ notionDatabaseUrl: url })
       }
     })
   const notionSync = createNotionSync({ db, tasks, table: notionTable, names })
@@ -374,20 +382,31 @@ async function start(): Promise<void> {
     sync: notionSync,
     lastSync: lastNotionSync,
     reset: async () => {
-      settings.update({ notionDataSource: null })
+      settings.update({ notionDataSource: null, notionDatabaseUrl: null })
       await notionMcp.close()
     },
     log: (m) => log.warn(m)
   })
   const mobileAccess = mobile
   handle('mobile:status', () => mobileAccess.status())
-  handle('mobile:setup', () =>
-    mobileAccess.setup(async (url) => {
+  handle('mobile:setup', async () => {
+    const r = await mobileAccess.setup(async (url) => {
       if (new URL(url).origin !== 'https://mcp.notion.com')
         throw new Error(`Unexpected auth URL ${url}`)
       await shell.openExternal(url)
     })
-  )
+    // The fake table has no Notion answer to learn the address from.
+    if (r.ok && fakeNotion) settings.update({ notionDatabaseUrl: FAKE_NOTION_DATABASE_URL })
+    return r
+  })
+  handle('mobile:openLink', async (key) => {
+    const url = mobileLinkUrl(key, settings.getAll().notionDatabaseUrl)
+    if (!url) return false
+    // E2E runs record the address instead of starting a browser.
+    if (fakeNotion) (openedLinks ??= []).push(url)
+    else await shell.openExternal(url)
+    return true
+  })
   handle('mobile:syncNow', async () => (await mobileAccess.syncNow(), mobileAccess.status()))
   handle('mobile:repair', async () => (await mobileAccess.repair(), mobileAccess.status()))
   handle('mobile:stop', (removeCopy) => mobileAccess.stop(removeCopy === true))
