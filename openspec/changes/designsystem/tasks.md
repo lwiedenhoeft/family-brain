@@ -34,4 +34,4 @@
 
 ## 7. Gesamtverifikation
 
-- [ ] 7.1 Vollständige Qualitätssicherung ausführen: `npm run typecheck`, `npm run lint`, `npm test` und `npm run test:e2e` ohne Fehler durchlaufen lassen sowie Sichtprüfung von App (Dashboard, Chat, Aufgaben, Wissen, Kennenlernen, Einstellungen in Hell und Dunkel) und `site/index.html` durchführen.
+- [x] 7.1 Vollständige Qualitätssicherung ausführen: `npm run typecheck`, `npm run lint`, `npm test` und `npm run test:e2e` ohne Fehler durchlaufen lassen sowie Sichtprüfung von App (Dashboard, Chat, Aufgaben, Wissen, Kennenlernen, Einstellungen in Hell und Dunkel) und `site/index.html` durchführen.

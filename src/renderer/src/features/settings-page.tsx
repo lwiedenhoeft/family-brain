@@ -48,7 +48,7 @@ function Group({ id, children }: { id: GroupId; children: React.ReactNode }): Re
     <section
       id={`einstellungen-${id}`}
       aria-labelledby={`einstellungen-${id}-titel`}
-      className="scroll-mt-4 space-y-8 panel p-6"
+      className="scroll-mt-20 space-y-8 panel p-6"
     >
       <h2 id={`einstellungen-${id}-titel`} className="text-xl">
         {title}
@@ -96,7 +96,7 @@ export function SettingsPage({
       <SyncFolderWarning />
       <nav
         aria-label="Bereiche der Einstellungen"
-        className="sticky top-0 z-10 -mx-1 flex flex-wrap gap-1 bg-background/95 px-1 py-2 backdrop-blur"
+        className="sticky -top-6 z-10 -mx-1 flex flex-wrap gap-1 bg-background px-1 pt-6 pb-2"
       >
         {GROUPS.map((g) => (
           <a
