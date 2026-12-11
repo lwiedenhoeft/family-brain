@@ -40,9 +40,13 @@ test('proposal is written only after confirmation', async () => {
   // The chat survives a detour to another section; the card is still pending.
   await openChat(page)
   await page.getByRole('button', { name: 'Bearbeiten' }).click()
-  await page.getByLabel('Vorschlag bearbeiten').fill('# Merkzettel\n\nKinderärztin: Dr. Yilmaz, Tel. 0123')
+  await page
+    .getByLabel('Vorschlag bearbeiten')
+    .fill('# Merkzettel\n\nKinderärztin: Dr. Yilmaz, Tel. 0123')
   await page.getByRole('button', { name: 'Bestätigen' }).click()
-  await expect(page.getByRole('region', { name: 'Vorschlag' }).getByRole('status')).toHaveText('Übernommen')
+  await expect(page.getByRole('region', { name: 'Vorschlag' }).getByRole('status')).toHaveText(
+    'Übernommen'
+  )
 
   await page.getByRole('navigation').getByRole('button', { name: 'Wissen' }).click()
   await page.getByLabel('Wissen durchsuchen').fill('0123')
@@ -56,7 +60,9 @@ test('discard writes nothing', async () => {
   await openChat(page)
   await say(page, 'Merk dir: Geheimnis 42')
   await page.getByRole('button', { name: 'Verwerfen' }).click()
-  await expect(page.getByRole('region', { name: 'Vorschlag' }).getByRole('status')).toHaveText('Verworfen')
+  await expect(page.getByRole('region', { name: 'Vorschlag' }).getByRole('status')).toHaveText(
+    'Verworfen'
+  )
   await page.getByRole('navigation').getByRole('button', { name: 'Wissen' }).click()
   await page.getByLabel('Wissen durchsuchen').fill('Geheimnis')
   await expect(page.getByText('Keine Treffer.')).toBeVisible()
@@ -71,12 +77,19 @@ test('auto-approve applies own instructions but not after an attachment', async 
 
   await openChat(page)
   await say(page, 'Merk dir: Turnbeutel am Dienstag')
-  await expect(page.getByRole('region', { name: 'Vorschlag' }).getByRole('status')).toHaveText('Automatisch übernommen')
+  await expect(page.getByRole('region', { name: 'Vorschlag' }).getByRole('status')).toHaveText(
+    'Automatisch übernommen'
+  )
 
   await page.getByLabel('Datei anhängen').setInputFiles(join(__dirname, '../resources/icon.png'))
   await expect(page.getByRole('list', { name: 'Anhänge' })).toContainText('icon.png')
   await say(page, 'Merk dir: aus dem Brief')
-  await expect(page.getByRole('region', { name: 'Vorschlag' }).nth(1).getByRole('button', { name: 'Bestätigen' })).toBeVisible()
+  await expect(
+    page
+      .getByRole('region', { name: 'Vorschlag' })
+      .nth(1)
+      .getByRole('button', { name: 'Bestätigen' })
+  ).toBeVisible()
   await app.close()
 })
 
@@ -84,7 +97,11 @@ test('unsupported attachment is rejected', async () => {
   const app = await launch(await onboardedProfile(), { testModel: true })
   const page = await app.firstWindow()
   await openChat(page)
-  await page.getByLabel('Datei anhängen').setInputFiles({ name: 'tool.exe', mimeType: 'image/png', buffer: Buffer.from('MZ\x90\x00not an image') })
+  await page.getByLabel('Datei anhängen').setInputFiles({
+    name: 'tool.exe',
+    mimeType: 'image/png',
+    buffer: Buffer.from('MZ\x90\x00not an image')
+  })
   await expect(page.getByRole('alert')).toContainText('Nur Fotos')
   await app.close()
 })
@@ -96,13 +113,17 @@ test('profile names and selection persist', async () => {
   await page.getByRole('navigation').getByRole('button', { name: 'Einstellungen' }).click()
   await page.getByLabel('Name Elternteil 1').fill('Anna')
   await page.getByRole('button', { name: 'Namen speichern' }).click()
-  await page.getByLabel('Wer schreibt?').click()
-  await page.getByRole('option', { name: 'Anna' }).click()
-  await expect(page.getByLabel('Wer schreibt?')).toHaveText('Anna')
+  const who = page.getByRole('radiogroup', { name: 'Wer schreibt?' })
+  // One click, no dropdown: every family member is visible in the header.
+  await expect(who.getByRole('radio')).toHaveText(['Anna', 'Elternteil B', 'Gemeinsam'])
+  await who.getByRole('radio', { name: 'Anna' }).click()
+  await expect(who.getByRole('radio', { name: 'Anna' })).toBeChecked()
   await app.close()
 
   app = await launch(profile)
   page = await app.firstWindow()
-  await expect(page.getByLabel('Wer schreibt?')).toHaveText('Anna')
+  await expect(
+    page.getByRole('radiogroup', { name: 'Wer schreibt?' }).getByRole('radio', { name: 'Anna' })
+  ).toBeChecked()
   await app.close()
 })

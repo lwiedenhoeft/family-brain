@@ -15,8 +15,8 @@
 
 ## 3. Kopfzeile, Profil-Wechsler und Dashboard
 
-- [ ] 3.1 `ProfileSelect` (`src/renderer/src/features/profile-select.tsx`) und die Kopfzeile in `src/renderer/src/App.tsx` umbauen: dekoratives 3-Avatar-Cluster entfernen, direkt klickbare segmentierte Profil-Pills (`role="radiogroup"`, `aria-label="Wer schreibt?"`) mit Mitgliederfarben und Kürzung langer Namen einführen, `tabular-nums` für `Clock` ergänzen und `e2e/chat.spec.ts` (Test „profile names and selection persist“) auf den neuen Wechsler anpassen; Verifikation über `npx playwright test e2e/chat.spec.ts e2e/greeting-clock.spec.ts`.
-- [ ] 3.2 `Dashboard` (`src/renderer/src/features/dashboard.tsx`) auf `max-w-6xl` verbreitern und `WeekView` (`src/renderer/src/features/week-view.tsx`) auf die eigene Kalenderpalette (`--cal-1..4`) statt der Mitgliederfarben sowie `tabular-nums` umstellen; Verifikation über `npx playwright test e2e/dashboard.spec.ts e2e/calendar.spec.ts`.
+- [x] 3.1 `ProfileSelect` (`src/renderer/src/features/profile-select.tsx`) und die Kopfzeile in `src/renderer/src/App.tsx` umbauen: dekoratives 3-Avatar-Cluster entfernen, direkt klickbare segmentierte Profil-Pills (`role="radiogroup"`, `aria-label="Wer schreibt?"`) mit Mitgliederfarben und Kürzung langer Namen einführen, `tabular-nums` für `Clock` ergänzen und `e2e/chat.spec.ts` (Test „profile names and selection persist“) auf den neuen Wechsler anpassen; Verifikation über `npx playwright test e2e/chat.spec.ts e2e/greeting-clock.spec.ts`.
+- [x] 3.2 `Dashboard` (`src/renderer/src/features/dashboard.tsx`) auf `max-w-6xl` verbreitern und `WeekView` (`src/renderer/src/features/week-view.tsx`) auf die eigene Kalenderpalette (`--cal-1..4`) statt der Mitgliederfarben sowie `tabular-nums` umstellen; Verifikation über `npx playwright test e2e/dashboard.spec.ts e2e/calendar.spec.ts`.
 
 ## 4. Action-Cards im Chat
 

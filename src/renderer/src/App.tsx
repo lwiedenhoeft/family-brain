@@ -21,7 +21,6 @@ import { KnowledgePage } from './features/knowledge'
 import { Onboarding } from './features/onboarding'
 import { RampupPage } from './features/rampup'
 import { ProfileSelect } from './features/profile-select'
-import { MemberAvatar } from './features/task-list'
 import { SettingsPage } from './features/settings-page'
 
 type Section = 'dashboard' | 'chat' | 'aufgaben' | 'wissen' | 'kennenlernen' | 'einstellungen'
@@ -106,20 +105,7 @@ export default function App(): React.JSX.Element | null {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center justify-between gap-4 border-b bg-card px-8">
           <Clock />
-          <div className="flex items-center gap-3">
-            <div className="flex -space-x-1.5" aria-hidden>
-              {(['a', 'b', 'shared'] as const).map((who) => (
-                <MemberAvatar
-                  key={who}
-                  who={who}
-                  name={who === 'shared' ? 'Gemeinsam' : settings.profiles[who]}
-                />
-              ))}
-            </div>
-            <div className="w-40">
-              <ProfileSelect settings={settings} onChange={setSettings} />
-            </div>
-          </div>
+          <ProfileSelect settings={settings} onChange={setSettings} />
         </header>
         <main className="flex min-h-0 flex-1 flex-col overflow-auto px-8 py-6">
           <h1 className="mb-5 text-2xl">
@@ -179,7 +165,7 @@ function Greeting({ settings }: { settings: Settings }): React.JSX.Element {
 function Clock(): React.JSX.Element {
   const now = useNow()
   return (
-    <div className="text-lg font-bold">
+    <div className="text-lg font-bold tabular-nums">
       {now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}
       <span className="mx-2 font-normal text-muted-foreground">|</span>
       <span className="font-semibold">
