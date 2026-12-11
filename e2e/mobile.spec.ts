@@ -1,4 +1,4 @@
-import { expect, test, type ElectronApplication } from '@playwright/test'
+import { expect, test, type ElectronApplication, type Page } from '@playwright/test'
 import { launch, onboardedProfile } from './helpers'
 
 interface FakeNotion {
@@ -35,6 +35,21 @@ const phone = <T>(
     [fn.toString(), arg] as const
   ) as Promise<T>
 
+/** Consent, Notion login (fake), then leaves the guide without the phone check. */
+async function turnOn(page: Page): Promise<void> {
+  await page.getByLabel('Ich habe das gelesen und bin einverstanden').click()
+  await page
+    .getByRole('region', { name: 'App wählen' })
+    .getByRole('button', { name: 'Weiter' })
+    .click()
+  await page.getByRole('button', { name: 'Mit Notion verbinden' }).click()
+  await page
+    .getByRole('region', { name: 'Handy verbinden' })
+    .getByRole('button', { name: 'Weiter' })
+    .click()
+  await page.getByRole('button', { name: 'Später testen' }).click()
+}
+
 test('set up mobile access, sync both ways, report bad rows, repair columns and end it', async () => {
   const app = await launch(await onboardedProfile(), { testNotion: true })
   const page = await app.firstWindow()
@@ -48,11 +63,13 @@ test('set up mobile access, sync both ways, report bad rows, repair columns and 
   await expect(page.getByRole('list', { name: 'Was übertragen wird' })).toContainText(
     'Notion speichert diese Daten in den USA'
   )
-  const setup = page.getByRole('button', { name: 'Mobilen Zugriff einrichten' })
-  await expect(setup).toBeDisabled()
+  // Without consent nothing can be connected and nothing leaves the machine.
+  const next = page
+    .getByRole('region', { name: 'App wählen' })
+    .getByRole('button', { name: 'Weiter' })
+  await expect(next).toBeDisabled()
   expect(await phone(app, (n) => n.rows.size)).toBe(0)
-  await page.getByLabel('Ich habe das gelesen und bin einverstanden').click()
-  await setup.click()
+  await turnOn(page)
   await expect(
     page.getByRole('status').filter({ hasText: 'Mobiler Zugriff ist an' })
   ).toContainText(/Letzter Abgleich: \d/)
@@ -87,7 +104,7 @@ test('set up mobile access, sync both ways, report bad rows, repair columns and 
   ).toBeVisible()
   await page.getByLabel('Kopie in Notion entfernen').click()
   await page.getByRole('button', { name: 'Beenden', exact: true }).click()
-  await expect(setup).toBeVisible()
+  await expect(page.getByRole('region', { name: 'App wählen' })).toBeVisible()
   expect(await phone(app, (n) => n.dropped())).toBe(true)
   await nav.getByRole('button', { name: 'Aufgaben' }).click()
   await expect(list).toContainText('Geschenk kaufen')
@@ -105,8 +122,7 @@ test('a conflict stays visible until dismissed; a parent rename reaches Notion; 
   await page.getByRole('option', { name: 'Elternteil A' }).click()
   await page.getByRole('button', { name: 'Aufgabe anlegen' }).click()
   await nav.getByRole('button', { name: 'Einstellungen' }).click()
-  await page.getByLabel('Ich habe das gelesen und bin einverstanden').click()
-  await page.getByRole('button', { name: 'Mobilen Zugriff einrichten' }).click()
+  await turnOn(page)
   await expect(
     page.getByRole('status').filter({ hasText: 'Mobiler Zugriff ist an' })
   ).toContainText(/Letzter Abgleich: \d/)
@@ -144,7 +160,121 @@ test('a conflict stays visible until dismissed; a parent rename reaches Notion; 
   await page.getByRole('button', { name: 'Mobilen Zugriff beenden' }).click()
   await page.getByLabel('Kopie in Notion entfernen').click()
   await page.getByRole('button', { name: 'Beenden', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Mobilen Zugriff einrichten' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'App wählen' })).toBeVisible()
   expect(await phone(app, (n) => n.dropped())).toBe(false)
+  await app.close()
+})
+
+const openedLinks = (app: ElectronApplication): Promise<string[]> =>
+  app.evaluate(() => [...(globalThis as unknown as { __openedLinks: string[] }).__openedLinks])
+
+test('the guide: app choice, signup link, phone steps with a local QR code, instruction, sharing and the phone check', async () => {
+  const app = await launch(await onboardedProfile(), { testNotion: true })
+  const page = await app.firstWindow()
+  await page.getByRole('navigation').getByRole('button', { name: 'Einstellungen' }).click()
+  const names = page.getByLabel('Name Elternteil 1')
+  await names.fill('Anna')
+  await page.getByLabel('Name Elternteil 2').fill('Ben')
+  await page.getByRole('button', { name: 'Namen speichern' }).click()
+
+  const apps = page.getByRole('radiogroup', { name: 'Handy-App' })
+  await expect(apps.getByRole('radio', { name: 'Claude' })).toHaveAttribute('aria-checked', 'true')
+  await expect(apps).toContainText('Empfohlen')
+  await apps.getByRole('radio', { name: 'Gemini (Google)' }).click()
+  await expect(apps).toContainText('keinen eingebauten Notion-Connector')
+  await page.getByLabel('Ich habe das gelesen und bin einverstanden').click()
+  await page
+    .getByRole('region', { name: 'App wählen' })
+    .getByRole('button', { name: 'Weiter' })
+    .click()
+
+  await page.getByRole('button', { name: 'Noch kein Notion-Konto? Kostenlos anlegen' }).click()
+  await expect.poll(() => openedLinks(app)).toEqual(['https://www.notion.so/signup'])
+  await page.getByRole('button', { name: 'Mit Notion verbinden' }).click()
+
+  const phoneStep = page.getByRole('region', { name: 'Handy verbinden' })
+  await expect(phoneStep.getByRole('list', { name: 'Schritte für Gemini (Google)' })).toContainText(
+    'Google Workspace'
+  )
+  // Gemini gets the database itself; rendered in the page, never fetched.
+  await expect(phoneStep.getByRole('img', { name: /Family Brain – Aufgaben/ })).toBeVisible()
+  await expect(phoneStep.getByLabel('Anweisung für das Handy')).toHaveCount(0)
+
+  await phoneStep.getByRole('radio', { name: 'Claude' }).click()
+  await expect(
+    phoneStep.getByRole('img', { name: 'QR-Code: Connectoren in Claude öffnen' })
+  ).toBeVisible()
+  await phoneStep.getByRole('button', { name: 'Anweisung kopieren' }).click()
+  await expect(phoneStep.getByRole('button', { name: 'Kopiert' })).toBeVisible()
+  const copied = await app.evaluate(({ clipboard }) => clipboard.readText())
+  for (const part of [
+    'Family Brain – Aufgaben',
+    '„Anna“',
+    '„Ben“',
+    'Gemeinsam',
+    'vor jeder Änderung'
+  ])
+    expect(copied).toContain(part)
+
+  await phoneStep.getByRole('button', { name: 'Datenbank in Notion zum Teilen öffnen' }).click()
+  await expect
+    .poll(() => openedLinks(app))
+    .toEqual(['https://www.notion.so/signup', 'https://www.notion.so/family-brain-aufgaben-e2e'])
+  await phoneStep.getByLabel('Mit dem zweiten Elternteil geteilt').click()
+  await phoneStep.getByRole('button', { name: 'Weiter' }).click()
+
+  const check = page.getByRole('region', { name: 'Kurz prüfen' })
+  await check.getByRole('button', { name: 'Jetzt prüfen' }).click()
+  await expect(check.getByRole('status')).toContainText('Noch keine neue Aufgabe aus Notion')
+  await phone(app, (n) => n.add({ title: 'Test vom Handy', assignee: 'Gemeinsam' }))
+  await check.getByRole('button', { name: 'Jetzt prüfen' }).click()
+  await expect(check.getByRole('status')).toContainText('Angekommen: „Test vom Handy“')
+  await check.getByRole('button', { name: 'Testaufgabe wieder löschen' }).click()
+  await expect(check).toContainText('Die Testaufgabe ist wieder gelöscht.')
+  await check.getByRole('button', { name: 'Fertig' }).click()
+
+  const done = page.getByRole('list', { name: 'Einrichtung', exact: true })
+  await expect(done).toContainText('Handy geprüft: erledigt')
+  await expect(done).toContainText('Zweites Elternteil geteilt: erledigt')
+  await page.getByRole('navigation').getByRole('button', { name: 'Aufgaben' }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Aufgaben')
+  await expect(page.getByText('Test vom Handy')).toHaveCount(0)
+  await app.close()
+})
+
+test('reopening the guide starts at the phone steps without a new login; the checklist survives a restart', async () => {
+  const profile = await onboardedProfile()
+  let app = await launch(profile, { testNotion: true })
+  let page = await app.firstWindow()
+  await page.getByRole('navigation').getByRole('button', { name: 'Einstellungen' }).click()
+  await turnOn(page)
+  await page.getByRole('button', { name: 'Einrichtungs-Hilfe öffnen' }).click()
+  const phoneStep = page.getByRole('region', { name: 'Handy verbinden' })
+  await expect(phoneStep).toBeVisible()
+  await phoneStep.getByRole('radio', { name: 'ChatGPT (OpenAI)' }).click()
+  await expect(
+    phoneStep.getByRole('list', { name: 'Schritte für ChatGPT (OpenAI)' })
+  ).toContainText('Apps & Connectoren')
+  await phoneStep.getByLabel('Mit dem zweiten Elternteil geteilt').click()
+  await phoneStep.getByRole('button', { name: 'Weiter' }).click()
+  await page.getByRole('button', { name: 'Später testen' }).click()
+  await app.close()
+
+  // The fake Notion login lives in memory only, so the restart is checked on what was saved.
+  app = await launch(profile, { testNotion: true })
+  page = await app.firstWindow()
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (
+          window as unknown as {
+            api: { settings: { get: () => Promise<{ mobileGuide: unknown }> } }
+          }
+        ).api.settings
+          .get()
+          .then((s) => s.mobileGuide)
+      )
+    )
+    .toMatchObject({ app: 'chatgpt', partnerShared: true, tested: false })
   await app.close()
 })

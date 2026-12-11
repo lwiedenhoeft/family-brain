@@ -10,7 +10,7 @@
 ## 2. Lokaler SVG-QR-Code & Geführter 4-Schritte-Assistent
 
 - [x] 2.1 Schlanke lokale QR-Matrix-Bibliothek (ohne Netzwerkzugriff) einbinden und `QrCode`-SVG-Komponente mit fester weißer Quiet-Zone (Light- und Dark-Mode-sicher) bauen; Unit-Test für deterministische SVG-Ausgabe.
-- [ ] 2.2 `src/renderer/src/features/mobile-setup-wizard.tsx` umsetzen:
+- [x] 2.2 `src/renderer/src/features/mobile-setup-wizard.tsx` umsetzen:
   - Schritt 1: App-Auswahlkarten (Claude empfohlen, ChatGPT, Gemini mit ehrlicher Einordnung) + `MOBILE_CONSENT` + Einverständnis-Checkbox.
   - Schritt 2: 1-Klick-Notion-Verbindung + Link „Kostenloses Notion-Konto anlegen“ + Fortschritts-/Erfolgsanzeige.
   - Schritt 3: App-spezifische 2–3 Schritte (umschaltbar), lokaler QR-Code, 1-Klick „Anweisung kopieren“ (Claude/ChatGPT), Button „Datenbank in Notion zum Teilen öffnen“ + Checkbox für das zweite Elternteil.
@@ -19,7 +19,7 @@
 ## 3. Integration in Onboarding, Einstellungen & Aufgaben
 
 - [ ] 3.1 Optionalen Schritt „Auf dem Handy“ zwischen „Google-Kalender“ und „Fehlerberichte“ in `src/renderer/src/features/onboarding.tsx` einbauen (mit „Später“ überspringbar; mobiler Zugriff bleibt aus, wenn übersprungen).
-- [ ] 3.2 `src/renderer/src/features/mobile-access.tsx` auf den geführten Assistenten umstellen: bei aktivem Zustand kompakte 3-Punkte-Fortschrittskarte + „Einrichtungs-Hilfe öffnen“ (springt direkt zu Schritt 3 ohne Neu-Anmeldung).
+- [x] 3.2 `src/renderer/src/features/mobile-access.tsx` auf den geführten Assistenten umstellen: bei aktivem Zustand kompakte 3-Punkte-Fortschrittskarte + „Einrichtungs-Hilfe öffnen“ (springt direkt zu Schritt 3 ohne Neu-Anmeldung).
 - [ ] 3.3 Ruhigen, dauerhaft ausblendbaren Hinweis in `src/renderer/src/features/tasks-page.tsx` ergänzen, solange mobiler Zugriff aus ist (`dismissedHint`).
 
 ## 4. Dokumentation, Datenschutz & Abschlussprüfung

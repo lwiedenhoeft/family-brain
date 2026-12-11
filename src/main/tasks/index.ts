@@ -26,7 +26,8 @@ const toTask = (row: typeof tasks.$inferSelect): Task => ({
   recurrence: row.recurrence ?? null,
   link: row.link,
   doneAt: row.doneAt,
-  updatedAt: row.updatedAt
+  updatedAt: row.updatedAt,
+  external: row.external
 })
 
 /** `onChange` runs after every write, e.g. to schedule a Notion sync. */

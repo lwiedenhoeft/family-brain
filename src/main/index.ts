@@ -67,6 +67,7 @@ import { connectNotionMcp, createMcpTable } from './notion/mcp-table'
 import { createNotionSync } from './notion/sync'
 import { createFakeTable, FAKE_NOTION_DATABASE_URL } from './notion/table'
 import { mobileLinkUrl } from './notion/links'
+import { buildMobilePrompt } from '../shared/mobile'
 import { createMobileAccess, type MobileAccess } from './notion/index'
 import { hardenWindow, restrictPermissions } from './security'
 
@@ -399,6 +400,7 @@ async function start(): Promise<void> {
     if (r.ok && fakeNotion) settings.update({ notionDatabaseUrl: FAKE_NOTION_DATABASE_URL })
     return r
   })
+  handle('mobile:copyPrompt', () => clipboard.writeText(buildMobilePrompt(settings.getAll().profiles)))
   handle('mobile:openLink', async (key) => {
     const url = mobileLinkUrl(key, settings.getAll().notionDatabaseUrl)
     if (!url) return false

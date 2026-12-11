@@ -85,6 +85,7 @@ export interface IpcContract {
   'mobile:dismissNotices': { args: []; result: void }
   'mobile:syncIfStale': { args: []; result: void }
   'mobile:openLink': { args: [key: MobileLink]; result: boolean }
+  'mobile:copyPrompt': { args: []; result: void }
   'support:copyLog': { args: []; result: void }
   'app:updateStatus': { args: []; result: UpdateStatus }
 }
@@ -147,6 +148,7 @@ export const IPC_CHANNELS = [
   'mobile:dismissNotices',
   'mobile:syncIfStale',
   'mobile:openLink',
+  'mobile:copyPrompt',
   'support:copyLog',
   'app:updateStatus'
 ] as const satisfies readonly IpcChannel[]
@@ -237,6 +239,8 @@ export interface FamilyBrainApi {
     syncIfStale(): Promise<void>
     /** Opens a fixed official page (or the family's checked Notion database); false when it is not known. */
     openLink(key: MobileLink): Promise<boolean>
+    /** Copies the phone instruction, built in main from the saved parent names. */
+    copyPrompt(): Promise<void>
   }
   support: {
     copyLog(): Promise<void>

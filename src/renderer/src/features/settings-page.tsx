@@ -208,7 +208,7 @@ export function SettingsPage({
           <CalendarFeeds />
         </Part>
         <Part title="Mobiler Zugriff (Pilot)">
-          <MobileAccessSection />
+          <MobileAccessSection settings={settings} onSettings={onChange} />
         </Part>
       </Group>
 

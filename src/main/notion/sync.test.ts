@@ -227,6 +227,9 @@ test('imported tasks are marked as external content', async () => {
   await sync.run()
   const fromPhone = tasks.list(false).find((t) => t.title === 'Vom Handy')!
   expect(tasks.externalIds()).toEqual(new Set([fromPhone.id]))
+  // The setup guide's phone check looks for exactly this flag.
+  expect(fromPhone.external).toBe(true)
+  expect(tasks.get(own.id)?.external).toBe(false)
   tick()
   await notion.edit((await rows()).find((r) => r.fbId === String(own.id))!.pageId, { title: 'Geändert am Handy' })
   await sync.run()
