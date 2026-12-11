@@ -163,7 +163,8 @@ export function createChat(deps: ChatDeps) {
           hasExternalContent: hasExternalContent()
         }) === 'auto'
       const action = await deps.actions.propose(proposal, summary, {
-        external,
+        // Derived from external content counts as external, so the card can say why it asks.
+        external: external || hasExternalContent(),
         auto,
         tag: opts.tag
       })
@@ -384,7 +385,12 @@ export function createChat(deps: ChatDeps) {
       // Proposals made before the failure still exist (auto-applied ones are already written), so report them.
       if (error instanceof MissingKeyError)
         return { ok: false, reason: 'no-key', actions: proposed, external: externalRead }
-      return { ok: false, reason: reportLlmError(error, settings.provider), actions: proposed, external: externalRead }
+      return {
+        ok: false,
+        reason: reportLlmError(error, settings.provider),
+        actions: proposed,
+        external: externalRead
+      }
     }
   }
 }

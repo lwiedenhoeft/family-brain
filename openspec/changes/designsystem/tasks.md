@@ -20,7 +20,7 @@
 
 ## 4. Action-Cards im Chat
 
-- [ ] 4.1 `ActionCard` (`src/renderer/src/features/action-card.tsx`) überarbeiten: sichtbares `warning`-Badge bei `action.kind === 'calendar.create'` („Wirkt nach außen – Bestätigung nötig“) und bei `action.external` („Aus externem Inhalt – Bestätigung nötig“), gut lesbare Text-/Markdown-Vorschau statt `<pre>`-Monospace, Status-Badges (`success` / `secondary`) für abgeschlossene Karten; Verifikation durch ergänzte Assertions in `e2e/chat.spec.ts` und `e2e/calendar.spec.ts` (`npx playwright test e2e/chat.spec.ts e2e/calendar.spec.ts`).
+- [x] 4.1 `ActionCard` (`src/renderer/src/features/action-card.tsx`) überarbeiten: sichtbares `warning`-Badge bei `action.kind === 'calendar.create'` („Wirkt nach außen – Bestätigung nötig“) und bei `action.external` („Aus externem Inhalt – Bestätigung nötig“), gut lesbare Text-/Markdown-Vorschau statt `<pre>`-Monospace, Status-Badges (`success` / `secondary`) für abgeschlossene Karten; Verifikation durch ergänzte Assertions in `e2e/chat.spec.ts` und `e2e/calendar.spec.ts` (`npx playwright test e2e/chat.spec.ts e2e/calendar.spec.ts`).
 
 ## 5. Aufgaben, Wissen, Kennenlernen und Status-Hinweise
 

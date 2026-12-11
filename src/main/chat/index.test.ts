@@ -5,7 +5,8 @@ import { MockLanguageModelV4 } from 'ai/test'
 import { simulateStreamingMiddleware, wrapLanguageModel, type LanguageModel } from 'ai'
 
 // Production code streams; these mocks answer whole steps, so the middleware streams them.
-const streaming = (model: MockLanguageModelV4): LanguageModel => wrapLanguageModel({ model, middleware: simulateStreamingMiddleware() })
+const streaming = (model: MockLanguageModelV4): LanguageModel =>
+  wrapLanguageModel({ model, middleware: simulateStreamingMiddleware() })
 import { beforeEach, expect, test } from 'vitest'
 import { DEFAULT_SETTINGS, type Settings } from '../../shared/settings'
 import { MissingKeyError } from '../ai'
@@ -36,7 +37,10 @@ beforeEach(async () => {
   return () => opened.sqlite.close()
 })
 
-const chatWith = (settings: Partial<Settings> = {}, getModel: () => LanguageModel = createTestModel) =>
+const chatWith = (
+  settings: Partial<Settings> = {},
+  getModel: () => LanguageModel = createTestModel
+) =>
   createChat({
     getModel: () => {
       const model = getModel()
@@ -78,6 +82,13 @@ test('any upload in the conversation forces confirmation', async () => {
     { role: 'user', text: 'Merk dir: Ausflug am Freitag' }
   ])
   expect(r.ok && r.actions[0]!.status).toBe('pending')
+  // The card shows why it asks: the proposal is derived from external content.
+  expect(r.ok && r.actions[0]!.external).toBe(true)
+})
+
+test('own instructions without external content are not marked external', async () => {
+  const r = await chatWith()([{ role: 'user', text: 'Merk dir: Ausflug am Freitag' }])
+  expect(r.ok && r.actions[0]!.external).toBe(false)
 })
 
 test('missing key maps to no-key', async () => {

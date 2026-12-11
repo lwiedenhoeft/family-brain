@@ -33,6 +33,8 @@ test('proposal is written only after confirmation', async () => {
 
   const card = page.getByRole('region', { name: 'Vorschlag' })
   await expect(card).toContainText('Dr. Yilmaz')
+  // A readable preview, not a monospace code block.
+  await expect(card.locator('pre')).toHaveCount(0)
   await page.getByRole('navigation').getByRole('button', { name: 'Wissen' }).click()
   await page.getByLabel('Wissen durchsuchen').fill('Yilmaz')
   await expect(page.getByText('Keine Treffer.')).toBeVisible()
@@ -84,12 +86,10 @@ test('auto-approve applies own instructions but not after an attachment', async 
   await page.getByLabel('Datei anhängen').setInputFiles(join(__dirname, '../resources/icon.png'))
   await expect(page.getByRole('list', { name: 'Anhänge' })).toContainText('icon.png')
   await say(page, 'Merk dir: aus dem Brief')
-  await expect(
-    page
-      .getByRole('region', { name: 'Vorschlag' })
-      .nth(1)
-      .getByRole('button', { name: 'Bestätigen' })
-  ).toBeVisible()
+  const fromUpload = page.getByRole('region', { name: 'Vorschlag' }).nth(1)
+  await expect(fromUpload.getByRole('button', { name: 'Bestätigen' })).toBeVisible()
+  // Why it asks despite auto-approve must be visible, not only implied.
+  await expect(fromUpload).toContainText('Aus externem Inhalt – Bestätigung nötig')
   await app.close()
 })
 
