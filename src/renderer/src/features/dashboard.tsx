@@ -9,16 +9,20 @@ import { TaskList } from './task-list'
 import { WeekView } from './week-view'
 import { BriefingCard } from './briefing-card'
 import { MicButton, VoiceHint } from './mic-button'
+import { pastedFiles } from './attachments'
 
 export function Dashboard({
   settings,
   onOpenSettings,
-  onAsk
+  onAsk,
+  onFiles
 }: {
   settings: Settings
   onOpenSettings: () => void
   /** Hands the text to the chat, which handles it under the usual approval rules. */
   onAsk: (text: string) => void
+  /** A pasted screenshot: attached in the chat, not sent. */
+  onFiles: (files: File[]) => void
 }): React.JSX.Element {
   const [ask, setAsk] = useState('')
   const [voiceError, setVoiceError] = useState<string | null>(null)
@@ -50,6 +54,10 @@ export function Dashboard({
             placeholder="z. B. „Freitag Turnbeutel waschen“ oder „Merk dir: Lena hat Schuhgröße 32“"
             value={ask}
             onChange={(e) => setAsk(e.target.value)}
+            onPaste={(e) => {
+              const files = pastedFiles(e)
+              if (files.length) onFiles(files)
+            }}
           />
           <MicButton
             provider={settings.provider}

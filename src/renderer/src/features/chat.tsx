@@ -8,6 +8,7 @@ import type { LlmErrorKind } from '../../../shared/settings'
 import { ActionCard } from './action-card'
 import { LlmErrorNotice } from './llm-error'
 import { MicButton, VoiceHint } from './mic-button'
+import { pastedFiles } from './attachments'
 import type { Provider } from '../../../shared/settings'
 
 interface Turn extends ChatMessage {
@@ -30,13 +31,49 @@ export function useChatSession() {
   const [error, setError] = useState<LlmErrorKind | null>(null)
   /** Text handed over from elsewhere (the dashboard); the chat page sends it once on mount. */
   const [queued, setQueued] = useState<string | null>(null)
+  const [uploading, setUploading] = useState(0)
+  const [uploadError, setUploadError] = useState<string | null>(null)
   const reset = (): void => {
     setTurns([])
     setInput('')
     setAttachments([])
     setError(null)
   }
+
+  /** Stores the files in main (which checks their bytes) and lists them; resolves to how many were taken. */
+  async function attach(files: File[]): Promise<number> {
+    setUploadError(null)
+    let taken = 0
+    for (const file of files) {
+      if (file.size > MAX_UPLOAD_BYTES) {
+        setUploadError('Die Datei ist größer als 10 MB.')
+        continue
+      }
+      setUploading((n) => n + 1)
+      try {
+        const r = await window.api.chat.upload(file.name, new Uint8Array(await file.arrayBuffer()))
+        if (!r.ok) {
+          setUploadError(
+            r.reason === 'too-large'
+              ? 'Die Datei ist größer als 10 MB.'
+              : 'Nur Fotos (JPEG, PNG, WebP), PDF-Dateien und E-Mails (.eml) können angehängt werden.'
+          )
+          continue
+        }
+        setAttachments((a) => [...a, { id: r.id, name: file.name }])
+        taken++
+      } finally {
+        setUploading((n) => n - 1)
+      }
+    }
+    return taken
+  }
+
   return {
+    attach,
+    uploading,
+    uploadError,
+    setUploadError,
     turns,
     setTurns,
     input,
@@ -78,31 +115,14 @@ export function ChatPage({
     error,
     setError,
     queued,
-    setQueued
+    setQueued,
+    attach,
+    uploading,
+    uploadError,
+    setUploadError
   } = session
   const [thinking, setThinking] = useState(false)
-  const [uploading, setUploading] = useState(0)
-  const [uploadError, setUploadError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-
-  async function attach(file: File): Promise<void> {
-    setUploadError(null)
-    if (file.size > MAX_UPLOAD_BYTES) return setUploadError('Die Datei ist größer als 10 MB.')
-    setUploading((n) => n + 1)
-    try {
-      const r = await window.api.chat.upload(file.name, new Uint8Array(await file.arrayBuffer()))
-      if (!r.ok) {
-        return setUploadError(
-          r.reason === 'too-large'
-            ? 'Die Datei ist größer als 10 MB.'
-            : 'Nur Fotos (JPEG, PNG, WebP), PDF-Dateien und E-Mails (.eml) können angehängt werden.'
-        )
-      }
-      setAttachments((a) => [...a, { id: r.id, name: file.name }])
-    } finally {
-      setUploading((n) => n - 1)
-    }
-  }
 
   const updateAction = (updated: ActionView): void =>
     setTurns((all) =>
@@ -226,7 +246,7 @@ export function ChatPage({
           onChange={(e) => {
             const file = e.target.files?.[0]
             e.target.value = ''
-            if (file) void attach(file)
+            if (file) void attach([file])
           }}
         />
         <Button
@@ -248,6 +268,10 @@ export function ChatPage({
           className="min-h-12"
           value={input}
           onChange={(e) => setInput(e.target.value)}
+          onPaste={(e) => {
+            const files = pastedFiles(e)
+            if (files.length) void attach(files)
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
               e.preventDefault()
