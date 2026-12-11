@@ -12,6 +12,7 @@ import promptTemplate from '../../../resources/prompts/chief-of-staff.md?raw'
 import rampupTemplate from '../../../resources/prompts/skills/rampup-interviewer.md?raw'
 import { RAMPUP_MODULES } from '../../shared/rampup'
 import type { ActionProposal, ActionView, ChatMessage, ChatResult } from '../../shared/chat'
+import type { EventsResult } from '../../shared/calendar'
 import type { Settings } from '../../shared/settings'
 import { MissingKeyError } from '../ai'
 import { reportLlmError } from '../ai/errors'
@@ -43,8 +44,10 @@ export interface ChatDeps {
   actions: ActionRegistry
   uploads: Uploads
   tasks: TaskStore
-  /** Undefined when no Google account is connected. */
+  /** Undefined when no Google account is connected; used to write events. */
   calendar?: () => CalendarApi | undefined
+  /** Google plus .ics feeds; defaults to Google alone via `calendar`. */
+  events?: (from: Date, to: Date) => Promise<EventsResult>
   /** Tasks whose text came in from Notion. */
   externalTaskIds?: () => Set<number>
   now?: () => Date
@@ -83,6 +86,13 @@ export function systemPrompt(
     Object.hasOwn(values, key) ? values[key] : token
   )
 }
+
+const CALENDAR_PROBLEM = {
+  disconnected: 'Kein Google-Kalender verbunden.',
+  reauth: 'Die Verbindung zu Google muss erneuert werden.',
+  // A Google outage is not an LLM failure; answering keeps the turn alive.
+  unavailable: 'Google ist gerade nicht erreichbar.'
+} as const
 
 const OUTCOME: Record<ActionView['status'], string> = {
   pending: 'noch nicht entschieden',
@@ -148,6 +158,27 @@ export function createChat(deps: ChatDeps) {
     const hasExternalContent = (): boolean =>
       externalRead || history.some((m) => m.external === true || (m.uploads?.length ?? 0) > 0)
     const proposed: ActionView[] = []
+    const readEvents =
+      deps.events ??
+      (async (from: Date, to: Date): Promise<EventsResult> => {
+        const cal = deps.calendar?.()
+        if (!cal) return { ok: false, reason: 'disconnected' }
+        try {
+          return {
+            ok: true,
+            value: await cal.listEvents(
+              settings.calendars.visible,
+              from.toISOString(),
+              to.toISOString()
+            )
+          }
+        } catch (error) {
+          return {
+            ok: false,
+            reason: error instanceof CalendarAuthError ? 'reauth' : 'unavailable'
+          }
+        }
+      })
 
     const propose = async (
       proposal: ActionProposal,
@@ -255,27 +286,24 @@ export function createChat(deps: ChatDeps) {
       }),
       termine_lesen: tool({
         description:
-          'Liest Termine aus den ausgewählten Google-Kalendern. Zeitraum als ISO-Datum/-Zeit.',
+          'Liest Termine aus den ausgewählten Google-Kalendern und den Kalender-Abos (.ics). Zeitraum als ISO-Datum/-Zeit.',
         inputSchema: z.object({ von: z.string(), bis: z.string() }),
         execute: async ({ von, bis }) =>
           guarded(async () => {
-            const cal = deps.calendar?.()
-            if (!cal) return 'Kein Google-Kalender verbunden.'
             if (Number.isNaN(Date.parse(von)) || Number.isNaN(Date.parse(bis)))
               return `Ungültiger Zeitraum: ${von} bis ${bis}`
-            try {
-              const events = await cal.listEvents(
-                settings.calendars.visible,
-                new Date(von).toISOString(),
-                new Date(bis).toISOString()
-              )
-              externalRead ||= events.length > 0
-              return events.map(({ title, start, end, allDay }) => ({ title, start, end, allDay }))
-            } catch (error) {
-              if (error instanceof CalendarAuthError) throw error
-              // A Google outage is not an LLM failure; answering keeps the turn alive.
-              return 'Google ist gerade nicht erreichbar.'
-            }
+            const r = await readEvents(new Date(von), new Date(bis))
+            if (!r.ok) return CALENDAR_PROBLEM[r.reason]
+            // Google and feed texts are third-party content: from here on this turn always asks.
+            externalRead ||= r.value.length > 0
+            // Only what the model needs: no calendar ids (Google ids are often e-mail addresses).
+            const termine = r.value.map(({ title, start, end, allDay }) => ({
+              title,
+              start,
+              end,
+              allDay
+            }))
+            return r.google ? { termine, hinweis: CALENDAR_PROBLEM[r.google] } : termine
           })
       }),
       termin_anlegen: tool({

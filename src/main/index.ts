@@ -407,6 +407,7 @@ async function start(): Promise<void> {
     uploads,
     tasks,
     calendar: () => google.api(),
+    events: (from, to) => calendarSource.events(from, to),
     externalTaskIds: () => tasks.externalIds()
   })
   handle('chat:send', (history, rampupModule) =>
