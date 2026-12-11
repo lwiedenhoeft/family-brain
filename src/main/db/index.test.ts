@@ -41,7 +41,9 @@ const backups = (): string[] => {
 describe('openDatabase', () => {
   test('fresh install creates schema without a backup', async () => {
     const { sqlite, backupPath } = await openDatabase({ file, migrationsFolder, backupDir })
-    expect(sqlite.prepare(`select name from sqlite_master where name = 'secrets'`).get()).toBeTruthy()
+    expect(
+      sqlite.prepare(`select name from sqlite_master where name = 'secrets'`).get()
+    ).toBeTruthy()
     expect(backupPath).toBeUndefined()
     expect(backups()).toEqual([])
     sqlite.close()
@@ -67,7 +69,9 @@ describe('openDatabase', () => {
     expect(sqlite.prepare(`select name from sqlite_master where name = 'notes'`).get()).toBeTruthy()
     expect(sqlite.prepare('select count(*) as n from secrets').get()).toEqual({ n: 1 })
     const backup = new Database(backupPath!, { readonly: true })
-    expect(backup.prepare(`select name from sqlite_master where name = 'notes'`).get()).toBeUndefined()
+    expect(
+      backup.prepare(`select name from sqlite_master where name = 'notes'`).get()
+    ).toBeUndefined()
     expect(backup.prepare('select count(*) as n from secrets').get()).toEqual({ n: 1 })
     backup.close()
     sqlite.close()
@@ -99,5 +103,42 @@ describe('openDatabase', () => {
     expect(db.prepare(`select name from sqlite_master where name = 'half'`).get()).toBeUndefined()
     expect(db.prepare('select count(*) as n from secrets').get()).toEqual({ n: 1 })
     db.close()
+  })
+
+  test('calendar-feeds migration adds the feed tables to an existing database and keeps its data', async () => {
+    // Start from the schema before calendar feeds, as an installed app would have it.
+    const journalPath = join(migrationsFolder, 'meta/_journal.json')
+    const full = readFileSync(journalPath, 'utf8')
+    const journal = JSON.parse(full)
+    journal.entries = journal.entries.filter(
+      (e: { tag: string }) => e.tag !== '0006_calendar-feeds'
+    )
+    writeFileSync(journalPath, JSON.stringify(journal))
+    const before = await openDatabase({ file, migrationsFolder, backupDir })
+    before.sqlite
+      .prepare(
+        `insert into tasks (title, assignee, created_at) values ('Müll raus', 'shared', '2026-12-11')`
+      )
+      .run()
+    before.sqlite.close()
+
+    writeFileSync(journalPath, full)
+    const { sqlite, backupPath } = await openDatabase({ file, migrationsFolder, backupDir })
+    expect(backupPath).toBeDefined()
+    expect(sqlite.prepare('select title from tasks').all()).toEqual([{ title: 'Müll raus' }])
+    sqlite
+      .prepare(
+        `insert into calendar_feeds (name, url, created_at) values ('Müll', 'https://x/a.ics', 'now')`
+      )
+      .run()
+    sqlite
+      .prepare(
+        `insert into calendar_feed_events (feed_id, uid, title, start, end, all_day) values (1, 'u', 'Bio', '2026-12-12', '2026-12-13', 1)`
+      )
+      .run()
+    // Removing a subscription drops its cached events with it.
+    sqlite.prepare('delete from calendar_feeds where id = 1').run()
+    expect(sqlite.prepare('select count(*) n from calendar_feed_events').get()).toEqual({ n: 0 })
+    sqlite.close()
   })
 })

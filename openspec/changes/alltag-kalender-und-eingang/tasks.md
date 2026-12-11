@@ -2,7 +2,7 @@
 
 ## 1. Nur-Lese-`.ics`-Kalender-Abos (Main & DB)
 
-- [ ] 1.1 Drizzle-Schema (`calendar_feeds`, `calendar_feed_events`) und Migration erstellen; `openDatabase`-Migrationstest ergänzen.
+- [x] 1.1 Drizzle-Schema (`calendar_feeds`, `calendar_feed_events`) und Migration erstellen; `openDatabase`-Migrationstest ergänzen.
 - [ ] 1.2 `src/main/calendars/ics.ts`: URL- und SSRF-Prüfung (`https://`, DNS-Check gegen private/Loopback-Netze, manuelle Redirect-Prüfung, 5-MB-/Timeout-Limit), optionaler Basic-Auth-Abruf aus `safeStorage`, RFC-5545-Parsing inkl. `RRULE`/DST-Expansion. Unit-Tests für SSRF, Redirects, `RRULE`, DST und Fehler-Fallback.
 - [ ] 1.3 Kalender-Aggregator `src/main/calendars/index.ts`: führt Google-Kalender und aktive `.ics`-Feeds zu einheitlichen `EventView[]` zusammen; Scheduler-Tick in `src/main/index.ts` aktualisiert fällige Feeds (max. 1×/Stunde mit `ETag`/`If-Modified-Since`).
 - [ ] 1.4 IPC-Kanäle `feeds:list`, `feeds:add`, `feeds:update`, `feeds:remove`, `feeds:refresh` in `src/shared/ipc.ts`, `src/preload/index.ts`, `src/main/index.ts` und E2E-Bridge-Test ergänzen.

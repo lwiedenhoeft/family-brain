@@ -50,3 +50,31 @@ export const briefings = sqliteTable('briefings', {
   error: text('error'),
   dismissed: integer('dismissed', { mode: 'boolean' }).notNull().default(false)
 })
+
+/** Read-only .ics subscriptions. Basic-auth credentials live in safeStorage under `ics-feed-auth:<id>`. */
+export const calendarFeeds = sqliteTable('calendar_feeds', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  url: text('url').notNull(),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+  etag: text('etag'),
+  lastModified: text('last_modified'),
+  /** Last attempt, successful or not: paces the hourly refresh. */
+  lastFetchedAt: text('last_fetched_at'),
+  lastSuccessAt: text('last_success_at'),
+  lastError: text('last_error'),
+  createdAt: text('created_at').notNull()
+})
+
+/** Occurrences expanded from the last successful fetch; replaced as a whole on every refresh. */
+export const calendarFeedEvents = sqliteTable('calendar_feed_events', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  feedId: integer('feed_id')
+    .notNull()
+    .references(() => calendarFeeds.id, { onDelete: 'cascade' }),
+  uid: text('uid').notNull(),
+  title: text('title').notNull(),
+  start: text('start').notNull(),
+  end: text('end').notNull(),
+  allDay: integer('all_day', { mode: 'boolean' }).notNull()
+})
