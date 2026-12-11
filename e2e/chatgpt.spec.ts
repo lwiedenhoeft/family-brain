@@ -35,6 +35,7 @@ test('setup works with a ChatGPT plan and no key', async () => {
     )
     await page.getByRole('button', { name: 'Weiter' }).click()
     await page.getByRole('button', { name: 'Später' }).click()
+    await page.getByRole('button', { name: 'Später' }).click()
     await page.getByRole('button', { name: 'Weiter' }).click()
     await page.getByRole('button', { name: 'Los geht’s' }).click()
     await expect(page.getByRole('navigation', { name: 'Hauptnavigation' })).toBeVisible()
