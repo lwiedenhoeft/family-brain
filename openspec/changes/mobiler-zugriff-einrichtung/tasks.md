@@ -9,7 +9,7 @@
 
 ## 2. Lokaler SVG-QR-Code & Geführter 4-Schritte-Assistent
 
-- [ ] 2.1 Schlanke lokale QR-Matrix-Bibliothek (ohne Netzwerkzugriff) einbinden und `QrCode`-SVG-Komponente mit fester weißer Quiet-Zone (Light- und Dark-Mode-sicher) bauen; Unit-Test für deterministische SVG-Ausgabe.
+- [x] 2.1 Schlanke lokale QR-Matrix-Bibliothek (ohne Netzwerkzugriff) einbinden und `QrCode`-SVG-Komponente mit fester weißer Quiet-Zone (Light- und Dark-Mode-sicher) bauen; Unit-Test für deterministische SVG-Ausgabe.
 - [ ] 2.2 `src/renderer/src/features/mobile-setup-wizard.tsx` umsetzen:
   - Schritt 1: App-Auswahlkarten (Claude empfohlen, ChatGPT, Gemini mit ehrlicher Einordnung) + `MOBILE_CONSENT` + Einverständnis-Checkbox.
   - Schritt 2: 1-Klick-Notion-Verbindung + Link „Kostenloses Notion-Konto anlegen“ + Fortschritts-/Erfolgsanzeige.
