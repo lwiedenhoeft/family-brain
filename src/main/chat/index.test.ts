@@ -7,9 +7,9 @@ import { simulateStreamingMiddleware, wrapLanguageModel, type LanguageModel } fr
 // Production code streams; these mocks answer whole steps, so the middleware streams them.
 const streaming = (model: MockLanguageModelV4): LanguageModel =>
   wrapLanguageModel({ model, middleware: simulateStreamingMiddleware() })
-import { beforeEach, expect, test } from 'vitest'
-import { DEFAULT_SETTINGS, type Settings } from '../../shared/settings'
-import { MissingKeyError } from '../ai'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { DEFAULT_SETTINGS, PROVIDERS, type Settings } from '../../shared/settings'
+import { createProviderModel, MissingKeyError } from '../ai'
 import { createTestModel } from '../ai/test-model'
 import { openDatabase, type OpenResult } from '../db'
 import { createVault, type Vault } from '../vault'
@@ -615,4 +615,51 @@ test('chat prompt routes "Merk dir" to notes and asks to name where things land'
   const p = systemPrompt({ ...DEFAULT_SETTINGS }, new Date())
   expect(p).toMatch(/„Merk dir …“[^\n]*`notiz_anlegen`[^\n]*keine Aufgabe/)
   expect(p).toContain('„im Wissen“ oder „bei den Aufgaben“')
+})
+
+test('anthropic chat and ramp-up enable ephemeral prompt caching; other providers do not', async () => {
+  const capture = async (provider: Settings['provider'], rampupModule?: number): Promise<unknown> => {
+    let seen: unknown
+    const model = new MockLanguageModelV4({
+      doGenerate: async (options) => {
+        seen = options.providerOptions
+        return {
+          content: [{ type: 'text', text: 'ok' }],
+          finishReason: { unified: 'stop', raw: 'stop' },
+          usage: usageV,
+          warnings: []
+        }
+      }
+    })
+    await chatWith({ provider }, () => model)([{ role: 'user', text: 'Hallo' }], { rampupModule })
+    return seen
+  }
+
+  for (const provider of PROVIDERS) {
+    const opts = await capture(provider)
+    if (provider === 'anthropic') {
+      expect(opts).toEqual({ anthropic: { cacheControl: { type: 'ephemeral' } } })
+    } else {
+      expect(opts).toBeUndefined()
+    }
+  }
+  expect(await capture('anthropic', 1)).toEqual({
+    anthropic: { cacheControl: { type: 'ephemeral' } }
+  })
+})
+
+test('anthropic chat sends top-level cache_control on the wire', async () => {
+  let body: Record<string, unknown> | undefined
+  vi.stubGlobal('fetch', async (_url: string, init?: RequestInit) => {
+    body = JSON.parse(String(init?.body)) as Record<string, unknown>
+    return new Response('{}', { status: 500 })
+  })
+  try {
+    await chatWith({ provider: 'anthropic' }, () =>
+      createProviderModel('anthropic', 'k', 'claude-haiku-5-5')
+    )([{ role: 'user', text: 'Hallo' }])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+  expect(body?.cache_control).toEqual({ type: 'ephemeral' })
 })
