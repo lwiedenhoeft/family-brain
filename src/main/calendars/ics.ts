@@ -2,9 +2,9 @@ import ICAL from 'ical.js'
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns'
 import { request } from 'node:https'
 import { BlockList, isIP } from 'node:net'
+import type { FeedErrorReason } from '../../shared/calendar'
 
-export type FeedErrorReason =
-  'invalid-url' | 'blocked-address' | 'unreachable' | 'too-large' | 'auth' | 'not-ics'
+export type { FeedErrorReason }
 
 export class FeedFetchError extends Error {
   constructor(

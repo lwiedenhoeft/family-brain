@@ -30,4 +30,34 @@ export type CalendarStatus =
   | { state: 'connected'; email: string }
   | { state: 'reauth'; email: string }
 
-export type CalendarResult<T> = { ok: true; value: T } | { ok: false; reason: 'reauth' | 'disconnected' | 'unavailable' }
+export type CalendarProblem = 'reauth' | 'disconnected' | 'unavailable'
+export type CalendarResult<T> = { ok: true; value: T } | { ok: false; reason: CalendarProblem }
+
+/** Google and .ics events together; `google` names a Google problem while feed events still show. */
+export type EventsResult =
+  | { ok: true; value: EventView[]; google?: CalendarProblem }
+  | { ok: false; reason: CalendarProblem }
+
+export type FeedErrorReason =
+  'invalid-url' | 'blocked-address' | 'unreachable' | 'too-large' | 'auth' | 'not-ics'
+
+export interface FeedView {
+  id: number
+  name: string
+  /** Only the host: share links often carry a token in the path. */
+  host: string
+  enabled: boolean
+  hasAuth: boolean
+  lastSuccessAt: string | null
+  lastError: FeedErrorReason | null
+}
+
+export interface FeedInput {
+  name: string
+  url: string
+  auth?: { user: string; pass: string }
+}
+
+export type FeedResult =
+  | { ok: true; feed: FeedView }
+  | { ok: false; reason: FeedErrorReason | 'invalid-name' | 'encryption-unavailable' }

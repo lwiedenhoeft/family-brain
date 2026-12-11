@@ -17,7 +17,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import icon from '../../resources/icon.png?asset'
 import { MigrationError, openDatabase } from './db'
-import type { CalendarResult, EventView } from '../shared/calendar'
+import type { CalendarResult, EventsResult } from '../shared/calendar'
 import { createHandle } from './ipc'
 import { formatError, initLog, log, tailLog } from './log'
 import {
@@ -37,6 +37,9 @@ import { memorySecrets } from './test/memory-secrets'
 import { createTestModel } from './ai/test-model'
 import { transcribeAudio } from './ai/transcribe'
 import { createBriefings } from './briefing'
+import { createCalendarSource } from './calendars'
+import { createFakeFeedFetcher } from './calendars/fake-feed'
+import { createFeedStore } from './calendars/feeds'
 import { HIDDEN_ARG, hideOnClose, setAutostart, setupTray, showWindow } from './background'
 import { createActionRegistry } from './chat/actions'
 import { createChat } from './chat'
@@ -293,6 +296,21 @@ async function start(): Promise<void> {
     }
   }
 
+  // E2E tests serve .ics feeds from memory; packaged builds ignore this.
+  const useTestFeeds = !app.isPackaged && process.env['FAMILY_BRAIN_TEST_FEEDS'] === '1'
+  const feeds = createFeedStore({
+    db,
+    secrets: useTestFeeds ? testSecrets : secrets,
+    fetch: useTestFeeds ? createFakeFeedFetcher() : undefined
+  })
+  const calendarSource = createCalendarSource({
+    google: (from, to) =>
+      withCalendar((api) =>
+        api.listEvents(settings.getAll().calendars.visible, from.toISOString(), to.toISOString())
+      ),
+    feeds
+  })
+
   const actions = createActionRegistry(vault, {
     tasks,
     onApplied: (tag) => {
@@ -445,14 +463,12 @@ async function start(): Promise<void> {
     settings.update({ calendars: DEFAULT_SETTINGS.calendars })
   })
   handle('calendar:list', () => withCalendar((api) => api.listCalendars()))
-  const weekEvents = (): Promise<CalendarResult<EventView[]>> => {
+  const weekEvents = (): Promise<EventsResult> => {
     const from = new Date()
     from.setHours(0, 0, 0, 0)
     const to = new Date(from)
     to.setDate(to.getDate() + 7)
-    return withCalendar((api) =>
-      api.listEvents(settings.getAll().calendars.visible, from.toISOString(), to.toISOString())
-    )
+    return calendarSource.events(from, to)
   }
   handle('calendar:week', weekEvents)
 
@@ -559,6 +575,7 @@ async function start(): Promise<void> {
       void briefings.tick().catch((e) => log.warn(`Briefing failed: ${formatError(e)}`))
       void autoBackup().catch((e) => log.warn(`Auto backup failed: ${formatError(e)}`))
       void mobileAccess.tick()
+      void feeds.refreshDue().catch((e) => log.warn(`Feed refresh failed: ${formatError(e)}`))
     }
     tick()
     // At start, not up to five minutes later: the phone may have changed things overnight.
