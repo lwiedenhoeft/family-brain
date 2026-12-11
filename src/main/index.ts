@@ -1,5 +1,15 @@
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
-import { app, BrowserWindow, clipboard, dialog, safeStorage, session, shell, type Tray } from 'electron'
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  nativeTheme,
+  safeStorage,
+  session,
+  shell,
+  type Tray
+} from 'electron'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { eq } from 'drizzle-orm'
 import { OAuth2Client } from 'google-auth-library'
@@ -10,7 +20,13 @@ import { MigrationError, openDatabase } from './db'
 import type { CalendarResult, EventView } from '../shared/calendar'
 import { createHandle } from './ipc'
 import { formatError, initLog, log, tailLog } from './log'
-import { applyPendingRestore, createBackup, InvalidBackupError, stageRestore, writeAutoBackup } from './backup'
+import {
+  applyPendingRestore,
+  createBackup,
+  InvalidBackupError,
+  stageRestore,
+  writeAutoBackup
+} from './backup'
 import { startAutoUpdates, updateStatus } from './updates'
 import { jobs } from './db/schema'
 import type { BackupStatus } from '../shared/backup'
@@ -28,14 +44,19 @@ import { createChat } from './chat'
 import { createUploads } from './chat/uploads'
 import { createSecretStore, isEncryptionReal } from './secrets'
 import { createSettingsStore } from './settings'
-import { DEFAULT_SETTINGS } from '../shared/settings'
+import { DEFAULT_SETTINGS, isThemeMode } from '../shared/settings'
 import { isRampupModule } from '../shared/rampup'
 import { findSyncFolder } from './sync-folder'
 import { initCrashReports } from './telemetry'
 import { createVault } from './vault'
 import { createTaskStore } from './tasks'
 import { createGoogleAccount } from './google/account'
-import { CalendarAuthError, createFakeCalendar, createGoogleCalendar, type CalendarApi } from './google/calendar'
+import {
+  CalendarAuthError,
+  createFakeCalendar,
+  createGoogleCalendar,
+  type CalendarApi
+} from './google/calendar'
 import { loginWithGoogle } from './google/oauth'
 import { createNotionAuth, NOTION_MCP_URL } from './notion/auth'
 import { connectNotionMcp, createMcpTable } from './notion/mcp-table'
@@ -149,11 +170,22 @@ async function start(): Promise<void> {
 
   const secrets = createSecretStore(db, safeStorage)
   const settings = createSettingsStore(db)
+  // The renderer themes web content; title bar and native dialogs follow nativeTheme.
+  nativeTheme.themeSource = settings.getAll().theme
   // E2E tests use a local stand-in for OpenAI's sign-in and API (and an in-memory keyring); packaged builds ignore this.
-  const fakeOpenAi = !app.isPackaged && process.env['FAMILY_BRAIN_TEST_OPENAI'] === '1' ? await startFakeOpenAi() : undefined
+  const fakeOpenAi =
+    !app.isPackaged && process.env['FAMILY_BRAIN_TEST_OPENAI'] === '1'
+      ? await startFakeOpenAi()
+      : undefined
   if (fakeOpenAi) (globalThis as { __fakeOpenAi?: unknown }).__fakeOpenAi = fakeOpenAi
-  const chatgptAuth = createChatGptAuth({ secrets: fakeOpenAi ? memorySecrets() : secrets, authOrigin: fakeOpenAi?.origin })
-  const llm = createLlm(settings, secrets, undefined, undefined, { auth: chatgptAuth, baseURL: fakeOpenAi && `${fakeOpenAi.origin}/v1` })
+  const chatgptAuth = createChatGptAuth({
+    secrets: fakeOpenAi ? memorySecrets() : secrets,
+    authOrigin: fakeOpenAi?.origin
+  })
+  const llm = createLlm(settings, secrets, undefined, undefined, {
+    auth: chatgptAuth,
+    baseURL: fakeOpenAi && `${fakeOpenAi.origin}/v1`
+  })
 
   const crashReports = await initCrashReports({
     consent: settings.getAll().crashReports,
@@ -172,11 +204,17 @@ async function start(): Promise<void> {
     // A folder may only be set through the native dialog in backup:chooseFolder; the renderer may only switch it off.
     if (patch.backupFolder) delete patch.backupFolder
     delete patch.notionDataSource
-    if (patch.profiles && !validProfileNames(patch.profiles)) throw new Error('Invalid profile names')
+    if (patch.profiles && !validProfileNames(patch.profiles))
+      throw new Error('Invalid profile names')
+    if ('theme' in patch && !isThemeMode(patch.theme)) throw new Error('Invalid theme')
     const before = settings.getAll().profiles
     const next = settings.update(patch)
     if ('autostart' in patch) trySetAutostart(next.autostart)
-    if (mobile?.status().state === 'on' && (before.a !== next.profiles.a || before.b !== next.profiles.b)) {
+    if ('theme' in patch) nativeTheme.themeSource = next.theme
+    if (
+      mobile?.status().state === 'on' &&
+      (before.a !== next.profiles.a || before.b !== next.profiles.b)
+    ) {
       // Notion shows names: add the new ones as choices, then the sync rewrites the rows. Errors show up in the status.
       void mobile.repair()
     }
@@ -245,7 +283,9 @@ async function start(): Promise<void> {
       if (!fakeCalendar) await oauthClient().revokeToken(token)
     }
   })
-  const withCalendar = async <T>(fn: (api: CalendarApi) => Promise<T>): Promise<CalendarResult<T>> => {
+  const withCalendar = async <T>(
+    fn: (api: CalendarApi) => Promise<T>
+  ): Promise<CalendarResult<T>> => {
     const api = google.api()
     if (!api) return { ok: false, reason: 'disconnected' }
     try {
@@ -264,7 +304,10 @@ async function start(): Promise<void> {
     tasks,
     onApplied: (tag) => {
       const n = Number(tag.match(/^rampup:(\d+)$/)?.[1])
-      if (isRampupModule(n)) settings.update({ rampupDone: [...new Set([...settings.getAll().rampupDone, n])].sort((a, b) => a - b) })
+      if (isRampupModule(n))
+        settings.update({
+          rampupDone: [...new Set([...settings.getAll().rampupDone, n])].sort((a, b) => a - b)
+        })
     },
     createEvent: async (draft) => {
       const api = google.api()
@@ -278,7 +321,10 @@ async function start(): Promise<void> {
   const fakeNotion = useTestNotion ? createFakeTable() : undefined
   // E2E tests play the phone by editing this table from the Playwright side.
   if (fakeNotion) (globalThis as { __fakeNotion?: unknown }).__fakeNotion = fakeNotion
-  const notionAuth = createNotionAuth({ secrets: useTestNotion ? testSecrets : secrets, canStore: () => isEncryptionReal(safeStorage) })
+  const notionAuth = createNotionAuth({
+    secrets: useTestNotion ? testSecrets : secrets,
+    canStore: () => isEncryptionReal(safeStorage)
+  })
   const names = (): { a: string; b: string } => settings.getAll().profiles
   const notionMcp = connectNotionMcp(NOTION_MCP_URL, notionAuth.sessionProvider(), app.getVersion())
   const notionTable =
@@ -286,19 +332,31 @@ async function start(): Promise<void> {
     createMcpTable({
       call: notionMcp.call,
       names,
-      dataSource: { get: () => settings.getAll().notionDataSource, set: (id) => void settings.update({ notionDataSource: id }) }
+      dataSource: {
+        get: () => settings.getAll().notionDataSource,
+        set: (id) => void settings.update({ notionDataSource: id })
+      }
     })
   const notionSync = createNotionSync({ db, tasks, table: notionTable, names })
   const lastNotionSync = {
-    get: (): string | null => db.select().from(jobs).where(eq(jobs.name, 'notion-sync')).get()?.lastRun ?? null,
+    get: (): string | null =>
+      db.select().from(jobs).where(eq(jobs.name, 'notion-sync')).get()?.lastRun ?? null,
     set: (iso: string | null): void =>
       void (iso
-        ? db.insert(jobs).values({ name: 'notion-sync', lastRun: iso }).onConflictDoUpdate({ target: jobs.name, set: { lastRun: iso } }).run()
+        ? db
+            .insert(jobs)
+            .values({ name: 'notion-sync', lastRun: iso })
+            .onConflictDoUpdate({ target: jobs.name, set: { lastRun: iso } })
+            .run()
         : db.delete(jobs).where(eq(jobs.name, 'notion-sync')).run())
   }
   mobile = createMobileAccess({
     auth: useTestNotion
-      ? { login: async () => testSecrets.set('notion:oauth', '{}'), logout: async () => testSecrets.delete('notion:oauth'), connected: () => testSecrets.has('notion:oauth') }
+      ? {
+          login: async () => testSecrets.set('notion:oauth', '{}'),
+          logout: async () => testSecrets.delete('notion:oauth'),
+          connected: () => testSecrets.has('notion:oauth')
+        }
       : notionAuth,
     table: () => notionTable,
     sync: notionSync,
@@ -313,7 +371,8 @@ async function start(): Promise<void> {
   handle('mobile:status', () => mobileAccess.status())
   handle('mobile:setup', () =>
     mobileAccess.setup(async (url) => {
-      if (new URL(url).origin !== 'https://mcp.notion.com') throw new Error(`Unexpected auth URL ${url}`)
+      if (new URL(url).origin !== 'https://mcp.notion.com')
+        throw new Error(`Unexpected auth URL ${url}`)
       await shell.openExternal(url)
     })
   )
@@ -344,9 +403,17 @@ async function start(): Promise<void> {
   handle('voice:transcribe', (audio, mediaType) =>
     // The fake still requires real bytes, so E2E proves MediaRecorder captured audio.
     useTestModel
-      ? Promise.resolve(audio.byteLength > 0 ? { ok: true as const, text: 'Morgen Turnbeutel waschen' } : { ok: false as const, reason: 'unknown' as const })
+      ? Promise.resolve(
+          audio.byteLength > 0
+            ? { ok: true as const, text: 'Morgen Turnbeutel waschen' }
+            : { ok: false as const, reason: 'unknown' as const }
+        )
       : transcribeAudio(
-          { provider: () => settings.getAll().provider, apiKey: (p) => llm.apiKey(p), getModel: () => llm.getModel('fast') },
+          {
+            provider: () => settings.getAll().provider,
+            apiKey: (p) => llm.apiKey(p),
+            getModel: () => llm.getModel('fast')
+          },
           audio,
           mediaType
         )
@@ -364,11 +431,13 @@ async function start(): Promise<void> {
   let loginRunning = false
   handle('calendar:login', async () => {
     if (useTestCalendar) return google.save('test-token', 'familie@example.org')
-    if (google.status().state === 'unconfigured' || loginRunning) return { ok: false, reason: 'failed' }
+    if (google.status().state === 'unconfigured' || loginRunning)
+      return { ok: false, reason: 'failed' }
     loginRunning = true
     try {
       const r = await loginWithGoogle(oauthClient(), async (url) => {
-        if (new URL(url).origin !== 'https://accounts.google.com') throw new Error(`Unexpected auth URL ${url}`)
+        if (new URL(url).origin !== 'https://accounts.google.com')
+          throw new Error(`Unexpected auth URL ${url}`)
         await shell.openExternal(url)
       })
       if (!r.ok) return r
@@ -388,7 +457,9 @@ async function start(): Promise<void> {
     from.setHours(0, 0, 0, 0)
     const to = new Date(from)
     to.setDate(to.getDate() + 7)
-    return withCalendar((api) => api.listEvents(settings.getAll().calendars.visible, from.toISOString(), to.toISOString()))
+    return withCalendar((api) =>
+      api.listEvents(settings.getAll().calendars.visible, from.toISOString(), to.toISOString())
+    )
   }
   handle('calendar:week', weekEvents)
 
@@ -402,10 +473,15 @@ async function start(): Promise<void> {
   handle('briefing:latest', () => briefings.latest())
   handle('briefing:dismiss', (id) => briefings.dismiss(id))
   handle('briefing:runNow', () => briefings.runNow())
-  const lastAuto = (): string | null => db.select().from(jobs).where(eq(jobs.name, 'auto-backup')).get()?.lastRun ?? null
+  const lastAuto = (): string | null =>
+    db.select().from(jobs).where(eq(jobs.name, 'auto-backup')).get()?.lastRun ?? null
   const backupStatus = (): BackupStatus => {
     const folder = settings.getAll().backupFolder
-    return { folder, lastAuto: lastAuto(), folderReachable: folder !== null && existsSync(folder) && statSync(folder).isDirectory() }
+    return {
+      folder,
+      lastAuto: lastAuto(),
+      folderReachable: folder !== null && existsSync(folder) && statSync(folder).isDirectory()
+    }
   }
   let backupRunning: Promise<void> | undefined
   const runAutoBackup = async (force: boolean): Promise<void> => {
@@ -416,15 +492,22 @@ async function start(): Promise<void> {
     if (!existsSync(folder)) return
     writeAutoBackup(folder, await createBackup(sqlite, userData, app.getVersion()))
     const stamp = new Date().toISOString()
-    db.insert(jobs).values({ name: 'auto-backup', lastRun: stamp }).onConflictDoUpdate({ target: jobs.name, set: { lastRun: stamp } }).run()
+    db.insert(jobs)
+      .values({ name: 'auto-backup', lastRun: stamp })
+      .onConflictDoUpdate({ target: jobs.name, set: { lastRun: stamp } })
+      .run()
   }
   // One at a time: a slow USB write must not overlap the next tick and race on the same file name.
-  const autoBackup = (force = false): Promise<void> => (backupRunning ??= runAutoBackup(force).finally(() => (backupRunning = undefined)))
+  const autoBackup = (force = false): Promise<void> =>
+    (backupRunning ??= runAutoBackup(force).finally(() => (backupRunning = undefined)))
 
   // Native file dialogs; E2E runs replace dialog.showSaveDialog/showOpenDialog from the test.
   handle('backup:create', async () => {
     const stamp = new Date().toISOString().slice(0, 10)
-    const r = await dialog.showSaveDialog({ defaultPath: `family-brain-backup-${stamp}.zip`, filters: [{ name: 'Backup', extensions: ['zip'] }] })
+    const r = await dialog.showSaveDialog({
+      defaultPath: `family-brain-backup-${stamp}.zip`,
+      filters: [{ name: 'Backup', extensions: ['zip'] }]
+    })
     if (r.canceled || !r.filePath) return { ok: false, reason: 'cancelled' }
     try {
       writeFileSync(r.filePath, await createBackup(sqlite, userData, app.getVersion()))
@@ -435,7 +518,10 @@ async function start(): Promise<void> {
     return { ok: true, path: r.filePath }
   })
   handle('backup:restore', async () => {
-    const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Backup', extensions: ['zip'] }] })
+    const r = await dialog.showOpenDialog({
+      properties: ['openFile'],
+      filters: [{ name: 'Backup', extensions: ['zip'] }]
+    })
     const file = r.filePaths[0]
     if (r.canceled || !file) return { ok: false, reason: 'cancelled' }
     try {

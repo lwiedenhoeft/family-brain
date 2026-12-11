@@ -82,7 +82,10 @@ export function ChatGptConnect({
     <div className="space-y-3">
       {status.connected ? (
         <>
-          <p className="flex items-center gap-2 text-sm" data-testid="chatgpt-status">
+          <p
+            className="flex items-center gap-2 text-sm font-medium text-success"
+            data-testid="chatgpt-status"
+          >
             <CheckCircle2 className="size-4" /> Mit ChatGPT verbunden
             {status.email ? ` (${status.email})` : ''}
           </p>

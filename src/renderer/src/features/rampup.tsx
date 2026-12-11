@@ -58,7 +58,7 @@ export function RampupPage({
         {RAMPUP_MODULES.map((m, i) => (
           <li key={m.title} className="flex items-center gap-3 panel p-4">
             {done.includes(i + 1) ? (
-              <CheckCircle2 className="size-5" aria-label="erledigt" />
+              <CheckCircle2 className="size-5 text-success" aria-label="erledigt" />
             ) : (
               <Circle className="size-5" aria-label="offen" />
             )}

@@ -3,6 +3,14 @@ import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
 import { Input } from '@renderer/components/ui/input'
 import { Label } from '@renderer/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@renderer/components/ui/select'
+import { useConfirm } from '@renderer/components/use-confirm'
 import { Pencil, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { ProfileId, Settings } from '../../../shared/settings'
@@ -29,8 +37,6 @@ function toRecurrence(kind: RepeatKind, n: number, due: string | null): Recurren
   }
 }
 
-const selectClass = 'h-9 rounded-md border bg-background px-2 text-sm'
-
 export function TasksPage({ settings }: { settings: Settings }): React.JSX.Element {
   const [tasks, setTasks] = useState<Task[]>([])
   const [showDone, setShowDone] = useState(false)
@@ -38,6 +44,7 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
   const [editing, setEditing] = useState<number | null>(null)
   const [repeat, setRepeat] = useState<RepeatKind>('none')
   const [weeks, setWeeks] = useState(2)
+  const { dialog, ask } = useConfirm()
 
   const refresh = useCallback(
     async () => setTasks(await window.api.tasks.list(showDone)),
@@ -94,31 +101,34 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
           </div>
           <div className="space-y-1">
             <Label htmlFor="task-assignee">Zuständig</Label>
-            <select
-              id="task-assignee"
-              className={selectClass}
+            <Select
               value={draft.assignee}
-              onChange={(e) => setDraft({ ...draft, assignee: e.target.value as ProfileId })}
+              onValueChange={(v) => setDraft({ ...draft, assignee: v as ProfileId })}
             >
-              <option value="a">{settings.profiles.a}</option>
-              <option value="b">{settings.profiles.b}</option>
-              <option value="shared">Gemeinsam</option>
-            </select>
+              <SelectTrigger id="task-assignee" className="w-44">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="a">{settings.profiles.a}</SelectItem>
+                <SelectItem value="b">{settings.profiles.b}</SelectItem>
+                <SelectItem value="shared">Gemeinsam</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div className="space-y-1">
             <Label htmlFor="task-repeat">Wiederholung</Label>
-            <select
-              id="task-repeat"
-              className={selectClass}
-              value={repeat}
-              onChange={(e) => setRepeat(e.target.value as RepeatKind)}
-            >
-              <option value="none">Keine</option>
-              <option value="daily">Täglich</option>
-              <option value="weeks">Alle N Wochen</option>
-              <option value="weekday">Jede Woche am selben Wochentag</option>
-              <option value="monthday">Monatlich am selben Tag</option>
-            </select>
+            <Select value={repeat} onValueChange={(v) => setRepeat(v as RepeatKind)}>
+              <SelectTrigger id="task-repeat" className="w-64">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Keine</SelectItem>
+                <SelectItem value="daily">Täglich</SelectItem>
+                <SelectItem value="weeks">Alle N Wochen</SelectItem>
+                <SelectItem value="weekday">Jede Woche am selben Wochentag</SelectItem>
+                <SelectItem value="monthday">Monatlich am selben Tag</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           {repeat === 'weeks' && (
             <div className="space-y-1">
@@ -191,7 +201,12 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
                   size="icon"
                   aria-label={`${t.title} löschen`}
                   onClick={async () => {
-                    if (!window.confirm(`„${t.title}“ löschen?`)) return
+                    const ok = await ask({
+                      title: `„${t.title}“ löschen?`,
+                      confirmLabel: 'Löschen',
+                      destructive: true
+                    })
+                    if (!ok) return
                     await window.api.tasks.delete(t.id)
                     await refresh()
                   }}
@@ -203,6 +218,7 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
           </TaskList>
         )}
       </div>
+      {dialog}
     </div>
   )
 }

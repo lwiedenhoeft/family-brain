@@ -2,6 +2,13 @@ import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/ale
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
 import { Label } from '@renderer/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@renderer/components/ui/select'
 import { useCallback, useEffect, useState } from 'react'
 import type { CalendarInfo, CalendarStatus } from '../../../shared/calendar'
 import type { Settings } from '../../../shared/settings'
@@ -10,7 +17,8 @@ const LOGIN_ERROR: Record<string, string> = {
   cancelled: 'Anmeldung abgebrochen.',
   timeout: 'Die Anmeldung hat zu lange gedauert. Bitte erneut versuchen.',
   failed: 'Die Anmeldung ist fehlgeschlagen. Bitte erneut versuchen.',
-  'encryption-unavailable': 'Die Anmeldung kann nicht sicher gespeichert werden, weil kein Schlüsselbund verfügbar ist.'
+  'encryption-unavailable':
+    'Die Anmeldung kann nicht sicher gespeichert werden, weil kein Schlüsselbund verfügbar ist.'
 }
 
 /** Login, account status and calendar choice; used in onboarding and settings. */
@@ -55,13 +63,19 @@ export function CalendarConnect({
   }
 
   const toggle = async (id: string, on: boolean): Promise<void> => {
-    const visible = on ? [...new Set([...settings.calendars.visible, id])] : settings.calendars.visible.filter((v) => v !== id)
+    const visible = on
+      ? [...new Set([...settings.calendars.visible, id])]
+      : settings.calendars.visible.filter((v) => v !== id)
     onSettings(await window.api.settings.update({ calendars: { ...settings.calendars, visible } }))
   }
 
   if (!status) return <p className="text-sm text-muted-foreground">Wird geladen …</p>
   if (status.state === 'unconfigured') {
-    return <p className="text-sm text-muted-foreground">Diese Version der App ist nicht für Google eingerichtet.</p>
+    return (
+      <p className="text-sm text-muted-foreground">
+        Diese Version der App ist nicht für Google eingerichtet.
+      </p>
+    )
   }
 
   return (
@@ -70,8 +84,9 @@ export function CalendarConnect({
         <>
           <p role="status">Nicht verbunden</p>
           <p className="text-sm">
-            Die Anmeldung öffnet sich im Browser. Google zeigt eventuell den Hinweis „Google hat diese App nicht überprüft“ – das ist bei
-            Family Brain erwartet; wählen Sie „Erweitert“ und „Weiter“.
+            Die Anmeldung öffnet sich im Browser. Google zeigt eventuell den Hinweis „Google hat
+            diese App nicht überprüft“ – das ist bei Family Brain erwartet; wählen Sie „Erweitert“
+            und „Weiter“.
           </p>
           <Button onClick={login} disabled={busy}>
             {busy ? 'Warte auf Browser …' : 'Mit Google anmelden'}
@@ -113,7 +128,10 @@ export function CalendarConnect({
             <div key={c.id} className="flex items-center gap-2">
               <Checkbox
                 id={`cal-${c.id}`}
-                checked={settings.calendars.visible.includes(c.id) || (c.primary && settings.calendars.visible.includes('primary'))}
+                checked={
+                  settings.calendars.visible.includes(c.id) ||
+                  (c.primary && settings.calendars.visible.includes('primary'))
+                }
                 onCheckedChange={(v) => void toggle(c.primary ? 'primary' : c.id, v === true)}
               />
               <Label htmlFor={`cal-${c.id}`}>{c.name}</Label>
@@ -121,18 +139,29 @@ export function CalendarConnect({
           ))}
           <div className="space-y-1">
             <Label htmlFor="cal-write">Neue Termine eintragen in</Label>
-            <select
-              id="cal-write"
-              className="h-9 rounded-md border bg-background px-2 text-sm"
+            <Select
               value={settings.calendars.writeTo ?? 'primary'}
-              onChange={async (e) => onSettings(await window.api.settings.update({ calendars: { ...settings.calendars, writeTo: e.target.value } }))}
+              onValueChange={async (v) =>
+                onSettings(
+                  await window.api.settings.update({
+                    calendars: { ...settings.calendars, writeTo: v }
+                  })
+                )
+              }
             >
-              {calendars.filter((c) => c.writable).map((c) => (
-                <option key={c.id} value={c.primary ? 'primary' : c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id="cal-write" className="w-64">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {calendars
+                  .filter((c) => c.writable)
+                  .map((c) => (
+                    <SelectItem key={c.id} value={c.primary ? 'primary' : c.id}>
+                      {c.name}
+                    </SelectItem>
+                  ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
       )}

@@ -1,6 +1,9 @@
 import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
 import { Textarea } from '@renderer/components/ui/textarea'
+import { DISCARD_PROMPT } from '@renderer/components/discard-prompt'
+import { useConfirm } from '@renderer/components/use-confirm'
+import { cn } from '@renderer/lib/utils'
 import { History, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
@@ -13,26 +16,39 @@ function Snippet({ text }: { text: string }): React.JSX.Element {
   // Matches arrive wrapped in [ ]; render them bold without ever interpreting HTML.
   return (
     <>
-      {text.split(/(\[[^\]]*\])/).map((part, i) =>
-        part.startsWith('[') ? <strong key={i}>{part.slice(1, -1)}</strong> : <span key={i}>{part}</span>
-      )}
+      {text
+        .split(/(\[[^\]]*\])/)
+        .map((part, i) =>
+          part.startsWith('[') ? (
+            <strong key={i}>{part.slice(1, -1)}</strong>
+          ) : (
+            <span key={i}>{part}</span>
+          )
+        )}
     </>
   )
 }
 
-const DISCARD_PROMPT = 'Ungespeicherte Änderungen verwerfen?'
-
 /** `onDirtyChange` lets the app ask before navigating away from an unsaved draft. */
-export function KnowledgePage({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }): React.JSX.Element {
+export function KnowledgePage({
+  onDirtyChange
+}: {
+  onDirtyChange?: (dirty: boolean) => void
+}): React.JSX.Element {
   const [notes, setNotes] = useState<NoteSummary[]>([])
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
   // Selection and content change together, only once the note has loaded.
-  const [current, setCurrent] = useState<{ id: string; content: string; hasHistory: boolean } | null>(null)
+  const [current, setCurrent] = useState<{
+    id: string
+    content: string
+    hasHistory: boolean
+  } | null>(null)
   const [loading, setLoading] = useState(false)
   const [draft, setDraft] = useState<string | null>(null)
   const [newTitle, setNewTitle] = useState('')
   const openSeq = useRef(0)
+  const { dialog, ask } = useConfirm()
 
   const selected = current?.id ?? null
   const content = current?.content ?? ''
@@ -46,7 +62,10 @@ export function KnowledgePage({ onDirtyChange }: { onDirtyChange?: (dirty: boole
     const seq = ++openSeq.current
     setLoading(true)
     try {
-      const [text, history] = await Promise.all([window.api.vault.read(id), window.api.vault.hasHistory(id)])
+      const [text, history] = await Promise.all([
+        window.api.vault.read(id),
+        window.api.vault.hasHistory(id)
+      ])
       if (seq !== openSeq.current) return
       setCurrent({ id, content: text, hasHistory: history })
       setDraft(null)
@@ -55,9 +74,9 @@ export function KnowledgePage({ onDirtyChange }: { onDirtyChange?: (dirty: boole
     }
   }, [])
 
-  const open = (id: string): void => {
+  const open = async (id: string): Promise<void> => {
     if (id === selected && draft !== null) return
-    if (dirty && !window.confirm(DISCARD_PROMPT)) return
+    if (dirty && !(await ask(DISCARD_PROMPT))) return
     void load(id)
   }
 
@@ -79,7 +98,7 @@ export function KnowledgePage({ onDirtyChange }: { onDirtyChange?: (dirty: boole
 
   async function create(): Promise<void> {
     if (!newTitle.trim()) return
-    if (dirty && !window.confirm(DISCARD_PROMPT)) return
+    if (dirty && !(await ask(DISCARD_PROMPT))) return
     const id = await window.api.vault.create(newTitle)
     setNewTitle('')
     await refresh()
@@ -95,7 +114,14 @@ export function KnowledgePage({ onDirtyChange }: { onDirtyChange?: (dirty: boole
   }
 
   async function remove(): Promise<void> {
-    if (!selected || !window.confirm('Diese Notiz löschen? Die letzte Fassung bleibt in der Historie erhalten.')) return
+    if (!selected) return
+    const ok = await ask({
+      title: 'Diese Notiz löschen?',
+      description: 'Die letzte Fassung bleibt in der Historie erhalten.',
+      confirmLabel: 'Löschen',
+      destructive: true
+    })
+    if (!ok) return
     await window.api.vault.delete(selected)
     await refresh()
     await load('familienkompass.md')
@@ -110,15 +136,28 @@ export function KnowledgePage({ onDirtyChange }: { onDirtyChange?: (dirty: boole
 
   return (
     <div className="flex min-h-0 flex-1 gap-6">
-      <aside className="flex w-72 shrink-0 flex-col gap-3">
-        <Input type="search" aria-label="Wissen durchsuchen" placeholder="Suchen …" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <ul className="flex-1 space-y-1 overflow-auto" aria-label={hits ? 'Suchergebnisse' : 'Notizen'}>
+      {dialog}
+      <aside className="flex w-72 shrink-0 flex-col gap-3 panel p-3">
+        <Input
+          type="search"
+          aria-label="Wissen durchsuchen"
+          placeholder="Suchen …"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <ul
+          className="flex-1 space-y-1 overflow-auto"
+          aria-label={hits ? 'Suchergebnisse' : 'Notizen'}
+        >
           {(hits ?? notes).map((n) => (
             <li key={n.id}>
               <button
-                className={`w-full rounded-md px-3 py-2 text-left text-sm hover:bg-accent ${n.id === selected ? 'bg-secondary' : ''}`}
+                className={cn(
+                  'w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted',
+                  n.id === selected && 'bg-accent text-primary hover:bg-accent'
+                )}
                 aria-current={n.id === selected ? 'true' : undefined}
-                onClick={() => open(n.id)}
+                onClick={() => void open(n.id)}
               >
                 <div className="font-medium">{n.title}</div>
                 {'snippet' in n && (
@@ -129,18 +168,30 @@ export function KnowledgePage({ onDirtyChange }: { onDirtyChange?: (dirty: boole
               </button>
             </li>
           ))}
-          {hits?.length === 0 && <li className="px-3 text-sm text-muted-foreground">Keine Treffer.</li>}
+          {hits?.length === 0 && (
+            <li className="px-3 text-sm text-muted-foreground">Keine Treffer.</li>
+          )}
         </ul>
         <div className="flex gap-2">
-          <Input aria-label="Titel der neuen Notiz" placeholder="Neue Notiz …" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} />
-          <Button size="icon" aria-label="Notiz anlegen" onClick={create} disabled={!newTitle.trim()}>
+          <Input
+            aria-label="Titel der neuen Notiz"
+            placeholder="Neue Notiz …"
+            value={newTitle}
+            onChange={(e) => setNewTitle(e.target.value)}
+          />
+          <Button
+            size="icon"
+            aria-label="Notiz anlegen"
+            onClick={create}
+            disabled={!newTitle.trim()}
+          >
             <Plus />
           </Button>
         </div>
       </aside>
 
       {selected && (
-        <article className="flex min-w-0 flex-1 flex-col gap-4">
+        <article className="flex min-w-0 flex-1 flex-col gap-4 panel p-6">
           <div className="flex gap-2">
             {draft === null ? (
               <Button variant="outline" onClick={() => setDraft(content)} disabled={loading}>
@@ -160,17 +211,27 @@ export function KnowledgePage({ onDirtyChange }: { onDirtyChange?: (dirty: boole
               </Button>
             )}
             {selected !== 'familienkompass.md' && draft === null && (
-              <Button variant="ghost" onClick={remove} aria-label="Notiz löschen" disabled={loading}>
+              <Button
+                variant="ghost"
+                onClick={remove}
+                aria-label="Notiz löschen"
+                disabled={loading}
+              >
                 <Trash2 />
               </Button>
             )}
           </div>
           {draft === null ? (
-            <div className="prose-sm max-w-none space-y-3 [&_h2]:text-xl [&_h2]:font-semibold [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:pl-5" data-testid="note-view">
+            <div className="note-prose max-w-prose" data-testid="note-view">
               <Markdown components={SHIFTED_HEADINGS}>{content}</Markdown>
             </div>
           ) : (
-            <Textarea aria-label="Notiztext" className="min-h-96 flex-1 font-mono" value={draft} onChange={(e) => setDraft(e.target.value)} />
+            <Textarea
+              aria-label="Notiztext"
+              className="min-h-96 flex-1 font-mono"
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+            />
           )}
         </article>
       )}

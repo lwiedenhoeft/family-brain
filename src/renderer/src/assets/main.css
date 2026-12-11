@@ -1,57 +1,92 @@
 @import 'tailwindcss';
 @import '@fontsource-variable/atkinson-hyperlegible-next';
 
-/* Wall-calendar look: bright white, one pastel colour per family member, lavender accent. */
+/* `.dark` on <html>, not the media query: an explicit "Hell" must win over a dark OS (see theme.ts). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Warm paper and fir green, shared with site/style.css; tokens.test.ts checks contrast and sync. */
 :root {
+  color-scheme: light;
   --radius: 1rem;
-  --background: #f6f7fb;
-  --foreground: #23243a;
+  --background: #f7f5f0;
+  --foreground: #1f2421;
   --card: #ffffff;
   --card-foreground: var(--foreground);
-  --muted: #eef0f6;
-  --muted-foreground: #5b5f78;
-  --accent: #f0eefc;
-  --accent-foreground: var(--foreground);
-  --primary: #6357c9;
-  --primary-foreground: #ffffff;
-  --secondary: #eef0f6;
-  --secondary-foreground: var(--foreground);
-  --border: #e5e7f0;
-  --input: #d9dce8;
-  --ring: #9b91ea;
-  --destructive: #d9455f;
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
   --sidebar: #ffffff;
-  --member-a: #b23a5f;
-  --member-a-soft: #fde4ec;
-  --member-b: #2269a8;
-  --member-b-soft: #dcecfb;
-  --member-shared: #1d7a52;
-  --member-shared-soft: #d9f3e6;
+  --muted: #eeece5;
+  --muted-foreground: #555b57;
+  --accent: #e7f2ec;
+  --accent-foreground: var(--foreground);
+  --primary: #2b694b;
+  --primary-foreground: #ffffff;
+  --secondary: #eeece5;
+  --secondary-foreground: var(--foreground);
+  --border: #e2dfd6;
+  --input: #cfcbbd;
+  --ring: #3d8462;
+  --destructive: #c4334b;
+  --destructive-foreground: #ffffff;
+  --destructive-soft: #fdecee;
+  --warning: #9a5b00;
+  --warning-soft: #fff6e0;
+  --success: #236b43;
+  --success-soft: #e4f4eb;
+  --member-a: #a63458;
+  --member-a-soft: #fce8ef;
+  --member-b: #1e6099;
+  --member-b-soft: #e2effb;
+  --member-shared: #266849;
+  --member-shared-soft: #e0f2e8;
+  /* Calendar sources: deliberately unlike the member colours, so a school calendar never looks like a parent. */
+  --cal-1: #6b5322;
+  --cal-1-soft: #f5eedc;
+  --cal-2: #1f5d6b;
+  --cal-2-soft: #e0f1f4;
+  --cal-3: #5f467c;
+  --cal-3-soft: #eee8f6;
+  --cal-4: #8c4a27;
+  --cal-4-soft: #f8ebe2;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #17182a;
-    --foreground: #eceefa;
-    --card: #212338;
-    --muted: #2a2c45;
-    --muted-foreground: #a6a9c6;
-    --accent: #2f2c52;
-    --primary: #a198f2;
-    --primary-foreground: #17182a;
-    --secondary: #2a2c45;
-    --border: #2f3250;
-    --input: #3b3e62;
-    --ring: #a198f2;
-    --destructive: #ff7088;
-    --sidebar: #1c1d31;
-    --member-a: #ff86a8;
-    --member-a-soft: #4a2638;
-    --member-b: #6fb2f0;
-    --member-b-soft: #1f3550;
-    --member-shared: #5cd49d;
-    --member-shared-soft: #1d4033;
-  }
+:root.dark {
+  color-scheme: dark;
+  --background: #151816;
+  --foreground: #ecefe9;
+  --card: #1f2421;
+  --popover: #1f2421;
+  --sidebar: #1a1e1b;
+  --muted: #282e2a;
+  --muted-foreground: #a5aea8;
+  --accent: #22362b;
+  --primary: #7bc79e;
+  --primary-foreground: #112219;
+  --secondary: #282e2a;
+  --border: #303732;
+  --input: #3e4741;
+  --ring: #7bc79e;
+  --destructive: #ff7b8f;
+  --destructive-foreground: #2a0d13;
+  --destructive-soft: #3f1c24;
+  --warning: #f0b84b;
+  --warning-soft: #382b12;
+  --success: #7bc79e;
+  --success-soft: #1b3527;
+  --member-a: #f58ead;
+  --member-a-soft: #3d1e2b;
+  --member-b: #7db8f0;
+  --member-b-soft: #1a2f46;
+  --member-shared: #73cb9e;
+  --member-shared-soft: #19382a;
+  --cal-1: #e4c98a;
+  --cal-1-soft: #332b1b;
+  --cal-2: #7ec8d6;
+  --cal-2-soft: #193036;
+  --cal-3: #c2aae0;
+  --cal-3-soft: #2c2338;
+  --cal-4: #eba67d;
+  --cal-4-soft: #38241a;
 }
 
 @theme inline {
@@ -63,6 +98,8 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
@@ -75,6 +112,12 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
   --color-sidebar: var(--sidebar);
   --color-member-a: var(--member-a);
   --color-member-b: var(--member-b);
@@ -82,6 +125,14 @@
   --color-member-a-soft: var(--member-a-soft);
   --color-member-b-soft: var(--member-b-soft);
   --color-member-shared-soft: var(--member-shared-soft);
+  --color-cal-1: var(--cal-1);
+  --color-cal-1-soft: var(--cal-1-soft);
+  --color-cal-2: var(--cal-2);
+  --color-cal-2-soft: var(--cal-2-soft);
+  --color-cal-3: var(--cal-3);
+  --color-cal-3-soft: var(--cal-3-soft);
+  --color-cal-4: var(--cal-4);
+  --color-cal-4-soft: var(--cal-4-soft);
 }
 
 @layer base {
@@ -101,13 +152,53 @@
   }
 }
 
-/* A card pinned to the door: white, soft shadow, no hard outline. */
+/* A card pinned to the door: white, soft shadow, no hard outline. The only card primitive. */
 @utility panel {
-  @apply rounded-xl bg-card text-card-foreground shadow-[0_1px_3px_rgb(35_36_58/0.06)] dark:shadow-none dark:ring-1 dark:ring-border;
+  @apply rounded-xl bg-card text-card-foreground shadow-[0_1px_3px_rgb(31_36_33/0.06)] dark:shadow-none dark:ring-1 dark:ring-border;
+}
+
+/* Reading typography for notes, briefing and chat answers, without @tailwindcss/typography. */
+@utility note-prose {
+  @apply text-sm leading-relaxed;
+  & h1,
+  & h2 {
+    @apply mt-5 mb-2 text-lg font-bold first:mt-0;
+  }
+  & h3,
+  & h4 {
+    @apply mt-4 mb-1.5 text-[15px] font-semibold first:mt-0;
+  }
+  & p {
+    @apply my-2 first:mt-0 last:mb-0;
+  }
+  & ul {
+    @apply my-2 list-disc pl-5;
+  }
+  & ol {
+    @apply my-2 list-decimal pl-5;
+  }
+  & li {
+    @apply my-0.5;
+  }
+  & blockquote {
+    @apply my-3 border-l-2 border-primary pl-3 text-muted-foreground;
+  }
+  & code {
+    @apply rounded bg-muted px-1 py-0.5 text-[0.9em];
+  }
+  & hr {
+    @apply my-4 border-border;
+  }
+  & a {
+    @apply text-primary underline;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
     transition: none !important;
   }
 }
