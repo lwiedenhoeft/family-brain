@@ -30,6 +30,15 @@ linux:
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
+# Electron security checklist: same-user malware must not turn the shipped binary into a Node runtime or
+# attach a debugger to the main process (both would reach safeStorage). The app spawns no child processes.
+# Asar integrity validation stays off until it is verified on a packaged Windows build.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableCookieEncryption: true
+  onlyLoadAppFromAsar: true
 publish:
   provider: github
   owner: lwiedenhoeft

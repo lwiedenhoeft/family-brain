@@ -38,13 +38,13 @@ import { createTestModel } from './ai/test-model'
 import { transcribeAudio } from './ai/transcribe'
 import { createBriefings } from './briefing'
 import { HIDDEN_ARG, hideOnClose, setAutostart, setupTray, showWindow } from './background'
-import { isValidSlot } from './briefing/schedule'
 import { createActionRegistry } from './chat/actions'
 import { createChat } from './chat'
 import { createUploads } from './chat/uploads'
 import { createSecretStore, isEncryptionReal } from './secrets'
 import { createSettingsStore } from './settings'
-import { DEFAULT_SETTINGS, isThemeMode } from '../shared/settings'
+import { parseSettingsPatch } from './settings-patch'
+import { DEFAULT_SETTINGS } from '../shared/settings'
 import { isRampupModule } from '../shared/rampup'
 import { findSyncFolder } from './sync-folder'
 import { initCrashReports } from './telemetry'
@@ -63,7 +63,6 @@ import { connectNotionMcp, createMcpTable } from './notion/mcp-table'
 import { createNotionSync } from './notion/sync'
 import { createFakeTable } from './notion/table'
 import { createMobileAccess, type MobileAccess } from './notion/index'
-import { validProfileNames } from '../shared/mobile'
 import { hardenWindow, restrictPermissions } from './security'
 
 const rendererFile = join(__dirname, '../renderer/index.html')
@@ -199,14 +198,8 @@ async function start(): Promise<void> {
   handle('app:version', () => app.getVersion())
   handle('app:dataFolderWarning', () => findSyncFolder(userData) ?? null)
   handle('settings:get', () => settings.getAll())
-  handle('settings:update', (patch) => {
-    if (patch.briefing && !isValidSlot(patch.briefing)) throw new Error('Invalid briefing slot')
-    // A folder may only be set through the native dialog in backup:chooseFolder; the renderer may only switch it off.
-    if (patch.backupFolder) delete patch.backupFolder
-    delete patch.notionDataSource
-    if (patch.profiles && !validProfileNames(patch.profiles))
-      throw new Error('Invalid profile names')
-    if ('theme' in patch && !isThemeMode(patch.theme)) throw new Error('Invalid theme')
+  handle('settings:update', (raw) => {
+    const patch = parseSettingsPatch(raw)
     const before = settings.getAll().profiles
     const next = settings.update(patch)
     if ('autostart' in patch) trySetAutostart(next.autostart)
@@ -525,7 +518,7 @@ async function start(): Promise<void> {
     const file = r.filePaths[0]
     if (r.canceled || !file) return { ok: false, reason: 'cancelled' }
     try {
-      stageRestore(readFileSync(file), userData)
+      stageRestore(readFileSync(file), userData, { backupFolder: settings.getAll().backupFolder })
     } catch (e) {
       log.warn(`Restore rejected: ${formatError(e)}`)
       return { ok: false, reason: e instanceof InvalidBackupError ? 'invalid' : 'failed' }
