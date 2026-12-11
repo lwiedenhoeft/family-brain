@@ -23,6 +23,7 @@ import { TaskValidationError, validateTaskDraft, type TaskStore } from '../tasks
 import type { ActionRegistry } from './actions'
 import { decideApproval } from './approval'
 import type { Uploads } from './uploads'
+import { emailToText } from './email'
 import { CalendarAuthError, type CalendarApi } from '../google/calendar'
 
 export const HISTORY_LIMIT = 20
@@ -130,7 +131,9 @@ function toModelMessages(
       content.push(
         kind.part === 'image'
           ? { type: 'image', image: bytes, mediaType: kind.mediaType }
-          : { type: 'file', data: bytes, mediaType: kind.mediaType }
+          : kind.part === 'text'
+            ? { type: 'text', text: emailToText(bytes) }
+            : { type: 'file', data: bytes, mediaType: kind.mediaType }
       )
     }
     return { role: 'user', content }

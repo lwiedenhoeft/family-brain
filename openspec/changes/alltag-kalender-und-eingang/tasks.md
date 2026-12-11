@@ -10,7 +10,7 @@
 
 ## 2. `.eml`-Uploads, Globales Drag-and-Drop & Elternbrief-Skill
 
-- [ ] 2.1 `src/main/chat/uploads.ts`: `.eml`-Erkennung, lokale Speicherung in `uploads/` (max. 10 MB) und sichere Text-Extraktion (`From`, `Subject`, `Date`, `text/plain` bzw. bereinigtes HTML ohne Skripte, Längenbegrenzung). Unit-Tests für gültige `.eml`, HTML-Mail, manipulierte Dateien und Größenlimit.
+- [x] 2.1 `src/main/chat/uploads.ts`: `.eml`-Erkennung, lokale Speicherung in `uploads/` (max. 10 MB) und sichere Text-Extraktion (`From`, `Subject`, `Date`, `text/plain` bzw. bereinigtes HTML ohne Skripte, Längenbegrenzung). Unit-Tests für gültige `.eml`, HTML-Mail, manipulierte Dateien und Größenlimit.
 - [ ] 2.2 Skill `resources/prompts/skills/elternbrief-parser.md` erstellen und in `src/main/chat/index.ts` einbinden, sobald Anhänge im Verlauf liegen; Unit-Tests für Systemprompt-Einbindung und Prompt-Injection-Schutz.
 - [ ] 2.3 Globale Drag-and-Drop-Zone in `src/renderer/src/App.tsx` (mit ruhigem Tannengrün-Overlay) und `onPaste`-Bildübernahme auf Dashboard- und Chat-Eingabe; Drop vom Dashboard wechselt in den Chat mit angehängter Datei und vorausgefülltem Vorschlagstext (kein Auto-Senden).
 

@@ -91,6 +91,39 @@ test('own instructions without external content are not marked external', async 
   expect(r.ok && r.actions[0]!.external).toBe(false)
 })
 
+test('a mail reaches the model as framed text, and the turn counts as external', async () => {
+  const up = uploads.save(
+    'schule.eml',
+    new Uint8Array(
+      Buffer.from(
+        'From: Schule <s@schule.de>\r\nSubject: Ausflug\r\n\r\nFreitag Zoo, 5 € mitgeben.'
+      )
+    )
+  )
+  if (!up.ok) throw new Error('upload failed')
+  let seen: unknown
+  const model = new MockLanguageModelV4({
+    doGenerate: async (options) => {
+      seen = options.prompt.at(-1)
+      return {
+        content: [{ type: 'text', text: 'ok' }],
+        finishReason: { unified: 'stop', raw: 'stop' },
+        usage: {
+          inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+          outputTokens: { total: 1, text: 1, reasoning: 0 }
+        },
+        warnings: []
+      } as unknown as Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>
+    }
+  })
+  await chatWith({}, () => model)([{ role: 'user', text: 'Was steht drin?', uploads: [up.id] }])
+  const parts = (seen as { content: { type: string; text?: string }[] }).content
+  expect(parts.map((p) => p.type)).toEqual(['text', 'text'])
+  expect(parts[1]!.text).toContain('<email-anhang>')
+  expect(parts[1]!.text).toContain('5 € mitgeben')
+  expect(parts[1]!.text).not.toContain('s@schule.de')
+})
+
 test('missing key maps to no-key', async () => {
   const r = await chatWith({}, () => {
     throw new MissingKeyError('none')

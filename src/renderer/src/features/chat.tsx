@@ -53,7 +53,7 @@ export function useChatSession() {
 
 export type ChatSession = ReturnType<typeof useChatSession>
 
-const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf'
+const ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf,.eml,message/rfc822'
 
 export function ChatPage({
   session,
@@ -95,7 +95,7 @@ export function ChatPage({
         return setUploadError(
           r.reason === 'too-large'
             ? 'Die Datei ist größer als 10 MB.'
-            : 'Nur Fotos (JPEG, PNG, WebP) und PDF-Dateien können angehängt werden.'
+            : 'Nur Fotos (JPEG, PNG, WebP), PDF-Dateien und E-Mails (.eml) können angehängt werden.'
         )
       }
       setAttachments((a) => [...a, { id: r.id, name: file.name }])

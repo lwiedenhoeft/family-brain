@@ -19,7 +19,12 @@ test.each([
   ['scan.png', PNG, 'png'],
   ['foto.webp', WEBP, 'webp'],
   ['Elternbrief März.pdf', PDF, 'pdf'],
-  ['renamed.exe', PNG, 'png']
+  ['renamed.exe', PNG, 'png'],
+  [
+    'Schulmail.eml',
+    new Uint8Array(Buffer.from('From: Schule <s@schule.de>\r\nSubject: Ausflug\r\n\r\nHallo')),
+    'eml'
+  ]
 ])('%s is stored as %s', (name, data, ext) => {
   const d = dir()
   const r = createUploads(d).save(name, data)
@@ -31,7 +36,10 @@ test.each([
 })
 
 test('executable is rejected', () => {
-  expect(createUploads(dir()).save('evil.jpg', EXE)).toEqual({ ok: false, reason: 'unsupported-type' })
+  expect(createUploads(dir()).save('evil.jpg', EXE)).toEqual({
+    ok: false,
+    reason: 'unsupported-type'
+  })
 })
 
 test('too large is rejected', () => {
@@ -45,4 +53,20 @@ test('load rejects path tricks', () => {
   expect(() => u.load('../family-brain.db')).toThrow()
   const r = u.save('brief.pdf', PDF)
   if (r.ok) expect(u.load(r.id).kind.part).toBe('file')
+})
+
+test('an e-mail loads as text for the model, never as a file', () => {
+  const u = createUploads(dir())
+  const r = u.save(
+    'mail.eml',
+    new Uint8Array(Buffer.from('From: Schule <s@schule.de>\r\nSubject: Ausflug\r\n\r\nHallo'))
+  )
+  if (!r.ok) throw new Error('save failed')
+  expect(u.load(r.id).kind).toMatchObject({ ext: 'eml', part: 'text' })
+})
+
+test('plain text that is not a mail is still rejected', () => {
+  expect(
+    createUploads(dir()).save('notiz.eml', new Uint8Array(Buffer.from('Milch\nBrot\n')))
+  ).toEqual({ ok: false, reason: 'unsupported-type' })
 })
