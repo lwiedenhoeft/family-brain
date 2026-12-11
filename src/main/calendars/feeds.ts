@@ -8,6 +8,7 @@ import type {
 } from '../../shared/calendar'
 import type { Db } from '../db'
 import { calendarFeedEvents, calendarFeeds } from '../db/schema'
+import { formatError, log } from '../log'
 import type { SecretStore } from '../secrets'
 import {
   FeedFetchError,
@@ -46,7 +47,7 @@ export interface FeedStore {
   add(input: FeedInput): Promise<FeedResult>
   update(id: number, patch: { name?: string; enabled?: boolean }): FeedView
   remove(id: number): void
-  refresh(id: number): Promise<FeedView>
+  refresh(id: number): Promise<FeedView | null>
   refreshDue(): Promise<void>
   eventsBetween(from: Date, to: Date): EventView[]
 }
@@ -65,7 +66,7 @@ export function createFeedStore(deps: {
   const now = (): Date => deps.now?.() ?? new Date()
   const fetcher: FeedFetcher = deps.fetch ?? ((url, o) => fetchIcs(url, o))
   // One fetch per feed at a time: the hourly tick and a click on "Aktualisieren" must not race on the cache.
-  const running = new Map<number, Promise<FeedView>>()
+  const running = new Map<number, Promise<FeedView | null>>()
 
   const toView = (r: typeof calendarFeeds.$inferSelect): FeedView => ({
     id: r.id,
@@ -112,13 +113,22 @@ export function createFeedStore(deps: {
         .run()
   }
 
-  async function doRefresh(id: number): Promise<FeedView> {
+  const exists = (id: number): boolean =>
+    db
+      .select({ id: calendarFeeds.id })
+      .from(calendarFeeds)
+      .where(eq(calendarFeeds.id, id))
+      .get() !== undefined
+
+  /** Null when the feed is gone, also when it was removed while its fetch was in flight. */
+  async function doRefresh(id: number): Promise<FeedView | null> {
     const row = db.select().from(calendarFeeds).where(eq(calendarFeeds.id, id)).get()
-    if (!row) throw new Error(`Unknown feed ${id}`)
+    if (!row) return null
     const stamp = now().toISOString()
     try {
       const r = await load(new URL(row.url), readAuth(id), row)
       db.transaction(() => {
+        if (!exists(id)) return
         if (r.status === 'ok') storeEvents(id, r.events)
         db.update(calendarFeeds)
           .set({
@@ -140,7 +150,8 @@ export function createFeedStore(deps: {
         .where(eq(calendarFeeds.id, id))
         .run()
     }
-    return toView(db.select().from(calendarFeeds).where(eq(calendarFeeds.id, id)).get()!)
+    const after = db.select().from(calendarFeeds).where(eq(calendarFeeds.id, id)).get()
+    return after ? toView(after) : null
   }
 
   return {
@@ -218,7 +229,7 @@ export function createFeedStore(deps: {
       secrets.delete(authKey(id))
     },
 
-    refresh(id: number): Promise<FeedView> {
+    refresh(id: number): Promise<FeedView | null> {
       if (!running.has(id))
         running.set(
           id,
@@ -235,7 +246,12 @@ export function createFeedStore(deps: {
         .where(eq(calendarFeeds.enabled, true))
         .all()
         .filter((f) => !f.lastFetchedAt || now().getTime() - Date.parse(f.lastFetchedAt) >= HOUR)
-      for (const f of due) await this.refresh(f.id)
+      for (const f of due) {
+        // One broken feed must not keep the others stale.
+        await this.refresh(f.id).catch((error: unknown) =>
+          log.warn(`Feed ${f.id} refresh failed: ${formatError(error)}`)
+        )
+      }
     },
 
     eventsBetween(from: Date, to: Date): EventView[] {

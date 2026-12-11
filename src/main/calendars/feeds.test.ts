@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { openDatabase, type OpenResult } from '../db'
 import { memorySecrets } from '../test/memory-secrets'
 import { createFeedStore, type FeedFetcher, type FeedStore } from './feeds'
@@ -204,4 +204,35 @@ test('removing a feed deletes its events and its credentials', async () => {
     n: 0
   })
   expect(secrets.map.has(`ics-feed-auth:${id}`)).toBe(false)
+})
+
+test('a feed removed while its refresh is in flight leaves nothing behind, and the others still refresh', async () => {
+  let release!: () => void
+  const calls: string[] = []
+  const fetch: FeedFetcher = async (url) => {
+    calls.push(url.host)
+    if (calls.length === 3) await new Promise<void>((r) => (release = r))
+    return { status: 'ok', text: BIO }
+  }
+  const s = store(fetch)
+  const a = await s.add({ name: 'A', url: 'https://a.example.de/k.ics' })
+  await s.add({ name: 'B', url: 'https://b.example.de/k.ics' })
+  clock = new Date('2027-12-06T10:30:00Z')
+  const due = s.refreshDue()
+  await vi.waitFor(() => expect(calls).toHaveLength(3))
+  s.remove(a.ok ? a.feed.id : 0)
+  release()
+  await expect(due).resolves.toBeUndefined()
+  expect(calls).toEqual(['a.example.de', 'b.example.de', 'a.example.de', 'b.example.de'])
+  expect(
+    opened.sqlite
+      .prepare('select count(*) n from calendar_feed_events where feed_id = ?')
+      .get(a.ok ? a.feed.id : 0)
+  ).toEqual({ n: 0 })
+  expect(s.list().map((f) => f.name)).toEqual(['B'])
+})
+
+test('refreshing a feed that no longer exists answers null', async () => {
+  const s = store(fakeFetch([{ status: 'ok', text: BIO }]))
+  await expect(s.refresh(999)).resolves.toBeNull()
 })

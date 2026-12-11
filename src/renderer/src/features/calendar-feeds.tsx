@@ -71,7 +71,8 @@ function FeedItem({
           onClick={async () => {
             setBusy(true)
             try {
-              onChange(await window.api.feeds.refresh(feed.id))
+              const fresh = await window.api.feeds.refresh(feed.id)
+              if (fresh) onChange(fresh)
             } finally {
               setBusy(false)
             }

@@ -24,6 +24,7 @@ export class IcsFormatError extends FeedFetchError {
 export const MAX_FEED_BYTES = 5 * 1024 * 1024
 const MAX_REDIRECTS = 3
 const TIMEOUT_MS = 15_000
+const DEADLINE_MS = 30_000
 
 // Everything a home network, a cloud metadata service or the machine itself answers on.
 const blocked = new BlockList()
@@ -141,14 +142,15 @@ export interface TransportResponse {
 export type Transport = (
   url: URL,
   headers: Record<string, string>,
-  lookup: GuardedLookup
+  lookup: GuardedLookup,
+  signal?: AbortSignal
 ) => Promise<TransportResponse>
 
-const httpsTransport: Transport = (url, headers, lookup) =>
+const httpsTransport: Transport = (url, headers, lookup, signal) =>
   new Promise((resolve, reject) => {
     const req = request(
       url,
-      { method: 'GET', headers, lookup: lookup as never, timeout: TIMEOUT_MS },
+      { method: 'GET', headers, lookup: lookup as never, timeout: TIMEOUT_MS, signal },
       (res) => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: res })
     )
     req.on('timeout', () => req.destroy(new Error('timeout')))
@@ -171,10 +173,44 @@ export async function fetchIcs(
     etag?: string | null
     lastModified?: string | null
   },
-  deps: { transport?: Transport; resolve?: Resolver } = {}
+  deps: { transport?: Transport; resolve?: Resolver; deadlineMs?: number } = {}
 ): Promise<FetchResult> {
   const transport = deps.transport ?? httpsTransport
   const lookup = safeLookup(deps.resolve ?? dnsResolve)
+  // Node skips the socket's lookup for IP literals; a stored (or restored) address is checked here.
+  const start = validateFeedUrl(url.href)
+  const controller = new AbortController()
+  let open: TransportResponse | undefined
+  let timer: NodeJS.Timeout | undefined
+  // The request timeout only covers idle sockets; a server trickling bytes needs an overall limit.
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort()
+      release(open)
+      reject(new FeedFetchError('unreachable', { cause: new Error('deadline') }))
+    }, deps.deadlineMs ?? DEADLINE_MS)
+  })
+  try {
+    return await Promise.race([
+      fetchHops(start, options, transport, lookup, controller.signal, (r) => (open = r)),
+      deadline
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const release = (res: TransportResponse | undefined): void =>
+  (res?.body as { destroy?: () => void } | undefined)?.destroy?.()
+
+async function fetchHops(
+  url: URL,
+  options: Parameters<typeof fetchIcs>[1],
+  transport: Transport,
+  lookup: GuardedLookup,
+  signal: AbortSignal,
+  track: (res: TransportResponse) => void
+): Promise<FetchResult> {
   let current = url
   for (let hop = 0; ; hop++) {
     const headers: Record<string, string> = {
@@ -189,28 +225,38 @@ export async function fetchIcs(
         `Basic ${Buffer.from(`${options.auth.user}:${options.auth.pass}`).toString('base64')}`
     let res: TransportResponse
     try {
-      res = await transport(current, headers, lookup)
+      res = await transport(current, headers, lookup, signal)
     } catch (error) {
       throw error instanceof FeedFetchError
         ? error
         : new FeedFetchError('unreachable', { cause: error })
     }
-    if ([301, 302, 303, 307, 308].includes(res.status)) {
-      const location = header(res.headers, 'location')
-      if (hop >= MAX_REDIRECTS || !location) throw new FeedFetchError('unreachable')
-      current = validateFeedUrl(new URL(location, current).href)
-      continue
-    }
-    if (res.status === 304) return { status: 'not-modified' }
-    if (res.status === 401 || res.status === 403) throw new FeedFetchError('auth')
-    if (res.status !== 200)
+    track(res)
+    if (res.status !== 200) {
+      // Unread bodies would keep the keep-alive socket busy until the server gives up.
+      release(res)
+      if ([301, 302, 303, 307, 308].includes(res.status)) {
+        const location = header(res.headers, 'location')
+        if (hop >= MAX_REDIRECTS || !location) throw new FeedFetchError('unreachable')
+        let next: URL
+        try {
+          next = new URL(location, current)
+        } catch (error) {
+          throw new FeedFetchError('unreachable', { cause: error })
+        }
+        current = validateFeedUrl(next.href)
+        continue
+      }
+      if (res.status === 304) return { status: 'not-modified' }
+      if (res.status === 401 || res.status === 403) throw new FeedFetchError('auth')
       throw new FeedFetchError('unreachable', { cause: new Error(`HTTP ${res.status}`) })
+    }
     const chunks: Buffer[] = []
     let size = 0
     for await (const chunk of res.body) {
       size += chunk.length
       if (size > MAX_FEED_BYTES) {
-        ;(res.body as { destroy?: () => void }).destroy?.()
+        release(res)
         throw new FeedFetchError('too-large')
       }
       chunks.push(chunk)
@@ -343,30 +389,47 @@ export function parseIcs(text: string, from: Date, to: Date): ParsedEvent[] {
         out.push({ uid, title, start: s.toISOString(), end: e.toISOString(), allDay: false })
     }
 
-    for (const component of vevents.filter((v) => !v.hasProperty('recurrence-id'))) {
+    const masters = vevents.filter((v) => !v.hasProperty('recurrence-id'))
+    const masterUids = new Set(masters.map((m) => m.getFirstPropertyValue('uid')))
+    for (const component of masters) {
       const event = new ICAL.Event(component)
-      for (const o of overrides)
-        if (o.getFirstPropertyValue('uid') === event.uid) event.relateException(o)
+      const own = overrides.filter((o) => o.getFirstPropertyValue('uid') === event.uid)
+      for (const o of own) event.relateException(o)
       if (!event.isRecurring()) {
         add(event, event.startDate, event.endDate)
         continue
       }
+      const startZone = component.getFirstProperty('dtstart')?.getParameter('tzid')
+      const visited = new Set<string>()
       const it = event.iterator()
       for (
         let t = it.next(), n = 0;
         t && n < MAX_ITERATIONS && out.length < MAX_EVENTS;
         t = it.next(), n++
       ) {
-        const d = event.getOccurrenceDetails(t)
-        // Occurrences come in start order: past the window, the rest of the series is too.
+        // The series cursor runs in order; a single occurrence moved later must not stop it.
         if (
-          !d.startDate.isDate &&
-          instant(d.startDate, undefined).getTime() - 86_400_000 > to.getTime()
+          t.isDate
+            ? Date.parse(`${day(t)}T00:00:00`) >= to.getTime()
+            : instant(t, typeof startZone === 'string' ? startZone : undefined).getTime() -
+                86_400_000 >
+              to.getTime()
         )
           break
-        if (d.startDate.isDate && Date.parse(`${day(d.startDate)}T00:00:00`) >= to.getTime()) break
+        visited.add(t.toString())
+        const d = event.getOccurrenceDetails(t)
         add(d.item, d.startDate, d.endDate)
       }
+      // Occurrences from beyond the window can be moved into it.
+      for (const o of own) {
+        const moved = new ICAL.Event(o)
+        if (!visited.has(moved.recurrenceId.toString())) add(moved, moved.startDate, moved.endDate)
+      }
+    }
+    // Feeds sometimes export only the moved instance of a series.
+    for (const o of overrides.filter((v) => !masterUids.has(v.getFirstPropertyValue('uid')))) {
+      const moved = new ICAL.Event(o)
+      add(moved, moved.startDate, moved.endDate)
     }
     return out
       .slice(0, MAX_EVENTS)

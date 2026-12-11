@@ -69,7 +69,7 @@ export interface IpcContract {
     result: FeedView
   }
   'feeds:remove': { args: [id: number]; result: void }
-  'feeds:refresh': { args: [id: number]; result: FeedView }
+  'feeds:refresh': { args: [id: number]; result: FeedView | null }
   'briefing:latest': { args: []; result: BriefingView | null }
   'briefing:dismiss': { args: [id: number]; result: void }
   'briefing:runNow': { args: []; result: BriefingView }
@@ -211,7 +211,7 @@ export interface FamilyBrainApi {
     add(input: FeedInput): Promise<FeedResult>
     update(id: number, patch: { name?: string; enabled?: boolean }): Promise<FeedView>
     remove(id: number): Promise<void>
-    refresh(id: number): Promise<FeedView>
+    refresh(id: number): Promise<FeedView | null>
   }
   briefing: {
     latest(): Promise<BriefingView | null>

@@ -245,6 +245,85 @@ describe('fetching', () => {
   })
 })
 
+// A response body with nothing in it.
+const emptyBody = (): AsyncIterable<Buffer> => ({
+  [Symbol.asyncIterator]: () => ({ next: async () => ({ done: true, value: undefined }) })
+})
+
+describe('fetching, hardened', () => {
+  const recording = (): { transport: Transport; calls: string[] } => {
+    const calls: string[] = []
+    return {
+      calls,
+      transport: async (url) => {
+        calls.push(url.href)
+        return { status: 200, headers: {}, body: emptyBody() }
+      }
+    }
+  }
+
+  // Node skips the socket's lookup for IP literals, so a stored address must be checked up front.
+  test.each([
+    'https://127.0.0.1/k.ics',
+    'https://169.254.169.254/latest',
+    'http://a.example.de/k.ics'
+  ])('a stored address is checked again before any request: %s', async (raw) => {
+    const { transport, calls } = recording()
+    const err = await fetchIcs(new URL(raw), {}, { transport }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(FeedFetchError)
+    expect(calls).toEqual([])
+  })
+
+  test('a malformed redirect target is a feed error, not a crash', async () => {
+    const transport: Transport = async () => ({
+      status: 302,
+      headers: { location: 'https://[zz/' },
+      body: emptyBody()
+    })
+    const err = await fetchIcs(
+      validateFeedUrl('https://a.example.de/k.ics'),
+      {},
+      { transport }
+    ).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(FeedFetchError)
+    expect((err as FeedFetchError).reason).toBe('unreachable')
+  })
+
+  test.each([500, 302, 304, 401])('a %i answer releases its connection', async (status) => {
+    let destroyed = 0
+    const body = Object.assign(emptyBody(), { destroy: () => destroyed++ })
+    const transport: Transport = async (url) =>
+      url.pathname === '/next'
+        ? { status: 200, headers: {}, body: emptyBody() }
+        : { status, headers: { location: 'https://a.example.de/next' }, body }
+    await fetchIcs(validateFeedUrl('https://a.example.de/k.ics'), {}, { transport }).catch(
+      () => undefined
+    )
+    expect(destroyed).toBe(1)
+  })
+
+  test('a server that trickles forever hits the overall deadline', async () => {
+    let destroyed = false
+    const body = Object.assign(
+      (async function* () {
+        for (;;) {
+          yield Buffer.from('x')
+          await new Promise((r) => setTimeout(r, 5))
+        }
+      })(),
+      { destroy: () => (destroyed = true) }
+    )
+    const transport: Transport = async () => ({ status: 200, headers: {}, body })
+    const err = await fetchIcs(
+      validateFeedUrl('https://a.example.de/k.ics'),
+      {},
+      { transport, deadlineMs: 60 }
+    ).catch((e: unknown) => e)
+    expect((err as FeedFetchError).reason).toBe('unreachable')
+    expect(destroyed).toBe(true)
+  })
+})
+
 const cal = (body: string, extra = ''): string =>
   `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//DE\r\n${extra}${body}END:VCALENDAR\r\n`
 const VTIMEZONE_BERLIN = [
@@ -338,6 +417,44 @@ describe('parsing', () => {
       ['2027-11-01T18:00:00.000Z', 'Chor'],
       ['2027-11-09T19:00:00.000Z', 'Chor (verlegt)'],
       ['2027-11-15T18:00:00.000Z', 'Chor']
+    ])
+  })
+
+  test('an occurrence moved past the window does not end the series early', () => {
+    const events = parseIcs(
+      cal(
+        'BEGIN:VEVENT\r\nUID:chor\r\nDTSTART:20271101T180000Z\r\nRRULE:FREQ=WEEKLY;COUNT=4\r\nSUMMARY:Chor\r\nEND:VEVENT\r\n' +
+          'BEGIN:VEVENT\r\nUID:chor\r\nRECURRENCE-ID:20271108T180000Z\r\nDTSTART:20271220T190000Z\r\nSUMMARY:Chor (verschoben)\r\nEND:VEVENT\r\n'
+      ),
+      ...range('2027-11-01T00:00:00Z', '2027-12-01T00:00:00Z')
+    )
+    expect(events.map((e) => e.start)).toEqual([
+      '2027-11-01T18:00:00.000Z',
+      '2027-11-15T18:00:00.000Z',
+      '2027-11-22T18:00:00.000Z'
+    ])
+  })
+
+  test('an occurrence moved into the window from outside it shows up', () => {
+    const events = parseIcs(
+      cal(
+        'BEGIN:VEVENT\r\nUID:chor\r\nDTSTART:20271101T180000Z\r\nRRULE:FREQ=WEEKLY;COUNT=10\r\nSUMMARY:Chor\r\nEND:VEVENT\r\n' +
+          'BEGIN:VEVENT\r\nUID:chor\r\nRECURRENCE-ID:20271213T180000Z\r\nDTSTART:20271124T190000Z\r\nSUMMARY:Chor (vorgezogen)\r\nEND:VEVENT\r\n'
+      ),
+      ...range('2027-11-20T00:00:00Z', '2027-12-01T00:00:00Z')
+    )
+    expect(events.map((e) => e.title)).toEqual(['Chor', 'Chor (vorgezogen)', 'Chor'])
+  })
+
+  test('a moved occurrence whose series is not in the feed still shows', () => {
+    const events = parseIcs(
+      cal(
+        'BEGIN:VEVENT\r\nUID:einzeln\r\nRECURRENCE-ID:20271108T180000Z\r\nDTSTART:20271109T190000Z\r\nSUMMARY:Elternabend (verlegt)\r\nEND:VEVENT\r\n'
+      ),
+      ...range('2027-11-01T00:00:00Z', '2027-12-01T00:00:00Z')
+    )
+    expect(events.map((e) => [e.start, e.title])).toEqual([
+      ['2027-11-09T19:00:00.000Z', 'Elternabend (verlegt)']
     ])
   })
 
