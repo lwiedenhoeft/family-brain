@@ -19,3 +19,10 @@ Der Tafel-Modus SHALL in großer, ruhiger Typografie Uhrzeit und Datum, die Term
 #### Scenario: Automatische Aktualisierung
 - **WHEN** der Tafel-Modus länger als eine Minute offen bleibt und sich der Tag oder der Aufgabenstand ändert
 - **THEN** aktualisiert die Ansicht Uhrzeit, Termine und Aufgaben selbstständig ohne manuelles Neuladen
+
+### Requirement: Ruhige Abend-Darstellung gegen Bildschirm-Unruhe
+Im Tafel-Modus SHALL ein ruhiger Umschalter „Abend-Ruhe“ (optional automatisch ab 20 Uhr) in eine gedämpfte, kontrastarme Ansicht wechseln, die nur noch Uhrzeit, den morgigen Überblick und keine roten Warn-Badges zeigt, damit ein Küchenbildschirm abends nicht nach unerledigter Hausarbeit drängt.
+
+#### Scenario: Abend-Ruhe aktivieren
+- **WHEN** im Tafel-Modus „Abend-Ruhe“ aktiv ist
+- **THEN** wechselt die Tafel in eine gedämpfte Darstellung ohne rote Überfällig-Hinweise und zeigt ruhig den Blick auf morgen
