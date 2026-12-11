@@ -25,7 +25,8 @@ export function createFakeFeedFetcher(): FeedFetcher {
       'END:VEVENT',
       'BEGIN:VEVENT',
       'UID:schwimmen',
-      `DTSTART;TZID=Europe/Berlin:${day(2)}T163000`,
+      // Floating (no zone): 16:30 wherever the test machine is; zones are covered by ics.test.ts.
+      `DTSTART:${day(2)}T163000`,
       'RRULE:FREQ=WEEKLY',
       'SUMMARY:Schwimmverein',
       'END:VEVENT',

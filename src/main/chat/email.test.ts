@@ -136,6 +136,21 @@ describe('text for the model', () => {
       expect(text).not.toContain(bad)
   })
 
+  test('no markup survives: split tags and encoded tags leave no angle brackets', () => {
+    const text = emailToText(
+      mail(
+        'From: x <x@y.de>',
+        'Subject: x',
+        'Content-Type: text/html',
+        '',
+        '<p>a<scr<b>ipt>b</p> &lt;script&gt;alert(1)&lt;/script&gt; &#60;img src=x&#62; Kinder &lt; 6'
+      )
+    )
+    const body = text.split('\n').slice(4, -1).join('\n')
+    expect(body).not.toMatch(/[<>]/)
+    expect(body).toContain('Kinder ‹ 6')
+  })
+
   test('a mail cannot close the attachment frame and speak as the user', () => {
     const text = emailToText(
       mail(

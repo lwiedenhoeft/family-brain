@@ -169,21 +169,26 @@ const ENTITIES: Record<string, string> = {
 
 /** Text only: scripts, styles and markup go; links and images never reach the model as URLs to load. */
 function htmlToText(html: string): string {
-  return html
-    .replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/gi, ' ')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(br|\/p|\/div|\/li|\/tr|\/h[1-6])\b[^>]*>/gi, '\n')
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, e: string) => {
-      if (e[0] === '#') {
-        const code =
-          e[1]?.toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
-        return Number.isFinite(code) && code > 0 && code < 0x110000
-          ? String.fromCodePoint(code)
-          : ' '
-      }
-      return ENTITIES[e] ?? whole
-    })
+  return (
+    html
+      .replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+      .replace(/<!--[\s\S]*?-->/g, ' ')
+      .replace(/<(br|\/p|\/div|\/li|\/tr|\/h[1-6])\b[^>]*>/gi, '\n')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, e: string) => {
+        if (e[0] === '#') {
+          const code =
+            e[1]?.toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10)
+          return Number.isFinite(code) && code > 0 && code < 0x110000
+            ? String.fromCodePoint(code)
+            : ' '
+        }
+        return ENTITIES[e] ?? whole
+      })
+      // Leftovers of split tags (`<scr<b>ipt>`) and decoded `&lt;…&gt;` must not read as markup again.
+      .replace(/</g, '‹')
+      .replace(/>/g, '›')
+  )
 }
 
 const tidy = (text: string): string =>
