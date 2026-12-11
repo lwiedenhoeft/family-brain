@@ -107,3 +107,20 @@ test('pasting text still pastes text', async () => {
   await expect(page.getByRole('list', { name: 'Anhänge' })).toHaveCount(0)
   await app.close()
 })
+
+test('an e-mail file can be attached and sent like a document', async () => {
+  const app = await launch(await onboardedProfile(), { testModel: true })
+  const page = await app.firstWindow()
+  await page.getByRole('navigation').getByRole('button', { name: 'Chat' }).click()
+  await page.getByLabel('Datei anhängen').setInputFiles({
+    name: 'Ausflug.eml',
+    mimeType: 'message/rfc822',
+    buffer: Buffer.from('From: Schule <s@schule.de>\r\nSubject: Ausflug\r\n\r\nFreitag Zoo.')
+  })
+  await expect(page.getByRole('list', { name: 'Anhänge' })).toContainText('Ausflug.eml')
+  await page.getByLabel('Nachricht').fill('Was steht drin?')
+  await page.getByRole('button', { name: 'Senden' }).click()
+  await expect(page.locator('[data-role="assistant"]')).toContainText('Test-Antwort')
+  await expect(page.getByText('1 Anhang/Anhänge')).toBeVisible()
+  await app.close()
+})

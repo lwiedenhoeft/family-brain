@@ -28,4 +28,4 @@
 
 - [x] 5.1 Unterabschnitt „Weitere Kalender (.ics-Abos)“ in der Einstellungskarte „Kalender & Mobil“ (`src/renderer/src/features/settings-page.tsx`) sowie `WeekView`-Anpassung (Anzeige auch ohne Google-Konto bei aktiven Feeds).
 - [x] 5.2 `site/datenschutz.html` um den optionalen Datenfluss „Kalender-Abos (.ics)“ erweitern.
-- [ ] 5.3 E2E-Tests (`e2e/`) für `.ics`-Feed-Anzeige in `WeekView`, Drag-and-Drop/`.eml`-Upload und Sammel-Bestätigung; `npm run typecheck`, `npm test`, `npm run test:e2e`.
+- [x] 5.3 E2E-Tests (`e2e/`) für `.ics`-Feed-Anzeige in `WeekView`, Drag-and-Drop/`.eml`-Upload und Sammel-Bestätigung; `npm run typecheck`, `npm test`, `npm run test:e2e`.
