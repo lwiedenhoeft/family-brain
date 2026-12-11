@@ -116,7 +116,7 @@ export function ActionCard({
               ? `Neue Notiz „${action.payload.target}“`
               : `Notiz ${action.payload.target} ändern`}
       </p>
-      {edited === null ? (
+      {!pending || edited === null ? (
         <div className="max-h-64 overflow-auto rounded-lg bg-muted/60 px-3 py-2">
           {isNote ? (
             // Headings one level down, so the note never outranks the page title.

@@ -61,5 +61,7 @@ test('the bar waits while a card is being edited, and "Alle verwerfen" discards 
     'Verworfen',
     'Verworfen'
   ])
+  // The card that was open for editing shows its proposal again, not a stale text field.
+  await expect(page.getByLabel('Vorschlag bearbeiten')).toHaveCount(0)
   await app.close()
 })

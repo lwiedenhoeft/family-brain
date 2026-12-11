@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 const hasFiles = (e: DragEvent): boolean => e.dataTransfer?.types.includes('Files') ?? false
 
@@ -8,6 +8,11 @@ const hasFiles = (e: DragEvent): boolean => e.dataTransfer?.types.includes('File
  */
 export function useFileDrop(enabled: boolean, onFiles: (files: File[]) => void): boolean {
   const [hovering, setHovering] = useState(false)
+  // The callback changes on every render of the caller; the listeners must not follow it.
+  const handler = useRef(onFiles)
+  useEffect(() => {
+    handler.current = onFiles
+  }, [onFiles])
   useEffect(() => {
     // enter/leave fire for every child element crossed; only the outermost pair counts.
     let depth = 0
@@ -32,7 +37,7 @@ export function useFileDrop(enabled: boolean, onFiles: (files: File[]) => void):
       depth = 0
       setHovering(false)
       const files = Array.from(e.dataTransfer?.files ?? [])
-      if (enabled && files.length) onFiles(files)
+      if (enabled && files.length) handler.current(files)
     }
     window.addEventListener('dragenter', enter)
     window.addEventListener('dragover', over)
@@ -43,7 +48,8 @@ export function useFileDrop(enabled: boolean, onFiles: (files: File[]) => void):
       window.removeEventListener('dragover', over)
       window.removeEventListener('dragleave', leave)
       window.removeEventListener('drop', drop)
+      setHovering(false)
     }
-  }, [enabled, onFiles])
+  }, [enabled])
   return hovering
 }

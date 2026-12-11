@@ -124,3 +124,55 @@ test('an e-mail file can be attached and sent like a document', async () => {
   await expect(page.getByText('1 Anhang/Anhänge')).toBeVisible()
   await app.close()
 })
+
+test('typing while a file hovers does not leave the overlay stuck after the drag leaves', async () => {
+  const app = await launch(await onboardedProfile(), { testModel: true })
+  const page = await app.firstWindow()
+  await page.getByRole('navigation').getByRole('button', { name: 'Chat' }).click()
+  await page.evaluate(() => {
+    const dt = new DataTransfer()
+    dt.items.add(new File(['x'], 'a.pdf', { type: 'application/pdf' }))
+    ;(window as unknown as { __dt: DataTransfer }).__dt = dt
+    document
+      .querySelector('main')!
+      .dispatchEvent(
+        new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt })
+      )
+  })
+  await expect(page.getByText('Zum Anhängen loslassen')).toBeVisible()
+  // A re-render of the app while the drag is in progress (e.g. an upload finishing elsewhere).
+  await page.getByLabel('Nachricht').fill('Hallo')
+  await page.evaluate(() => {
+    const dt = (window as unknown as { __dt: DataTransfer }).__dt
+    document
+      .querySelector('main')!
+      .dispatchEvent(
+        new DragEvent('dragleave', { bubbles: true, cancelable: true, dataTransfer: dt })
+      )
+  })
+  await expect(page.getByText('Zum Anhängen loslassen')).toBeHidden()
+  await app.close()
+})
+
+test('leaving the chat while a file hovers hides the overlay', async () => {
+  const app = await launch(await onboardedProfile(), { testModel: true })
+  const page = await app.firstWindow()
+  await expect(page.getByLabel('Was steht an?')).toBeVisible()
+  await page.evaluate(() => {
+    const dt = new DataTransfer()
+    dt.items.add(new File(['x'], 'a.pdf', { type: 'application/pdf' }))
+    document
+      .querySelector('main')!
+      .dispatchEvent(
+        new DragEvent('dragenter', { bubbles: true, cancelable: true, dataTransfer: dt })
+      )
+  })
+  await expect(page.getByText('Zum Anhängen loslassen')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page
+    .getByRole('navigation')
+    .getByRole('button', { name: 'Aufgaben' })
+    .dispatchEvent('click')
+  await expect(page.getByText('Zum Anhängen loslassen')).toBeHidden()
+  await app.close()
+})
