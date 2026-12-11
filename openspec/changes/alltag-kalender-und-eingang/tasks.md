@@ -16,7 +16,7 @@
 
 ## 3. Bündel-Freigabe („Alle N bestätigen“)
 
-- [ ] 3.1 `confirmAll` in `src/main/chat/actions.ts` und IPC-Kanal `actions:confirmAll` implementieren (sequenzielle Ausführung, Teilfehler isoliert je Karte); Unit-Tests für Komplett-Erfolg, vorher verworfene Karte und Teilfehler.
+- [x] 3.1 `confirmAll` in `src/main/chat/actions.ts` und IPC-Kanal `actions:confirmAll` implementieren (sequenzielle Ausführung, Teilfehler isoliert je Karte); Unit-Tests für Komplett-Erfolg, vorher verworfene Karte und Teilfehler.
 - [ ] 3.2 Sammel-Leiste oberhalb mehrerer offener Action-Cards in `src/renderer/src/features/chat.tsx` umsetzen (Typ-Zusammenfassung, `warning`-Badge bei externen/Kalender-Aktionen, „Alle N bestätigen“ und „Alle verwerfen“).
 
 ## 4. Langzeit-Radar im Wochenbriefing (8–45 Tage)

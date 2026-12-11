@@ -24,6 +24,10 @@ export type ActionView = ActionProposal & {
   status: ActionStatus
 }
 
+/** One card's outcome of "Alle bestätigen"; `error` is the main-side message the card maps to German. */
+export type BulkConfirmResult =
+  { id: string; ok: true; action: ActionView } | { id: string; ok: false; error: string }
+
 export interface ChatMessage {
   role: 'user' | 'assistant'
   text: string
@@ -36,8 +40,14 @@ export interface ChatMessage {
 
 export type ChatResult =
   | { ok: true; text: string; actions: ActionView[]; external: boolean }
-  | { ok: false; reason: import('./settings').LlmErrorKind; actions: ActionView[]; external: boolean }
+  | {
+      ok: false
+      reason: import('./settings').LlmErrorKind
+      actions: ActionView[]
+      external: boolean
+    }
 
-export type UploadResult = { ok: true; id: string } | { ok: false; reason: 'too-large' | 'unsupported-type' }
+export type UploadResult =
+  { ok: true; id: string } | { ok: false; reason: 'too-large' | 'unsupported-type' }
 
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024

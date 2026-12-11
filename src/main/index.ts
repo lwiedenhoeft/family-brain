@@ -434,6 +434,9 @@ async function start(): Promise<void> {
   handle('chat:upload', (name, bytes) => uploads.save(name, bytes))
   handle('actions:confirm', (id, edited) => actions.confirm(id, edited))
   handle('actions:discard', (id) => actions.discard(id))
+  handle('actions:confirmAll', (ids) =>
+    actions.confirmAll(z.array(z.string().max(100)).max(50).parse(ids))
+  )
   handle('tasks:list', (includeDone) => tasks.list(includeDone))
   handle('tasks:create', (draft) => tasks.create(draft))
   handle('tasks:update', (id, draft) => tasks.update(id, draft))

@@ -21,7 +21,14 @@ import type {
   FeedView
 } from './calendar'
 import type { MobileSetupResult, MobileStatus, MobileStopResult } from './mobile'
-import type { ActionPayload, ActionView, ChatMessage, ChatResult, UploadResult } from './chat'
+import type {
+  ActionPayload,
+  ActionView,
+  BulkConfirmResult,
+  ChatMessage,
+  ChatResult,
+  UploadResult
+} from './chat'
 
 export type SecretSetResult = { ok: true } | { ok: false; reason: 'encryption-unavailable' }
 
@@ -50,6 +57,7 @@ export interface IpcContract {
   'chat:upload': { args: [name: string, bytes: Uint8Array]; result: UploadResult }
   'actions:confirm': { args: [id: string, edited?: ActionPayload]; result: ActionView }
   'actions:discard': { args: [id: string]; result: ActionView }
+  'actions:confirmAll': { args: [ids: string[]]; result: BulkConfirmResult[] }
   'tasks:list': { args: [includeDone: boolean]; result: Task[] }
   'tasks:create': { args: [draft: TaskDraft]; result: Task }
   'tasks:update': { args: [id: number, draft: TaskDraft]; result: Task }
@@ -118,6 +126,7 @@ export const IPC_CHANNELS = [
   'chat:upload',
   'actions:confirm',
   'actions:discard',
+  'actions:confirmAll',
   'tasks:list',
   'tasks:create',
   'tasks:update',
@@ -187,6 +196,8 @@ export interface FamilyBrainApi {
   actions: {
     confirm(id: string, edited?: ActionPayload): Promise<ActionView>
     discard(id: string): Promise<ActionView>
+    /** Confirms the given cards one after the other; failures stay on their card. */
+    confirmAll(ids: string[]): Promise<BulkConfirmResult[]>
   }
   tasks: {
     list(includeDone: boolean): Promise<Task[]>

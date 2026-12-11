@@ -1,9 +1,10 @@
 import { mkdtempSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { openDatabase, type OpenResult } from '../db'
 import { createVault, type Vault } from '../vault'
+import type { ActionProposal } from '../../shared/chat'
 import { ActionError, createActionRegistry, StaleActionError } from './actions'
 
 let opened: OpenResult
@@ -177,4 +178,81 @@ test('outbound proposals can never be auto-applied', async () => {
       { external: false, auto: true }
     )
   ).rejects.toThrow(ActionError)
+})
+
+describe('confirmAll', () => {
+  const task = (title: string): ActionProposal => ({
+    kind: 'task.create',
+    payload: { title, due: null, assignee: 'shared', recurrence: null }
+  })
+  const event = {
+    kind: 'calendar.create',
+    payload: { title: 'Ausflug', start: '2027-12-10', allDay: true }
+  } as const
+
+  test('applies every card in order and reports each as applied', async () => {
+    const order: string[] = []
+    const reg = createActionRegistry(vault, {
+      tasks: { create: (d: { title: string }) => order.push(d.title) } as never,
+      createEvent: async (d) => order.push(d.title)
+    })
+    const ids = [
+      (await reg.propose(task('Geld mitgeben'), 'a', { external: true, auto: false })).id,
+      (await reg.propose(task('Regenjacke'), 'b', { external: true, auto: false })).id,
+      (await reg.propose(event, 'c', { external: true, auto: false })).id
+    ]
+    const results = await reg.confirmAll(ids)
+    expect(results.map((r) => [r.id, r.ok && r.action.status])).toEqual(
+      ids.map((id) => [id, 'applied'])
+    )
+    expect(order).toEqual(['Geld mitgeben', 'Regenjacke', 'Ausflug'])
+  })
+
+  test('a card discarded before stays discarded and is not applied', async () => {
+    const created: string[] = []
+    const reg = createActionRegistry(vault, {
+      tasks: { create: (d: { title: string }) => created.push(d.title) } as never
+    })
+    const a = await reg.propose(task('eins'), 'a', { external: false, auto: false })
+    const b = await reg.propose(task('zwei'), 'b', { external: false, auto: false })
+    reg.discard(a.id)
+    const results = await reg.confirmAll([a.id, b.id])
+    expect(results[0]).toMatchObject({ id: a.id, ok: false })
+    expect(reg.get(a.id)?.status).toBe('discarded')
+    expect(results[1]).toMatchObject({ id: b.id, ok: true })
+    expect(created).toEqual(['zwei'])
+  })
+
+  test('one failure does not stop the rest; the failed card stays pending with its reason', async () => {
+    const created: string[] = []
+    const reg = createActionRegistry(vault, {
+      tasks: { create: (d: { title: string }) => created.push(d.title) } as never,
+      createEvent: () => Promise.reject(new Error('Google unreachable'))
+    })
+    const a = await reg.propose(task('vorher'), 'a', { external: true, auto: false })
+    const b = await reg.propose(event, 'b', { external: true, auto: false })
+    const c = await reg.propose(task('nachher'), 'c', { external: true, auto: false })
+    const results = await reg.confirmAll([a.id, b.id, c.id])
+    expect(results.map((r) => r.ok)).toEqual([true, false, true])
+    expect(results[1]).toMatchObject({ ok: false, error: 'Google unreachable' })
+    expect(reg.get(b.id)?.status).toBe('pending')
+    expect(created).toEqual(['vorher', 'nachher'])
+  })
+
+  test('a stale note in the bundle is reported, not overwritten', async () => {
+    const reg = createActionRegistry(vault)
+    const a = await reg.propose(
+      { kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'A' } },
+      'a',
+      { external: false, auto: false }
+    )
+    const b = await reg.propose(
+      { kind: 'vault.write', payload: { target: 'familienkompass.md', content: 'B' } },
+      'b',
+      { external: false, auto: false }
+    )
+    const results = await reg.confirmAll([a.id, b.id])
+    expect(results[1]).toMatchObject({ ok: false, error: expect.stringContaining('changed since') })
+    expect(vault.read('familienkompass.md')).toBe('A')
+  })
 })

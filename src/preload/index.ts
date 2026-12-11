@@ -34,7 +34,8 @@ const api: FamilyBrainApi = {
   },
   actions: {
     confirm: (id, edited) => ipcRenderer.invoke('actions:confirm', id, edited),
-    discard: (id) => ipcRenderer.invoke('actions:discard', id)
+    discard: (id) => ipcRenderer.invoke('actions:discard', id),
+    confirmAll: (ids) => ipcRenderer.invoke('actions:confirmAll', ids)
   },
   tasks: {
     list: (includeDone) => ipcRenderer.invoke('tasks:list', includeDone),
