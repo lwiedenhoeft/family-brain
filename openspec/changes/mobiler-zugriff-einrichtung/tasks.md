@@ -20,7 +20,7 @@
 
 - [x] 3.1 Optionalen Schritt „Auf dem Handy“ zwischen „Google-Kalender“ und „Fehlerberichte“ in `src/renderer/src/features/onboarding.tsx` einbauen (mit „Später“ überspringbar; mobiler Zugriff bleibt aus, wenn übersprungen).
 - [x] 3.2 `src/renderer/src/features/mobile-access.tsx` auf den geführten Assistenten umstellen: bei aktivem Zustand kompakte 3-Punkte-Fortschrittskarte + „Einrichtungs-Hilfe öffnen“ (springt direkt zu Schritt 3 ohne Neu-Anmeldung).
-- [ ] 3.3 Ruhigen, dauerhaft ausblendbaren Hinweis in `src/renderer/src/features/tasks-page.tsx` ergänzen, solange mobiler Zugriff aus ist (`dismissedHint`).
+- [x] 3.3 Ruhigen, dauerhaft ausblendbaren Hinweis in `src/renderer/src/features/tasks-page.tsx` ergänzen, solange mobiler Zugriff aus ist (`dismissedHint`).
 
 ## 4. Dokumentation, Datenschutz & Abschlussprüfung
 

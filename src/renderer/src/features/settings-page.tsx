@@ -11,7 +11,7 @@ import {
   SelectValue
 } from '@renderer/components/ui/select'
 import { Switch } from '@renderer/components/ui/switch'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { DEFAULT_MODELS, type Settings, type ThemeMode, type Tier } from '../../../shared/settings'
 import { SHARED_NAME, validProfileNames } from '../../../shared/mobile'
 import { BackupSection } from './backup-section'
@@ -40,7 +40,7 @@ const GROUPS = [
   { id: 'alltag', title: 'Briefing & Darstellung' },
   { id: 'daten', title: 'Daten & Hilfe' }
 ] as const
-type GroupId = (typeof GROUPS)[number]['id']
+export type GroupId = (typeof GROUPS)[number]['id']
 
 /** One card per topic; the heading names the region, so the jump bar and screen readers find it. */
 function Group({ id, children }: { id: GroupId; children: React.ReactNode }): React.JSX.Element {
@@ -76,11 +76,17 @@ function Part({
 
 export function SettingsPage({
   settings,
-  onChange
+  onChange,
+  focus
 }: {
   settings: Settings
   onChange: (s: Settings) => void
+  /** Card to scroll to when the page opens, e.g. from the hint under „Aufgaben“. */
+  focus?: GroupId
 }): React.JSX.Element {
+  useEffect(() => {
+    if (focus) document.getElementById(`einstellungen-${focus}`)?.scrollIntoView({ block: 'start' })
+  }, [focus])
   const [models, setModels] = useState(settings.models)
   const [saved, setSaved] = useState(false)
   const [names, setNames] = useState(settings.profiles)
