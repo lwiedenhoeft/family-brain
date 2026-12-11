@@ -6,6 +6,7 @@ import { useState } from 'react'
 import Markdown from 'react-markdown'
 import type { ActionView } from '../../../shared/chat'
 import { dayText, recurrenceText } from './task-format'
+import { confirmErrorText } from './action-errors'
 import type { EventDraft } from '../../../shared/calendar'
 
 const eventWhen = (e: EventDraft): string => {
@@ -30,12 +31,22 @@ const STATUS_TEXT: Record<Exclude<ActionView['status'], 'pending'>, string> = {
 
 export function ActionCard({
   action,
-  onChange
+  onChange,
+  bulkError,
+  onEditingChange
 }: {
   action: ActionView
   onChange: (a: ActionView) => void
+  /** Why this card failed in "Alle bestätigen"; it stays open for a look of its own. */
+  bulkError?: string
+  /** The bundle bar waits while a card is open for editing, so an edit is never confirmed unseen. */
+  onEditingChange?: (editing: boolean) => void
 }): React.JSX.Element {
-  const [edited, setEdited] = useState<string | null>(null)
+  const [edited, setEditedState] = useState<string | null>(null)
+  const setEdited = (value: string | null): void => {
+    setEditedState(value)
+    onEditingChange?.(value !== null)
+  }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -46,14 +57,7 @@ export function ActionCard({
       onChange(await run())
       setEdited(null)
     } catch (e) {
-      const text = String(e)
-      setError(
-        text.includes('changed since')
-          ? 'Die Notiz wurde inzwischen geändert. Bitte die KI um einen neuen Vorschlag.'
-          : text.includes('Google authorization expired')
-            ? 'Die Verbindung zu Google muss erneuert werden. Bitte in den Einstellungen neu anmelden.'
-            : 'Das hat nicht geklappt. Bitte erneut versuchen.'
-      )
+      setError(confirmErrorText(String(e)))
     } finally {
       setBusy(false)
     }
@@ -154,7 +158,9 @@ export function ActionCard({
           {STATUS_TEXT[action.status]}
         </Badge>
       )}
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      {(error ?? (pending && bulkError)) && (
+        <p className="text-sm text-destructive">{error ?? bulkError}</p>
+      )}
     </section>
   )
 }

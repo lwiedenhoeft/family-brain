@@ -3,9 +3,16 @@ import { Textarea } from '@renderer/components/ui/textarea'
 import { Paperclip, Send, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
-import { MAX_UPLOAD_BYTES, type ActionView, type ChatMessage } from '../../../shared/chat'
+import {
+  MAX_UPLOAD_BYTES,
+  type ActionView,
+  type BulkConfirmResult,
+  type ChatMessage
+} from '../../../shared/chat'
 import type { LlmErrorKind } from '../../../shared/settings'
 import { ActionCard } from './action-card'
+import { ActionBundle } from './action-bundle'
+import { confirmErrorText } from './action-errors'
 import { LlmErrorNotice } from './llm-error'
 import { MicButton, VoiceHint } from './mic-button'
 import { pastedFiles } from './attachments'
@@ -123,6 +130,28 @@ export function ChatPage({
   } = session
   const [thinking, setThinking] = useState(false)
   const fileInput = useRef<HTMLInputElement>(null)
+  const [editing, setEditing] = useState<ReadonlySet<string>>(new Set())
+  const [bulkErrors, setBulkErrors] = useState<Record<string, string>>({})
+
+  const setCardEditing = (id: string, on: boolean): void =>
+    setEditing((cur) => {
+      if (cur.has(id) === on) return cur
+      const next = new Set(cur)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+
+  function applyBulk(results: BulkConfirmResult[]): void {
+    for (const r of results) if (r.ok) updateAction(r.action)
+    setBulkErrors((cur) => {
+      const next = { ...cur }
+      for (const r of results)
+        if (r.ok) delete next[r.id]
+        else next[r.id] = confirmErrorText(r.error)
+      return next
+    })
+  }
 
   const updateAction = (updated: ActionView): void =>
     setTurns((all) =>
@@ -206,8 +235,27 @@ export function ChatPage({
             {t.role === 'user' && (t.uploads?.length ?? 0) > 0 && (
               <p className="text-xs opacity-75">{t.uploads!.length} Anhang/Anhänge</p>
             )}
+            {(() => {
+              const open = t.actions?.filter((a) => a.status === 'pending') ?? []
+              return (
+                open.length >= 2 && (
+                  <ActionBundle
+                    pending={open}
+                    editing={open.some((a) => editing.has(a.id))}
+                    onResults={applyBulk}
+                    onChange={updateAction}
+                  />
+                )
+              )
+            })()}
             {t.actions?.map((a) => (
-              <ActionCard key={a.id} action={a} onChange={updateAction} />
+              <ActionCard
+                key={a.id}
+                action={a}
+                onChange={updateAction}
+                bulkError={bulkErrors[a.id]}
+                onEditingChange={(on) => setCardEditing(a.id, on)}
+              />
             ))}
           </div>
         ))}
