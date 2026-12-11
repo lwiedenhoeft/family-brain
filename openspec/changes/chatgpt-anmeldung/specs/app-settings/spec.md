@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Einstellungsseite
-Der Bereich „Einstellungen“ SHALL den aktiven KI-Anbieter mit Key-Status, die Möglichkeit zum Wechseln oder Ersetzen des Keys, die beiden Modellnamen und den Schalter für Fehlerberichte zeigen. Beim ChatGPT-Abo SHALL statt des Key-Status das verbundene ChatGPT-Konto mit „Abmelden“ und einem Link zur Nutzungsübersicht in den ChatGPT-Einstellungen erscheinen.
+Der Bereich „Einstellungen“ SHALL den aktiven KI-Anbieter mit Key-Status, die Möglichkeit zum Wechseln oder Ersetzen des Keys, die beiden Modellnamen, das Erscheinungsbild („System“, „Hell“, „Dunkel“) und den Schalter für Fehlerberichte zeigen. Die Bereiche SHALL in klar abgegrenzte Karten-Gruppen gegliedert sein, damit Familien sich ohne langes Suchen zurechtfinden. Beim ChatGPT-Abo SHALL statt des Key-Status das verbundene ChatGPT-Konto mit „Abmelden“ und einem Link zur Nutzungsübersicht in den ChatGPT-Einstellungen erscheinen.
 
 #### Scenario: Key ersetzen
 - **WHEN** der Nutzer einen neuen Key eingibt und erfolgreich testet
@@ -10,6 +10,10 @@ Der Bereich „Einstellungen“ SHALL den aktiven KI-Anbieter mit Key-Status, di
 #### Scenario: Modell zurücksetzen
 - **WHEN** der Nutzer ein Modellfeld leert und speichert
 - **THEN** gilt wieder das Standardmodell
+
+#### Scenario: Erscheinungsbild ändern
+- **WHEN** der Nutzer in den Einstellungen zwischen „System“, „Hell“ und „Dunkel“ wechselt
+- **THEN** übernimmt die Oberfläche das gewählte Farbschema unmittelbar und speichert die Wahl dauerhaft
 
 #### Scenario: ChatGPT-Konto anzeigen
 - **WHEN** das ChatGPT-Abo aktiv ist und der Nutzer die Einstellungen öffnet
