@@ -1,6 +1,6 @@
 import { APICallError } from 'ai'
 import type { LlmErrorKind, Provider } from '../../shared/settings'
-import { log } from '../log'
+import { log, redactSecrets } from '../log'
 import { ChatGptSignedOutError, ChatGptUnavailableError } from './chatgpt-auth'
 
 const NETWORK =
@@ -19,10 +19,14 @@ const PLAN_CODES: Record<string, LlmErrorKind> = {
 
 // The plan route sends its error code in a stream event (HTTP 200, reported by the SDK as 400) or in the body.
 function planErrorOf(error: APICallError): { code?: string; param?: string | null } {
-  const fromData = (error.data as { error?: { code?: string; param?: string | null } } | undefined)?.error
+  const fromData = (error.data as { error?: { code?: string; param?: string | null } } | undefined)
+    ?.error
   if (fromData?.code) return fromData
   try {
-    return (JSON.parse(error.responseBody ?? '') as { error?: { code?: string; param?: string | null } }).error ?? {}
+    return (
+      (JSON.parse(error.responseBody ?? '') as { error?: { code?: string; param?: string | null } })
+        .error ?? {}
+    )
   } catch {
     return {}
   }
@@ -30,7 +34,8 @@ function planErrorOf(error: APICallError): { code?: string; param?: string | nul
 
 function classifyChatGpt(error: APICallError): LlmErrorKind {
   const { code, param } = planErrorOf(error)
-  if (code === 'subscription_sharing_unsupported_capability') return param === 'model' ? 'plan-model' : 'unknown'
+  if (code === 'subscription_sharing_unsupported_capability')
+    return param === 'model' ? 'plan-model' : 'unknown'
   if (code) return PLAN_CODES[code] ?? 'unknown'
   // Before a stream opens the route may answer only `{"detail": …}`: the status is all there is.
   const status = error.statusCode
@@ -78,15 +83,7 @@ export function reportLlmError(error: unknown, provider?: Provider): LlmErrorKin
       ? `${error.statusCode}: ${reasonOf(error)}`
       : textOf(error)
     // Users mail the log via "Log kopieren": one line each, no key-looking query parameters.
-    log.warn(
-      `LLM call failed with ${reason
-        .replace(/\s+/g, ' ')
-        .replace(/([?&]key=)[^&\s"]+/gi, '$1***')
-        // ChatGPT sign-in: access tokens and ID tokens must not end up in a mailed log either.
-        .replace(/(Bearer\s+)[^\s"',]+/gi, '$1***')
-        .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '***')
-        .slice(0, 500)}`
-    )
+    log.warn(`LLM call failed with ${redactSecrets(reason.replace(/\s+/g, ' ')).slice(0, 500)}`)
   }
   return kind
 }
