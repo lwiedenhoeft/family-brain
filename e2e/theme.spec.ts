@@ -12,17 +12,21 @@ test('appearance switches at once and survives a restart', async () => {
   await expect(appearance.getByRole('radio', { name: 'System' })).toBeChecked()
   await appearance.getByRole('radio', { name: 'Dunkel' }).click()
   await expect(html).toHaveClass(/\bdark\b/)
+  // Title bar and native dialogs follow the choice too, not only the web content.
+  await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark')
   await app.close()
 
   app = await launch(profile)
   page = await app.firstWindow()
   await expect(page.locator('html')).toHaveClass(/\bdark\b/)
+  expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('dark')
   await page.getByRole('navigation').getByRole('button', { name: 'Einstellungen' }).click()
   await page
     .getByRole('radiogroup', { name: 'Erscheinungsbild' })
     .getByRole('radio', { name: 'Hell' })
     .click()
   await expect(page.locator('html')).not.toHaveClass(/\bdark\b/)
+  await expect.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('light')
   await app.close()
 })
 

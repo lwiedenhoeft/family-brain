@@ -302,13 +302,15 @@ export function createChat(deps: ChatDeps) {
             if (ende && (ganztaegig ? ende <= beginn : Date.parse(ende) <= Date.parse(beginn)))
               return 'Das Ende muss nach dem Beginn liegen.'
             // Calendar entries leave the machine, so they always need the family's confirmation.
+            // forceAsk, not external: the card must not claim third-party content where there was none.
             return propose(
               {
                 kind: 'calendar.create',
                 payload: { title: titel, start: beginn, end: ende, allDay: ganztaegig }
               },
               zusammenfassung,
-              true
+              false,
+              { forceAsk: true }
             )
           })
       }),

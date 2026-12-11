@@ -80,12 +80,21 @@ export function ActionCard({
         <p className="font-medium">{action.summary}</p>
         {/* Why this card asks even with auto-approve on: the invariant made visible. */}
         {pending && (outbound || action.external) && (
-          <Badge variant="warning">
-            <ShieldAlert />
-            {outbound
-              ? 'Wirkt nach außen – Bestätigung nötig'
-              : 'Aus externem Inhalt – Bestätigung nötig'}
-          </Badge>
+          <div className="flex flex-wrap gap-1.5">
+            {/* Both reasons when both hold: an outbound write from a photo deserves a double look. */}
+            {outbound && (
+              <Badge variant="warning">
+                <ShieldAlert />
+                Wirkt nach außen – Bestätigung nötig
+              </Badge>
+            )}
+            {action.external && (
+              <Badge variant="warning">
+                <ShieldAlert />
+                Aus externem Inhalt – Bestätigung nötig
+              </Badge>
+            )}
+          </div>
         )}
       </div>
       <p className="text-xs text-muted-foreground">

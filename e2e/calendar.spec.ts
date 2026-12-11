@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { join } from 'node:path'
 import { launch, onboardedProfile } from './helpers'
 
 test('connect, choose calendars, propose event and confirm it', async () => {
@@ -28,6 +29,7 @@ test('connect, choose calendars, propose event and confirm it', async () => {
   const card = page.getByRole('region', { name: 'Vorschlag' })
   await expect(card).toContainText('Neuer Termin im Google-Kalender')
   await expect(card).toContainText('Wirkt nach außen – Bestätigung nötig')
+  await expect(card).not.toContainText('Aus externem Inhalt')
 
   await nav.getByRole('button', { name: 'Dashboard' }).click()
   await expect(page.getByText('Keine Termine in den nächsten 7 Tagen.')).toBeVisible()
@@ -43,6 +45,23 @@ test('connect, choose calendars, propose event and confirm it', async () => {
   await page.getByRole('button', { name: 'Verbindung trennen' }).click()
   await expect(page.getByRole('button', { name: 'Mit Google anmelden' })).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Nicht verbunden' })).toBeVisible()
+  await app.close()
+})
+
+test('an event proposed from an upload names both reasons to confirm', async () => {
+  const app = await launch(await onboardedProfile(), { testModel: true, testCalendar: true })
+  const page = await app.firstWindow()
+  const nav = page.getByRole('navigation')
+  await nav.getByRole('button', { name: 'Einstellungen' }).click()
+  await page.getByRole('button', { name: 'Mit Google anmelden' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Verbunden mit' })).toBeVisible()
+  await nav.getByRole('button', { name: 'Chat' }).click()
+  await page.getByLabel('Datei anhängen').setInputFiles(join(__dirname, '../resources/icon.png'))
+  await page.getByLabel('Nachricht').fill('Termin: Elternabend')
+  await page.getByRole('button', { name: 'Senden' }).click()
+  const card = page.getByRole('region', { name: 'Vorschlag' })
+  await expect(card).toContainText('Wirkt nach außen – Bestätigung nötig')
+  await expect(card).toContainText('Aus externem Inhalt – Bestätigung nötig')
   await app.close()
 })
 

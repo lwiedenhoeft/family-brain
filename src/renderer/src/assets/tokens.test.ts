@@ -45,6 +45,15 @@ const PAIRS: [string, string][] = [
   ['destructive-foreground', 'destructive'],
   ['primary', 'background'],
   ['primary', 'card'],
+  // Active nav item and selected note.
+  ['primary', 'accent'],
+  // Alert variant="warning" body text.
+  ['foreground', 'warning-soft'],
+  // Task metadata on member-tinted rows.
+  ...['member-a-soft', 'member-b-soft', 'member-shared-soft'].map((s): [string, string] => [
+    'muted-foreground',
+    s
+  ]),
   ...['destructive', 'warning', 'success'].flatMap((t): [string, string][] => [
     [t, `${t}-soft`],
     [t, 'card'],

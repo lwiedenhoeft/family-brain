@@ -366,8 +366,9 @@ test('calendar proposals always ask, even with auto-approve; confirm writes the 
     calendar: () => calendar
   })
   const r = await send([{ role: 'user', text: 'Trag den Laternenumzug ein' }])
+  // Pending because it leaves the machine; not external, since the family asked for it themselves.
   expect(r.ok && r.actions.map((a) => [a.kind, a.status, a.external])).toEqual([
-    ['calendar.create', 'pending', true]
+    ['calendar.create', 'pending', false]
   ])
   expect(calendar.events).toEqual([])
   await actions.confirm(r.ok ? r.actions[0]!.id : '')
