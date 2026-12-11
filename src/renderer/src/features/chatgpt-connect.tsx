@@ -1,6 +1,6 @@
 import { Button } from '@renderer/components/ui/button'
 import { CheckCircle2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   CHATGPT_USAGE_URL,
   type ChatGptSignInResult,
@@ -21,38 +21,60 @@ const SIGN_IN_TEXT: Partial<Record<SignInFailure, string>> = {
 
 /** Sign-in instead of a key field; the UI only learns connected/not connected and the e-mail. */
 export function ChatGptConnect({
-  onReady
+  onReady,
+  onBusy
 }: {
   onReady: (ready: boolean) => void
+  /** True while a sign-in or sign-out runs; the provider choice is locked meanwhile. */
+  onBusy?: (busy: boolean) => void
 }): React.JSX.Element {
   const [status, setStatus] = useState<ChatGptStatus | null>(null)
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<SignInFailure | null>(null)
   const [revokeFailed, setRevokeFailed] = useState(false)
 
+  // The browser sign-in can take minutes; the page may be gone when it ends.
+  const mounted = useRef(true)
   useEffect(() => {
-    void window.api.chatgpt.status().then(setStatus)
+    mounted.current = true
+    void window.api.chatgpt.status().then((s) => mounted.current && setStatus(s))
+    return () => {
+      mounted.current = false
+    }
   }, [])
 
-  async function signIn(): Promise<void> {
+  const run = async (work: () => Promise<void>): Promise<void> => {
     setBusy(true)
-    setFailure(null)
-    setRevokeFailed(false)
-    const r = await window.api.chatgpt.signIn()
-    setBusy(false)
-    if (!r.ok) return setFailure(r.reason)
-    setStatus({ connected: true, email: r.email })
-    onReady(true)
+    onBusy?.(true)
+    try {
+      await work()
+    } catch {
+      if (mounted.current) setFailure('failed')
+    } finally {
+      if (mounted.current) setBusy(false)
+      onBusy?.(false)
+    }
   }
 
-  async function signOut(): Promise<void> {
-    setBusy(true)
-    const r = await window.api.chatgpt.signOut()
-    setBusy(false)
-    setRevokeFailed(!r.revoked)
-    setStatus({ connected: false })
-    onReady(false)
-  }
+  const signIn = (): Promise<void> =>
+    run(async () => {
+      setFailure(null)
+      setRevokeFailed(false)
+      const r = await window.api.chatgpt.signIn()
+      if (!mounted.current) return
+      if (!r.ok) return setFailure(r.reason)
+      setStatus({ connected: true, email: r.email })
+      onReady(true)
+    })
+
+  const signOut = (): Promise<void> =>
+    run(async () => {
+      const r = await window.api.chatgpt.signOut()
+      if (!mounted.current) return
+      setRevokeFailed(!r.revoked)
+      setStatus({ connected: false })
+      onReady(false)
+    })
 
   if (!status) return <p className="text-sm text-muted-foreground">Wird geladen …</p>
 
@@ -61,7 +83,8 @@ export function ChatGptConnect({
       {status.connected ? (
         <>
           <p className="flex items-center gap-2 text-sm" data-testid="chatgpt-status">
-            <CheckCircle2 className="size-4" /> Mit ChatGPT verbunden ({status.email})
+            <CheckCircle2 className="size-4" /> Mit ChatGPT verbunden
+            {status.email ? ` (${status.email})` : ''}
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <Button variant="outline" onClick={signOut} disabled={busy}>

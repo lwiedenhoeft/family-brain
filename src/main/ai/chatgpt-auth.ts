@@ -67,13 +67,16 @@ export function verifyIdToken(
   expected: { issuer: string; clientId: string; nonce: string; now: number }
 ): IdClaims | undefined {
   try {
-    const [h, p, s] = token.split('.')
+    const parts = token.split('.')
+    if (parts.length !== 3) return undefined
+    const [h, p, s] = parts as [string, string, string]
     if (!h || !p || !s) return undefined
     const header = JSON.parse(Buffer.from(h, 'base64url').toString()) as {
       alg?: string
       kid?: string
     }
-    if (header.alg !== 'RS256') return undefined
+    // Without a kid, find() would match any key that has none either.
+    if (header.alg !== 'RS256' || typeof header.kid !== 'string' || !header.kid) return undefined
     const jwk = jwks.keys.find((k) => (k as { kid?: string }).kid === header.kid)
     if (!jwk) return undefined
     const ok = verify(
@@ -121,6 +124,8 @@ export interface ChatGptAuth {
   accessToken(): Promise<string>
   /** Revokes at OpenAI first, then forgets locally even if OpenAI was unreachable. */
   signOut(): Promise<{ revoked: boolean }>
+  /** Drops a session OpenAI no longer accepts (e.g. disconnected in ChatGPT settings); nothing to revoke. */
+  forget(): void
 }
 
 /** "Sign in with ChatGPT" for open-source desktop apps: dynamic client, PKCE, loopback redirect, no client secret. */
@@ -150,6 +155,8 @@ export function createChatGptAuth({
     })
 
   const save = (s: Session): boolean => secrets.set(SESSION, JSON.stringify(s)).ok
+  // Bumped by sign-in, sign-out and forget: a refresh started before must not write its result over them.
+  let generation = 0
 
   async function revoke(refreshToken: string, clientId: string): Promise<boolean> {
     try {
@@ -222,11 +229,12 @@ export function createChatGptAuth({
           expires_in: number
           scope?: string
         }
-        const jwks = (await (
-          await fetchFn(`${authOrigin}/.well-known/jwks.json`, {
-            signal: AbortSignal.timeout(15_000)
-          })
-        ).json()) as { keys: JsonWebKey[] }
+        const jwksRes = await fetchFn(`${authOrigin}/.well-known/jwks.json`, {
+          redirect: 'error',
+          signal: AbortSignal.timeout(15_000)
+        })
+        if (!jwksRes.ok) throw new Error(`jwks ${jwksRes.status}`)
+        const jwks = (await jwksRes.json()) as { keys: JsonWebKey[] }
         const claims = verifyIdToken(t.id_token, jwks, {
           issuer: authOrigin,
           clientId,
@@ -252,6 +260,7 @@ export function createChatGptAuth({
     })
     if (noPlanScope) return { ok: false, reason: 'no-plan-scope' }
     if (!r.ok) return r
+    generation++
     if (!save(r.value)) {
       await revoke(r.value.refreshToken, r.value.clientId)
       return { ok: false, reason: 'encryption-unavailable' }
@@ -262,6 +271,7 @@ export function createChatGptAuth({
   let refreshing: Promise<string> | undefined
 
   async function refresh(s: Session): Promise<string> {
+    const startedIn = generation
     let res: Response
     try {
       res = await post(tokenUrl, {
@@ -281,18 +291,25 @@ export function createChatGptAuth({
       }
       throw new ChatGptUnavailableError(`refresh ${res.status}`)
     }
-    const t = (await res.json()) as {
-      access_token: string
-      refresh_token?: string
-      expires_in: number
+    let t: { access_token: string; refresh_token?: string; expires_in: number }
+    try {
+      t = (await res.json()) as typeof t
+    } catch {
+      throw new ChatGptUnavailableError('refresh answer unreadable')
     }
+    if (generation !== startedIn) throw new ChatGptSignedOutError('signed out during refresh')
     // Refresh tokens rotate: the old one is spent, so the new one must be stored before anything else.
-    save({
+    const stored = save({
       ...s,
       accessToken: t.access_token,
       refreshToken: t.refresh_token ?? s.refreshToken,
       expiresAt: now() + t.expires_in * 1000
     })
+    if (!stored) {
+      // The stored refresh token is spent; keeping it would only fail later and less clearly.
+      secrets.delete(SESSION)
+      throw new ChatGptSignedOutError('rotated token could not be stored')
+    }
     return t.access_token
   }
 
@@ -304,7 +321,8 @@ export function createChatGptAuth({
       return s ? { connected: true, email: s.email } : { connected: false }
     },
 
-    connected: (): boolean => secrets.has(SESSION),
+    // read(), not has(): an undecryptable session must not count as connected.
+    connected: (): boolean => read<Session>(SESSION) !== undefined,
 
     async accessToken(): Promise<string> {
       const s = read<Session>(SESSION)
@@ -315,11 +333,19 @@ export function createChatGptAuth({
     },
 
     async signOut(): Promise<{ revoked: boolean }> {
+      // A running refresh rotates the token; wait so the newest one is revoked, not the spent one.
+      await refreshing?.catch(() => undefined)
+      generation++
       const s = read<Session>(SESSION)
       if (!s) return { revoked: true }
       const revoked = await revoke(s.refreshToken, s.clientId)
       secrets.delete(SESSION)
       return { revoked }
+    },
+
+    forget(): void {
+      generation++
+      secrets.delete(SESSION)
     }
   }
 }

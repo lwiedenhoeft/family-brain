@@ -128,3 +128,36 @@ test('without a sign-in the plan cannot be activated or used', async () => {
   settings.update({ provider: 'chatgpt' })
   expect(() => llm.getModel('fast')).toThrow('not signed in')
 })
+
+test('any model id gets developer instead of system messages', async () => {
+  const { auth } = await setup()
+  await auth.signIn(browser)
+  const model = createChatGptModel(() => auth.accessToken(), 'my-custom-model', `${fake.origin}/v1`)
+  await completeText({ model, system: 'Regeln', prompt: 'Hallo', maxRetries: 0 })
+  const input = fake.responsesBodies.at(-1)!.input as { role?: string }[]
+  expect(input.some((i) => i.role === 'system')).toBe(false)
+  expect(input.some((i) => i.role === 'developer')).toBe(true)
+})
+
+test('a sign-in OpenAI no longer accepts is dropped locally', async () => {
+  const { llm, auth } = await setup()
+  await llm.chatgptSignIn(browser)
+  fake.behavior.responsesError = 'subscription_sharing_invalid_user'
+  await expect(
+    completeText({ model: llm.getModel('fast'), prompt: 'x', maxRetries: 0 })
+  ).rejects.toBeDefined()
+  expect(auth.status()).toEqual({ connected: false })
+})
+
+test('only one sign-in runs at a time', async () => {
+  const { llm } = await setup()
+  let opened = 0
+  const slowBrowser = async (url: string): Promise<void> => {
+    opened++
+    await new Promise((r) => setTimeout(r, 50))
+    await browser(url)
+  }
+  const [a, b] = await Promise.all([llm.chatgptSignIn(slowBrowser), llm.chatgptSignIn(slowBrowser)])
+  expect(opened).toBe(1)
+  expect(a).toEqual(b)
+})

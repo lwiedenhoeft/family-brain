@@ -77,6 +77,7 @@ export function ProviderForm({ provider, onChange, onOpenSettings }: Props): Rea
   const [hasKey, setHasKey] = useState(false)
   const [apiKey, setApiKey] = useState('')
   const [testing, setTesting] = useState(false)
+  const [signingIn, setSigningIn] = useState(false)
   const [result, setResult] = useState<KeyTestResult | null>(null)
 
   useEffect(() => {
@@ -114,11 +115,11 @@ export function ProviderForm({ provider, onChange, onOpenSettings }: Props): Rea
 
   return (
     <div className="space-y-6">
-      {/* Locked while testing so a late result can never land on another provider. */}
+      {/* Locked while testing or signing in so a late result can never land on another provider. */}
       <RadioGroup
         value={provider}
         onValueChange={(v) => void select(v as Provider)}
-        disabled={testing}
+        disabled={testing || signingIn}
         aria-label="KI-Anbieter"
       >
         {PROVIDERS.map((p) => (
@@ -155,7 +156,11 @@ export function ProviderForm({ provider, onChange, onOpenSettings }: Props): Rea
       </div>
 
       {provider === 'chatgpt' ? (
-        <ChatGptConnect key={provider} onReady={(ready) => onChange('chatgpt', ready)} />
+        <ChatGptConnect
+          key={provider}
+          onReady={(ready) => onChange('chatgpt', ready)}
+          onBusy={setSigningIn}
+        />
       ) : (
         <>
           {hasKey && (

@@ -23,6 +23,8 @@ export interface FakeOpenAi {
   responsesBodies: Record<string, unknown>[]
   refreshCount: number
   revoked: string[]
+  /** Revoked tokens that were still valid, i.e. not already spent by rotation. */
+  revokedLive: string[]
   close(): Promise<void>
 }
 
@@ -56,7 +58,8 @@ export async function startFakeOpenAi(
   const state: Omit<FakeOpenAi, 'close' | 'origin' | 'behavior'> = {
     responsesBodies: [],
     refreshCount: 0,
-    revoked: []
+    revoked: [],
+    revokedLive: []
   }
   let origin = ''
 
@@ -148,6 +151,7 @@ export async function startFakeOpenAi(
     if (req.method === 'POST' && url.pathname === '/api/accounts/oauth/revoke') {
       const p = new URLSearchParams(await readBody(req))
       state.revoked.push(p.get('token') ?? '')
+      if (refreshTokens.has(p.get('token') ?? '')) state.revokedLive.push(p.get('token') ?? '')
       refreshTokens.delete(p.get('token') ?? '')
       return void res.writeHead(200).end()
     }
