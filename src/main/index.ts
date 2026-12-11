@@ -525,7 +525,7 @@ async function start(): Promise<void> {
     const file = r.filePaths[0]
     if (r.canceled || !file) return { ok: false, reason: 'cancelled' }
     try {
-      stageRestore(readFileSync(file), userData)
+      stageRestore(readFileSync(file), userData, { backupFolder: settings.getAll().backupFolder })
     } catch (e) {
       log.warn(`Restore rejected: ${formatError(e)}`)
       return { ok: false, reason: e instanceof InvalidBackupError ? 'invalid' : 'failed' }

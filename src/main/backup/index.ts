@@ -1,7 +1,17 @@
 import type Database from 'better-sqlite3'
 import BetterSqlite from 'better-sqlite3'
 import { strToU8, unzipSync, zipSync, type Zippable } from 'fflate'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
@@ -28,19 +38,18 @@ function addDir(zip: Zippable, root: string, dir: string): void {
 }
 
 /** Builds the backup zip. Secrets are cleared in the copy: they only decrypt on this machine's keyring. */
-export async function createBackup(sqlite: Database.Database, userData: string, appVersion: string): Promise<Uint8Array> {
+export async function createBackup(
+  sqlite: Database.Database,
+  userData: string,
+  appVersion: string
+): Promise<Uint8Array> {
   const tmp = mkdtempSync(join(tmpdir(), 'fb-backup-'))
   try {
     const dbCopy = join(tmp, DB_FILE)
     await sqlite.backup(dbCopy)
     const copy = new BetterSqlite(dbCopy)
     try {
-      copy.prepare('delete from secrets').run()
-      // Mobile access belongs to this machine's Notion login, which the copy does not carry; a restore starts with it off.
-      // Tasks keep their "came from Notion" mark.
-      copy.prepare('delete from notion_links').run()
-      copy.prepare(`delete from settings where key = 'notionDataSource'`).run()
-      copy.prepare(`delete from jobs where name = 'notion-sync'`).run()
+      stripMachineState(copy)
       copy.pragma('journal_mode = DELETE')
       copy.exec('VACUUM')
     } finally {
@@ -49,7 +58,13 @@ export async function createBackup(sqlite: Database.Database, userData: string, 
     }
     const zip: Zippable = {
       [DB_FILE]: readFileSync(dbCopy),
-      'backup.json': strToU8(JSON.stringify({ app: 'family-brain', version: appVersion, createdAt: new Date().toISOString() }))
+      'backup.json': strToU8(
+        JSON.stringify({
+          app: 'family-brain',
+          version: appVersion,
+          createdAt: new Date().toISOString()
+        })
+      )
     }
     for (const dir of DATA_DIRS) addDir(zip, userData, dir)
     return zipSync(zip, { level: 6 })
@@ -58,13 +73,28 @@ export async function createBackup(sqlite: Database.Database, userData: string, 
   }
 }
 
+/**
+ * Removes what belongs to one machine: secrets (they decrypt only on its keyring) and mobile access
+ * (its Notion login is not in the copy, so a restore starts with it off; tasks keep their "came from Notion" mark).
+ */
+function stripMachineState(db: Database.Database): void {
+  db.prepare('delete from secrets').run()
+  db.prepare('delete from notion_links').run()
+  db.prepare(`delete from settings where key in ('notionDataSource', 'backupFolder')`).run()
+  db.prepare(`delete from jobs where name = 'notion-sync'`).run()
+}
+
 /** Zip-slip guard: only known top-level entries, no absolute paths, no `..`, no backslashes. */
 export function isAllowedEntry(name: string): boolean {
   if (name.includes('\\') || name.startsWith('/') || /^[a-zA-Z]:/.test(name)) return false
   const parts = name.split('/')
   if (parts.some((p) => p === '..' || p === '.')) return false
   if (name === DB_FILE || name === 'backup.json') return true
-  return DATA_DIRS.includes(parts[0] as (typeof DATA_DIRS)[number]) && parts.length > 1 && parts.at(-1) !== ''
+  return (
+    DATA_DIRS.includes(parts[0] as (typeof DATA_DIRS)[number]) &&
+    parts.length > 1 &&
+    parts.at(-1) !== ''
+  )
 }
 
 /** A backup must be a healthy Family Brain database, or every later start would fail on it. */
@@ -72,12 +102,21 @@ function assertUsableDb(file: string): void {
   let db: Database.Database | undefined
   try {
     db = new BetterSqlite(file, { readonly: true, fileMustExist: true })
-    if (db.pragma('quick_check', { simple: true }) !== 'ok') throw new InvalidBackupError('Database is damaged')
-    const tables = new Set((db.prepare("select name from sqlite_master where type = 'table'").all() as { name: string }[]).map((t) => t.name))
+    if (db.pragma('quick_check', { simple: true }) !== 'ok')
+      throw new InvalidBackupError('Database is damaged')
+    const tables = new Set(
+      (
+        db.prepare("select name from sqlite_master where type = 'table'").all() as {
+          name: string
+        }[]
+      ).map((t) => t.name)
+    )
     const missing = REQUIRED_TABLES.find((t) => !tables.has(t))
     if (missing) throw new InvalidBackupError(`Database lacks table ${missing}`)
   } catch (error) {
-    throw error instanceof InvalidBackupError ? error : new InvalidBackupError('Database cannot be opened', { cause: error })
+    throw error instanceof InvalidBackupError
+      ? error
+      : new InvalidBackupError('Database cannot be opened', { cause: error })
   } finally {
     db?.close()
   }
@@ -87,7 +126,11 @@ function assertUsableDb(file: string): void {
  * Validates and unpacks into restore-pending; the swap happens on the next start, when the DB is closed.
  * Unpacks into a sibling folder first, so restore-pending only ever holds a complete, checked backup.
  */
-export function stageRestore(zipBytes: Uint8Array, userData: string): void {
+export function stageRestore(
+  zipBytes: Uint8Array,
+  userData: string,
+  keep: { backupFolder: string | null } = { backupFolder: null }
+): void {
   let entries = 0
   let unpacked = 0
   let files: Record<string, Uint8Array>
@@ -98,7 +141,8 @@ export function stageRestore(zipBytes: Uint8Array, userData: string): void {
         if (f.name.endsWith('/')) return false
         if (!isAllowedEntry(f.name)) throw new InvalidBackupError(`Unexpected entry ${f.name}`)
         unpacked += f.originalSize
-        if (++entries > MAX_ENTRIES || unpacked > MAX_UNPACKED_BYTES) throw new InvalidBackupError('Backup is too large')
+        if (++entries > MAX_ENTRIES || unpacked > MAX_UNPACKED_BYTES)
+          throw new InvalidBackupError('Backup is too large')
         return true
       }
     })
@@ -106,17 +150,30 @@ export function stageRestore(zipBytes: Uint8Array, userData: string): void {
     throw error instanceof InvalidBackupError ? error : new InvalidBackupError('Not a zip file')
   }
   const db = files[DB_FILE]
-  if (!db || Buffer.from(db.subarray(0, 16)).toString('latin1') !== SQLITE_HEADER) throw new InvalidBackupError('Missing database')
+  if (!db || Buffer.from(db.subarray(0, 16)).toString('latin1') !== SQLITE_HEADER)
+    throw new InvalidBackupError('Missing database')
 
   const staging = join(userData, `restore-staging-${randomBytes(6).toString('hex')}`)
   try {
     for (const [name, bytes] of Object.entries(files)) {
       const target = join(staging, ...name.split('/'))
-      if (relative(staging, target).split(sep).includes('..')) throw new InvalidBackupError(`Unexpected entry ${name}`)
+      if (relative(staging, target).split(sep).includes('..'))
+        throw new InvalidBackupError(`Unexpected entry ${name}`)
       mkdirSync(dirname(target), { recursive: true })
       writeFileSync(target, bytes)
     }
     assertUsableDb(join(staging, DB_FILE))
+    // The file may be hand-made: strip again, and keep this machine's backup folder instead of the file's.
+    const staged = new BetterSqlite(join(staging, DB_FILE))
+    try {
+      stripMachineState(staged)
+      if (keep.backupFolder)
+        staged
+          .prepare(`insert into settings (key, value) values ('backupFolder', ?)`)
+          .run(JSON.stringify(keep.backupFolder))
+    } finally {
+      staged.close()
+    }
     const pending = join(userData, PENDING)
     rmSync(pending, { recursive: true, force: true })
     renameSync(staging, pending)
@@ -126,7 +183,8 @@ export function stageRestore(zipBytes: Uint8Array, userData: string): void {
   }
 }
 
-const sleep = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+const sleep = (ms: number): void =>
+  void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
 /** Windows briefly locks files held by Explorer, antivirus or the process that just exited. */
 function renameWithRetry(from: string, to: string): void {
@@ -168,7 +226,9 @@ export function applyPendingRestore(userData: string, now = new Date()): string 
   } catch (error) {
     for (const [from, to] of moved.reverse()) renameWithRetry(to, from)
     renameWithRetry(pending, join(userData, `restore-failed-${stamp}`))
-    throw new RestoreFailedError('Restoring the backup failed; the previous state is unchanged', { cause: error })
+    throw new RestoreFailedError('Restoring the backup failed; the previous state is unchanged', {
+      cause: error
+    })
   }
   rmSync(pending, { recursive: true, force: true })
   return saved
@@ -181,8 +241,12 @@ const AUTO_NAME = /^family-brain-auto-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}\.zip$/
 
 /** Writes a dated backup into `folder` and keeps the newest four. */
 export function writeAutoBackup(folder: string, zip: Uint8Array, now = new Date()): string {
-  if (!existsSync(folder) || !statSync(folder).isDirectory()) throw new Error(`Backup folder not reachable: ${folder}`)
-  const file = join(folder, `${AUTO_PREFIX}${now.toISOString().slice(0, 16).replace(/[:T]/g, '-')}.zip`)
+  if (!existsSync(folder) || !statSync(folder).isDirectory())
+    throw new Error(`Backup folder not reachable: ${folder}`)
+  const file = join(
+    folder,
+    `${AUTO_PREFIX}${now.toISOString().slice(0, 16).replace(/[:T]/g, '-')}.zip`
+  )
   // Write-then-rename: a drive unplugged mid-write leaves a .tmp, never a broken zip that pushes out a good one.
   writeFileSync(`${file}.tmp`, zip)
   renameSync(`${file}.tmp`, file)

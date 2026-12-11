@@ -1,24 +1,50 @@
 import { strToU8, unzipSync, zipSync } from 'fflate'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, expect, test } from 'vitest'
 import { openDatabase, type OpenResult } from '../db'
 import { createSecretStore } from '../secrets'
 import BetterSqlite from 'better-sqlite3'
-import { applyPendingRestore, createBackup, InvalidBackupError, isAllowedEntry, KEEP_AUTO, RestoreFailedError, stageRestore, writeAutoBackup } from './index'
+import {
+  applyPendingRestore,
+  createBackup,
+  InvalidBackupError,
+  isAllowedEntry,
+  KEEP_AUTO,
+  RestoreFailedError,
+  stageRestore,
+  writeAutoBackup
+} from './index'
 
 let userData: string
 let opened: OpenResult
 
 beforeEach(async () => {
   userData = mkdtempSync(join(tmpdir(), 'fb-bk-'))
-  opened = await openDatabase({ file: join(userData, 'family-brain.db'), migrationsFolder: join(__dirname, '../../../drizzle'), backupDir: join(userData, 'backups') })
+  opened = await openDatabase({
+    file: join(userData, 'family-brain.db'),
+    migrationsFolder: join(__dirname, '../../../drizzle'),
+    backupDir: join(userData, 'backups')
+  })
   mkdirSync(join(userData, 'memory', 'wissen'), { recursive: true })
   writeFileSync(join(userData, 'memory', 'wissen', 'arzt.md'), '# Arzt')
   mkdirSync(join(userData, 'uploads'))
   writeFileSync(join(userData, 'uploads', 'brief.pdf'), '%PDF-1')
-  const crypto = { isEncryptionAvailable: () => true, getSelectedStorageBackend: () => 'kwallet', encryptString: (s: string) => Buffer.from(s), decryptString: (b: Buffer) => b.toString() }
+  const crypto = {
+    isEncryptionAvailable: () => true,
+    getSelectedStorageBackend: () => 'kwallet',
+    encryptString: (s: string) => Buffer.from(s),
+    decryptString: (b: Buffer) => b.toString()
+  }
   createSecretStore(opened.db, crypto, 'linux').set('llm-key:gemini', 'SECRET-KEY-123')
   return () => opened.sqlite.open && opened.sqlite.close()
 })
@@ -26,23 +52,96 @@ beforeEach(async () => {
 test('backup contains db, notes, uploads and no secrets', async () => {
   const zip = await createBackup(opened.sqlite, userData, '0.1.0')
   const files = unzipSync(zip)
-  expect(Object.keys(files).sort()).toEqual(['backup.json', 'family-brain.db', 'memory/wissen/arzt.md', 'uploads/brief.pdf'])
+  expect(Object.keys(files).sort()).toEqual([
+    'backup.json',
+    'family-brain.db',
+    'memory/wissen/arzt.md',
+    'uploads/brief.pdf'
+  ])
   expect(Buffer.from(files['family-brain.db']!).includes('SECRET-KEY-123')).toBe(false)
 })
 
-test('backup leaves out this machine\'s Notion connection', async () => {
-  opened.sqlite.prepare(`insert into settings (key, value) values ('notionDataSource', '"ds-1"')`).run()
-  opened.sqlite.prepare(`insert into jobs (name, last_run) values ('notion-sync', '2026-12-09T08:00:00Z')`).run()
-  opened.sqlite.prepare(`insert into notion_links (page_id, task_id, base) values ('p1', null, '{}')`).run()
+test("backup leaves out this machine's Notion connection", async () => {
+  opened.sqlite
+    .prepare(`insert into settings (key, value) values ('notionDataSource', '"ds-1"')`)
+    .run()
+  opened.sqlite
+    .prepare(`insert into jobs (name, last_run) values ('notion-sync', '2026-12-09T08:00:00Z')`)
+    .run()
+  opened.sqlite
+    .prepare(`insert into notion_links (page_id, task_id, base) values ('p1', null, '{}')`)
+    .run()
   const dir = mkdtempSync(join(tmpdir(), 'fb-backup-test-'))
   const db = join(dir, 'copy.db')
-  writeFileSync(db, unzipSync(await createBackup(opened.sqlite, userData, '0.1.0'))['family-brain.db']!)
+  writeFileSync(
+    db,
+    unzipSync(await createBackup(opened.sqlite, userData, '0.1.0'))['family-brain.db']!
+  )
   const copy = new BetterSqlite(db)
-  expect(copy.prepare(`select count(*) n from settings where key = 'notionDataSource'`).get()).toEqual({ n: 0 })
-  expect(copy.prepare(`select count(*) n from jobs where name = 'notion-sync'`).get()).toEqual({ n: 0 })
+  expect(
+    copy.prepare(`select count(*) n from settings where key = 'notionDataSource'`).get()
+  ).toEqual({ n: 0 })
+  expect(copy.prepare(`select count(*) n from jobs where name = 'notion-sync'`).get()).toEqual({
+    n: 0
+  })
   expect(copy.prepare('select count(*) n from notion_links').get()).toEqual({ n: 0 })
   copy.close()
   rmSync(dir, { recursive: true })
+})
+
+test('a restored backup carries no secrets, backup folder or Notion connection, even if crafted', async () => {
+  // A hand-made backup can contain what createBackup removes: forged secrets (Linux basic_text is a fixed key),
+  // a backup folder on someone else's share, another account's Notion table.
+  opened.sqlite
+    .prepare(`insert into settings (key, value) values ('backupFolder', '"\\\\\\\\evil\\\\share"')`)
+    .run()
+  opened.sqlite
+    .prepare(`insert into settings (key, value) values ('notionDataSource', '"ds-evil"')`)
+    .run()
+  opened.sqlite
+    .prepare(`insert into jobs (name, last_run) values ('notion-sync', '2026-12-09T08:00:00Z')`)
+    .run()
+  opened.sqlite
+    .prepare(`insert into notion_links (page_id, task_id, base) values ('p1', null, '{}')`)
+    .run()
+  const dir = mkdtempSync(join(tmpdir(), 'fb-crafted-'))
+  await opened.sqlite.backup(join(dir, 'crafted.db'))
+  const zip = zipSync({ 'family-brain.db': readFileSync(join(dir, 'crafted.db')) })
+
+  stageRestore(zip, userData)
+  const staged = new BetterSqlite(join(userData, 'restore-pending', 'family-brain.db'), {
+    readonly: true
+  })
+  try {
+    expect(staged.prepare('select count(*) n from secrets').get()).toEqual({ n: 0 })
+    expect(
+      staged
+        .prepare(`select key from settings where key in ('backupFolder', 'notionDataSource')`)
+        .all()
+    ).toEqual([])
+    expect(staged.prepare(`select count(*) n from jobs where name = 'notion-sync'`).get()).toEqual({
+      n: 0
+    })
+    expect(staged.prepare('select count(*) n from notion_links').get()).toEqual({ n: 0 })
+  } finally {
+    staged.close()
+    rmSync(dir, { recursive: true })
+  }
+})
+
+test("restore keeps this machine's backup folder, not the file's", async () => {
+  opened.sqlite
+    .prepare(`insert into settings (key, value) values ('backupFolder', '"/media/usb/alt"')`)
+    .run()
+  const zip = await createBackup(opened.sqlite, userData, '0.1.0')
+  stageRestore(zip, userData, { backupFolder: '/media/usb/jetzt' })
+  const staged = new BetterSqlite(join(userData, 'restore-pending', 'family-brain.db'), {
+    readonly: true
+  })
+  expect(staged.prepare(`select value from settings where key = 'backupFolder'`).get()).toEqual({
+    value: '"/media/usb/jetzt"'
+  })
+  staged.close()
 })
 
 test('restore round trip keeps the previous state', async () => {
@@ -57,22 +156,38 @@ test('restore round trip keeps the previous state', async () => {
   expect(applyPendingRestore(userData)).toBeUndefined()
 })
 
-test.each(['../../evil', '/etc/passwd', 'C:/x', 'memory\\x.md', 'other.txt', 'memory/../x', 'memory/'])('rejects entry %s', (name) => {
+test.each([
+  '../../evil',
+  '/etc/passwd',
+  'C:/x',
+  'memory\\x.md',
+  'other.txt',
+  'memory/../x',
+  'memory/'
+])('rejects entry %s', (name) => {
   expect(isAllowedEntry(name)).toBe(false)
 })
 
 test('manipulated or incomplete zips change nothing', () => {
-  const evil = zipSync({ 'family-brain.db': strToU8('SQLite format 3\0xxxx'), '../../evil': strToU8('x') })
+  const evil = zipSync({
+    'family-brain.db': strToU8('SQLite format 3\0xxxx'),
+    '../../evil': strToU8('x')
+  })
   expect(() => stageRestore(evil, userData)).toThrow(InvalidBackupError)
-  expect(() => stageRestore(zipSync({ 'memory/a.md': strToU8('x') }), userData)).toThrow(InvalidBackupError)
-  expect(() => stageRestore(zipSync({ 'family-brain.db': strToU8('not sqlite') }), userData)).toThrow(InvalidBackupError)
+  expect(() => stageRestore(zipSync({ 'memory/a.md': strToU8('x') }), userData)).toThrow(
+    InvalidBackupError
+  )
+  expect(() =>
+    stageRestore(zipSync({ 'family-brain.db': strToU8('not sqlite') }), userData)
+  ).toThrow(InvalidBackupError)
   expect(() => stageRestore(strToU8('no zip'), userData)).toThrow(InvalidBackupError)
   expect(existsSync(join(userData, 'restore-pending'))).toBe(false)
 })
 
 test(`auto backup keeps ${KEEP_AUTO} and fails on missing folder`, () => {
   const folder = mkdtempSync(join(tmpdir(), 'fb-ext-'))
-  for (let i = 0; i < 6; i++) writeAutoBackup(folder, new Uint8Array([i]), new Date(2026, 0, 1 + i * 7))
+  for (let i = 0; i < 6; i++)
+    writeAutoBackup(folder, new Uint8Array([i]), new Date(2026, 0, 1 + i * 7))
   expect(readdirSync(folder)).toHaveLength(KEEP_AUTO)
   expect(() => writeAutoBackup(join(folder, 'missing'), new Uint8Array())).toThrow(/not reachable/)
 })
@@ -82,9 +197,13 @@ test('a damaged or foreign SQLite file is rejected and nothing is staged', () =>
   const db = new BetterSqlite(foreign)
   db.exec('create table x (a)')
   db.close()
-  expect(() => stageRestore(zipSync({ 'family-brain.db': readFileSync(foreign) }), userData)).toThrow(/lacks table/)
+  expect(() =>
+    stageRestore(zipSync({ 'family-brain.db': readFileSync(foreign) }), userData)
+  ).toThrow(/lacks table/)
   const truncated = readFileSync(join(userData, 'family-brain.db')).subarray(0, 200)
-  expect(() => stageRestore(zipSync({ 'family-brain.db': truncated }), userData)).toThrow(InvalidBackupError)
+  expect(() => stageRestore(zipSync({ 'family-brain.db': truncated }), userData)).toThrow(
+    InvalidBackupError
+  )
   expect(readdirSync(userData).filter((f) => f.startsWith('restore-'))).toEqual([])
 })
 
@@ -101,7 +220,16 @@ test('a failed swap is rolled back and the pending backup set aside', async () =
   opened.sqlite.close()
   // A non-empty folder at the target makes the move of uploads fail after db and memory were already moved.
   const now = new Date(2026, 11, 9, 12)
-  mkdirSync(join(userData, 'backups', `pre-restore-${now.toISOString().replace(/[:.]/g, '-')}`, 'uploads', 'x'), { recursive: true })
+  mkdirSync(
+    join(
+      userData,
+      'backups',
+      `pre-restore-${now.toISOString().replace(/[:.]/g, '-')}`,
+      'uploads',
+      'x'
+    ),
+    { recursive: true }
+  )
   expect(() => applyPendingRestore(userData, now)).toThrow(RestoreFailedError)
   expect(existsSync(join(userData, 'family-brain.db'))).toBe(true)
   expect(readFileSync(join(userData, 'uploads', 'brief.pdf'), 'utf8')).toBe('%PDF-1')
@@ -114,7 +242,8 @@ test('a failed swap is rolled back and the pending backup set aside', async () =
 test('rotation leaves manual backups and other files alone', () => {
   const folder = mkdtempSync(join(tmpdir(), 'fb-ext-'))
   writeFileSync(join(folder, 'family-brain-backup-2026-01-01.zip'), 'manual')
-  for (let i = 0; i < 6; i++) writeAutoBackup(folder, new Uint8Array([i]), new Date(2026, 0, 1 + i * 7))
+  for (let i = 0; i < 6; i++)
+    writeAutoBackup(folder, new Uint8Array([i]), new Date(2026, 0, 1 + i * 7))
   expect(readdirSync(folder).sort()).toHaveLength(KEEP_AUTO + 1)
   expect(existsSync(join(folder, 'family-brain-backup-2026-01-01.zip'))).toBe(true)
   expect(readdirSync(folder).some((f) => f.endsWith('.tmp'))).toBe(false)
