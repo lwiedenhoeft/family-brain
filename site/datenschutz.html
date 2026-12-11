@@ -23,10 +23,10 @@
   <p>Daten verlassen Ihren Rechner nur auf den unten beschriebenen Wegen. Bei den Abschnitten 3 bis 5 schließen Sie selbst den Vertrag mit dem jeweiligen Anbieter (eigener Schlüssel bzw. eigenes Konto); dort gelten zusätzlich dessen Datenschutzbestimmungen.</p>
 
   <h2>3. KI-Anbieter (Google Gemini, OpenAI, Anthropic oder Ihr ChatGPT-Abo)</h2>
-  <p><strong>Was:</strong> Ihre Chat-Nachrichten und die für eine Antwort nötigen Ausschnitte (z. B. passende Notizen, Aufgaben, Termine der betroffenen Tage), angehängte Fotos und PDFs, beim Wochenbriefing eine Zusammenfassung der Woche. Sprachaufnahmen werden zur Umwandlung in Text an Google Gemini bzw. OpenAI gesendet.</p>
+  <p><strong>Was:</strong> Ihre Chat-Nachrichten und die für eine Antwort nötigen Ausschnitte (z. B. passende Notizen, Aufgaben, Termine der betroffenen Tage aus Google-Kalender und Kalender-Abos), angehängte Fotos und PDFs, beim Wochenbriefing eine Zusammenfassung der Woche und der Termine und Aufgaben der folgenden 45 Tage sowie Ihr Familienkompass. Von angehängten E-Mails (<code>.eml</code>) gehen nur Betreff, Name des Absenders, Datum und der reine Text an den Anbieter; E-Mail-Adressen, Empfänger, Links, Bilder und die Inhalte von Mail-Anhängen bleiben auf Ihrem Rechner. Sprachaufnahmen werden zur Umwandlung in Text an Google Gemini bzw. OpenAI gesendet.</p>
   <p><strong>An wen:</strong> nur an den Anbieter, den Sie in der Einrichtung gewählt haben, mit Ihrem eigenen Schlüssel oder Ihrer ChatGPT-Anmeldung.</p>
   <p><strong>Mit dem ChatGPT-Abo:</strong> Statt eines Schlüssels melden Sie sich im Browser bei OpenAI an und stimmen der Nutzung durch Family Brain zu. Die Anfragen gehen dann an OpenAI und zählen zum Kontingent Ihres Abos; es gelten Ihre ChatGPT-Bedingungen. Family Brain speichert auf Ihrem Rechner verschlüsselt die Anmeldung (Zugangs- und Erneuerungsschlüssel), die E-Mail-Adresse Ihres ChatGPT-Kontos nur zur Anzeige in den Einstellungen sowie eine zufällige Kennung dieser Installation, die OpenAI bei jeder Anmeldung erhält. E-Mail-Adresse und Kontokennungen gehen nie an das KI-Modell. Spracheingabe ist mit dem ChatGPT-Abo nicht verfügbar, Sprachaufnahmen werden dann nicht gesendet. Mit „Abmelden“ widerruft die App die Anmeldung bei OpenAI und löscht sie lokal; zusätzlich können Sie den Zugriff von Family Brain jederzeit in den ChatGPT-Einstellungen unter „Nutzung“ beenden.</p>
-  <p><strong>Wann:</strong> wenn Sie chatten, ein Foto senden, die Spracheingabe nutzen oder ein Briefing erstellt wird.</p>
+  <p><strong>Wann:</strong> wenn Sie chatten, ein Foto oder eine E-Mail anhängen und senden, die Spracheingabe nutzen oder ein Briefing erstellt wird.</p>
   <p><strong>Hinweis:</strong> Bei kostenlosen Kontingenten mancher Anbieter (z. B. der Gemini API ohne aktivierte Abrechnung) darf der Anbieter Eingaben zur Verbesserung seiner Dienste verwenden. Prüfen Sie die Bedingungen Ihres Anbieters.</p>
   <p><strong>Abschaltbar:</strong> Die KI ist Kern der App; ohne Schlüssel oder ChatGPT-Anmeldung funktionieren nur Kalender, Aufgaben und Notizen ohne KI-Funktionen.</p>
 
@@ -44,16 +44,21 @@
   <p><strong>Wofür:</strong> damit Sie unterwegs in Claude oder ChatGPT über deren eigenen Notion-Connector Aufgaben sehen, anlegen und abhaken können. Was diese Apps dabei verarbeiten, regeln deren Datenschutzbestimmungen.</p>
   <p><strong>Abschaltbar:</strong> Einstellungen → „Mobilen Zugriff beenden“; auf Wunsch löscht die App dabei die Kopie in Notion.</p>
 
-  <h2>6. Absturzberichte (nur mit Zustimmung)</h2>
+  <h2>6. Kalender-Abos (.ics, nur wenn Sie eins einrichten)</h2>
+  <p><strong>Was:</strong> Wenn Sie in den Einstellungen einen Kalender abonnieren (z. B. Müllabfuhr, Schule, Verein; standardmäßig keiner), ruft die App die von Ihnen eingetragene <code>https://</code>-Adresse etwa stündlich direkt beim jeweiligen Anbieter ab. Der Anbieter erhält dabei technisch Ihre IP-Adresse und die Adresse des Kalenders, bei geschützten Kalendern zusätzlich die Zugangsdaten, die Sie eingetragen haben. Es werden keine Inhalte aus Family Brain gesendet.</p>
+  <p><strong>Wo:</strong> Die Termine der nächsten 60 Tage werden auf Ihrem Rechner zwischengespeichert, Zugangsdaten verschlüsselt im Schlüsselbund. Wie Google-Termine gehen sie nur als Ausschnitt an den KI-Anbieter (Abschnitt 3).</p>
+  <p><strong>Abschaltbar:</strong> Einstellungen → „Weitere Kalender (.ics-Abos)“: ausblenden beendet die Abrufe, entfernen löscht Abo, Termine und Zugangsdaten.</p>
+
+  <h2>7. Absturzberichte (nur mit Zustimmung)</h2>
   <p>Nur wenn Sie in der Einrichtung oder den Einstellungen zustimmen, sendet die App bei einem Absturz einen Bericht an unseren Dienst Sentry (Functional Software Inc., Rechenzentrum in der EU). Er enthält Fehlertyp, technische Fehlerstelle, App-Version, Betriebssystem und den Namen des KI-Anbieters. Dateipfade werden um Ihren Benutzernamen gekürzt; Fehlermeldungstexte und Inhalte aus Chat, Notizen und Kalender werden vor dem Senden entfernt. Rechtsgrundlage ist Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO), die Sie jederzeit in den Einstellungen widerrufen können. Berichte werden gelöscht, sobald sie zur Fehlerbehebung nicht mehr gebraucht werden, spätestens mit Ablauf der Aufbewahrungsfrist von Sentry.</p>
 
-  <h2>7. Update-Prüfung</h2>
+  <h2>8. Update-Prüfung</h2>
   <p>Die App fragt regelmäßig bei GitHub (GitHub Inc., USA) nach, ob es eine neue Version gibt, und lädt Updates von dort. Dabei erhält GitHub technisch Ihre IP-Adresse; es werden keine Inhalte übertragen. Rechtsgrundlage ist unser berechtigtes Interesse an einer sicheren, aktuellen App (Art. 6 Abs. 1 lit. f DSGVO).</p>
 
-  <h2>8. Diese Website</h2>
+  <h2>9. Diese Website</h2>
   <p>Diese Website wird von GitHub Pages (GitHub Inc., USA) bereitgestellt. GitHub verarbeitet beim Aufruf technisch notwendige Daten wie Ihre IP-Adresse in Server-Protokollen (<a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement">Datenschutzerklärung von GitHub</a>). Die Website setzt keine Cookies, nutzt keine Analyse-Werkzeuge und lädt keine Inhalte von anderen Anbietern. Rechtsgrundlage ist Art. 6 Abs. 1 lit. f DSGVO.</p>
 
-  <h2>9. Ihre Rechte</h2>
+  <h2>10. Ihre Rechte</h2>
   <p>Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch sowie auf Widerruf erteilter Einwilligungen (Art. 15–21 DSGVO, Art. 7 Abs. 3 DSGVO). Wenden Sie sich dazu an die oben genannte E-Mail-Adresse. Da Ihre App-Daten nur auf Ihrem Rechner liegen, können Sie diese jederzeit selbst einsehen und löschen. Sie können sich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren.</p>
 </main>
 <footer>
