@@ -84,6 +84,21 @@ function AppChoice({
       role="radiogroup"
       aria-label="Handy-App"
       className={cn('grid gap-2', compact ? 'grid-cols-3' : 'sm:grid-cols-3')}
+      onKeyDown={(e) => {
+        // Arrow keys move the choice, as in a native radio group.
+        const step =
+          e.key === 'ArrowRight' || e.key === 'ArrowDown'
+            ? 1
+            : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+              ? -1
+              : 0
+        if (!step) return
+        e.preventDefault()
+        const apps = Object.keys(APPS) as PhoneApp[]
+        const next = apps[(apps.indexOf(value) + step + apps.length) % apps.length]!
+        onChange(next)
+        e.currentTarget.querySelector<HTMLElement>(`[data-app="${next}"]`)?.focus()
+      }}
     >
       {(Object.keys(APPS) as PhoneApp[]).map((app) => (
         <button
@@ -91,6 +106,8 @@ function AppChoice({
           type="button"
           role="radio"
           aria-checked={value === app}
+          tabIndex={value === app ? 0 : -1}
+          data-app={app}
           aria-label={APPS[app].name}
           aria-describedby={compact ? undefined : `phone-app-${app}`}
           onClick={() => onChange(app)}

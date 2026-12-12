@@ -180,6 +180,14 @@ test('the guide: app choice, signup link, phone steps with a local QR code, inst
   const apps = page.getByRole('radiogroup', { name: 'Handy-App' })
   await expect(apps.getByRole('radio', { name: 'Claude' })).toHaveAttribute('aria-checked', 'true')
   await expect(apps).toContainText('Empfohlen')
+  // Keyboard: arrows move the choice like a native radio group.
+  await apps.getByRole('radio', { name: 'Claude' }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(apps.getByRole('radio', { name: 'ChatGPT (OpenAI)' })).toBeFocused()
+  await expect(apps.getByRole('radio', { name: 'ChatGPT (OpenAI)' })).toHaveAttribute(
+    'aria-checked',
+    'true'
+  )
   await apps.getByRole('radio', { name: 'Gemini (Google)' }).click()
   await expect(apps).toContainText('keinen eingebauten Notion-Connector')
   await page.getByLabel('Ich habe das gelesen und bin einverstanden').click()
