@@ -101,6 +101,11 @@ test('the phone step is optional: skipping keeps mobile access off, going throug
     await expect(heading).toHaveText('Fehlerberichte')
     await page.getByRole('button', { name: 'Zurück', exact: true }).click()
     await expect(heading).toHaveText('Auf dem Handy')
+    // Back on the phone step after connecting: the database is still known.
+    if (through)
+      await expect(
+        page.getByRole('button', { name: 'Datenbank in Notion zum Teilen öffnen' })
+      ).toBeEnabled()
     await page
       .getByRole('button', { name: through ? 'Weiter' : 'Später' })
       .last()

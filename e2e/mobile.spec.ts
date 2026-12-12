@@ -322,3 +322,99 @@ test('no hint under "Aufgaben" once mobile access is on', async () => {
   await expect(page.getByRole('region', { name: 'Auf dem Handy nutzen' })).toHaveCount(0)
   await app.close()
 })
+
+test('leaving the settings mid-guide keeps what was ticked; ending mobile access clears the checklist', async () => {
+  const app = await launch(await onboardedProfile(), { testNotion: true })
+  const page = await app.firstWindow()
+  const nav = page.getByRole('navigation')
+  await nav.getByRole('button', { name: 'Einstellungen' }).click()
+  await page.getByLabel('Ich habe das gelesen und bin einverstanden').click()
+  await page
+    .getByRole('region', { name: 'App wählen' })
+    .getByRole('button', { name: 'Weiter' })
+    .click()
+  await page.getByRole('button', { name: 'Mit Notion verbinden' }).click()
+  const phoneStep = page.getByRole('region', { name: 'Handy verbinden' })
+  await phoneStep.getByLabel('Mit dem zweiten Elternteil geteilt').click()
+  // Away without finishing the guide, then back: the app-wide settings must already know.
+  await nav.getByRole('button', { name: 'Aufgaben' }).click()
+  await nav.getByRole('button', { name: 'Einstellungen' }).click()
+  const checklist = page.getByRole('list', { name: 'Einrichtung', exact: true })
+  await expect(checklist).toContainText('Zweites Elternteil geteilt: erledigt')
+  await page.getByRole('button', { name: 'Einrichtungs-Hilfe öffnen' }).click()
+  await expect(
+    phoneStep.getByRole('button', { name: 'Datenbank in Notion zum Teilen öffnen' })
+  ).toBeEnabled()
+  await phoneStep.getByRole('button', { name: 'Weiter' }).click()
+  await page.getByRole('button', { name: 'Später testen' }).click()
+
+  await page.getByRole('button', { name: 'Mobilen Zugriff beenden' }).click()
+  await page.getByRole('button', { name: 'Beenden', exact: true }).click()
+  await expect(page.getByRole('region', { name: 'App wählen' })).toBeVisible()
+  // A new Notion database starts with an empty checklist.
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (
+          window as unknown as {
+            api: { settings: { get: () => Promise<{ mobileGuide: unknown }> } }
+          }
+        ).api.settings
+          .get()
+          .then((s) => s.mobileGuide)
+      )
+    )
+    .toMatchObject({ tested: false, partnerShared: false })
+  await app.close()
+})
+
+test('the phone check names a sync problem instead of claiming nothing arrived', async () => {
+  const app = await launch(await onboardedProfile(), { testNotion: true })
+  const page = await app.firstWindow()
+  await page.getByRole('navigation').getByRole('button', { name: 'Einstellungen' }).click()
+  await page.getByLabel('Ich habe das gelesen und bin einverstanden').click()
+  await page
+    .getByRole('region', { name: 'App wählen' })
+    .getByRole('button', { name: 'Weiter' })
+    .click()
+  await page.getByRole('button', { name: 'Mit Notion verbinden' }).click()
+  await page
+    .getByRole('region', { name: 'Handy verbinden' })
+    .getByRole('button', { name: 'Weiter' })
+    .click()
+  await phone(app, (n) => n.breakSchema())
+  const check = page.getByRole('region', { name: 'Kurz prüfen' })
+  await check.getByRole('button', { name: 'Jetzt prüfen' }).click()
+  await expect(check.getByRole('alert')).toContainText('Spalten verändert')
+  await expect(check).not.toContainText('Noch keine neue Aufgabe')
+  await app.close()
+})
+
+test('coming back while the Notion login is still open shows the wait instead of a second login', async () => {
+  const app = await launch(await onboardedProfile(), { testNotion: true })
+  const page = await app.firstWindow()
+  const nav = page.getByRole('navigation')
+  await app.evaluate(() => {
+    const g = globalThis as { __notionLoginGate?: Promise<void>; __openLogin?: () => void }
+    g.__notionLoginGate = new Promise((resolve) => (g.__openLogin = resolve))
+  })
+  await nav.getByRole('button', { name: 'Einstellungen' }).click()
+  await page.getByLabel('Ich habe das gelesen und bin einverstanden').click()
+  await page
+    .getByRole('region', { name: 'App wählen' })
+    .getByRole('button', { name: 'Weiter' })
+    .click()
+  await page.getByRole('button', { name: 'Mit Notion verbinden' }).click()
+  await expect(page.getByRole('button', { name: 'Warte auf Browser …' })).toBeDisabled()
+
+  await nav.getByRole('button', { name: 'Aufgaben' }).click()
+  await nav.getByRole('button', { name: 'Einstellungen' }).click()
+  await expect(page.getByRole('region', { name: 'Notion verbinden' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Warte auf Browser …' })).toBeDisabled()
+
+  await app.evaluate(() => (globalThis as { __openLogin?: () => void }).__openLogin?.())
+  // The login finishes in the background; the next look at the app shows mobile access on.
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(page.getByRole('status').filter({ hasText: 'Mobiler Zugriff ist an' })).toBeVisible()
+  await app.close()
+})

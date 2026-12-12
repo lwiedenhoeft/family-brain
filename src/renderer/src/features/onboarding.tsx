@@ -18,6 +18,8 @@ export function Onboarding({ settings, onDone }: { settings: Settings; onDone: (
   const [provider, setProvider] = useState<Provider>(settings.provider)
   const [keyReady, setKeyReady] = useState(false)
   const [crashReports, setCrashReports] = useState(settings.crashReports)
+  // The phone guide saves as it goes; coming back to its step must show those values.
+  const [phoneSettings, setPhoneSettings] = useState(settings)
   // Mobile access stays off unless the family goes through Notion here; until then the step offers only „Später“.
   const [phoneConnected, setPhoneConnected] = useState(false)
 
@@ -85,7 +87,12 @@ export function Onboarding({ settings, onDone }: { settings: Settings; onDone: (
               Aufgaben unterwegs in Claude, ChatGPT oder Gemini sehen – auch wenn dieser Rechner aus ist. Das ist freiwillig und
               geht auch später in den Einstellungen.
             </p>
-            <MobileSetupWizard settings={settings} start={phoneConnected ? 3 : 1} onConnected={() => setPhoneConnected(true)} />
+            <MobileSetupWizard
+              settings={phoneSettings}
+              start={phoneConnected ? 3 : 1}
+              onSettings={setPhoneSettings}
+              onConnected={() => setPhoneConnected(true)}
+            />
           </>
         )}
         {step === 4 && (

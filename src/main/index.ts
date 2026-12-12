@@ -374,7 +374,11 @@ async function start(): Promise<void> {
   mobile = createMobileAccess({
     auth: useTestNotion
       ? {
-          login: async () => testSecrets.set('notion:oauth', '{}'),
+          login: async () => {
+            // E2E can hold the fake browser login open by setting this promise.
+            await (globalThis as { __notionLoginGate?: Promise<void> }).__notionLoginGate
+            return testSecrets.set('notion:oauth', '{}')
+          },
           logout: async () => testSecrets.delete('notion:oauth'),
           connected: () => testSecrets.has('notion:oauth')
         }
@@ -383,7 +387,13 @@ async function start(): Promise<void> {
     sync: notionSync,
     lastSync: lastNotionSync,
     reset: async () => {
-      settings.update({ notionDataSource: null, notionDatabaseUrl: null })
+      // A new Notion database starts with an empty checklist; the app choice and a closed hint stay.
+      const guide = settings.getAll().mobileGuide
+      settings.update({
+        notionDataSource: null,
+        notionDatabaseUrl: null,
+        mobileGuide: { ...guide, tested: false, partnerShared: false }
+      })
       await notionMcp.close()
     },
     log: (m) => log.warn(m)

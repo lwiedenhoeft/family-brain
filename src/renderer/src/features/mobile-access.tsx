@@ -121,6 +121,8 @@ export function MobileAccessSection({
       <MobileSetupWizard
         settings={settings}
         start={status.state === 'off' ? 1 : 3}
+        loginPending={status.state === 'off' && status.settingUp && !busy}
+        onSettings={onSettings}
         onConnected={() => {
           setGuideOpen(true)
           void refresh()
@@ -280,6 +282,8 @@ export function MobileAccessSection({
               onClick={() =>
                 void run(async () => {
                   const r = await window.api.mobile.stop(removeCopy)
+                  // Main reset the checklist and the database address; the page must show that.
+                  onSettings(await window.api.settings.get())
                   if (!mounted.current) return
                   setStopping(false)
                   if (removeCopy && !r.copyRemoved)

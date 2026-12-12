@@ -6,7 +6,7 @@ import { QrCode } from '@renderer/components/qr-code'
 import { cn } from '@renderer/lib/utils'
 import { Check } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { buildMobilePrompt, MOBILE_CONSENT } from '../../../shared/mobile'
+import { buildMobilePrompt, MOBILE_CONSENT, type MobileProblem } from '../../../shared/mobile'
 import type { MobileGuide, PhoneApp, Settings } from '../../../shared/settings'
 
 const SETUP_ERROR: Record<string, string> = {
@@ -65,6 +65,15 @@ const PHONE_STEPS: Record<PhoneApp, string[]> = {
 const CONNECTOR_URL: Record<'claude' | 'chatgpt', string> = {
   claude: 'https://claude.ai/settings/connectors',
   chatgpt: 'https://chatgpt.com/#settings/Connectors'
+}
+
+// The phone check reports why the sync failed instead of claiming nothing arrived.
+const CHECK_PROBLEM: Record<MobileProblem, string> = {
+  reauth: 'Die Verbindung zu Notion muss erneuert werden. Das geht in den Einstellungen.',
+  schema: 'In Notion wurden Spalten verändert; der Abgleich ist angehalten.',
+  format: 'Notion antwortet anders als erwartet; der Abgleich ist angehalten.',
+  'too-many': 'In Notion stehen mehr als 100 Einträge; der Abgleich ist angehalten.',
+  unavailable: 'Notion ist gerade nicht erreichbar. Bitte gleich noch einmal prüfen.'
 }
 
 export type WizardStep = 1 | 2 | 3 | 4
@@ -138,17 +147,23 @@ function AppChoice({
 export function MobileSetupWizard({
   settings,
   start = 1,
+  loginPending = false,
+  onSettings,
   onConnected,
   onDone
 }: {
   settings: Settings
   start?: WizardStep
+  /** A Notion login started earlier (e.g. before the settings were left) is still open in the browser. */
+  loginPending?: boolean
+  /** Every saved change goes up, so the app-wide settings never lag behind the guide. */
+  onSettings?: (s: Settings) => void
   /** Mobile access was just turned on (step 2). */
   onConnected?: () => void
   /** "Fertig" in the last step; the onboarding has its own buttons and leaves this out. */
   onDone?: () => void
 }): React.JSX.Element {
-  const [step, setStep] = useState<WizardStep>(start)
+  const [step, setStep] = useState<WizardStep>(loginPending ? 2 : start)
   const [guide, setGuide] = useState<MobileGuide>(settings.mobileGuide)
   const [agreed, setAgreed] = useState(false)
   const [connecting, setConnecting] = useState(false)
@@ -159,6 +174,7 @@ export function MobileSetupWizard({
   const [arrived, setArrived] = useState<{ id: number; title: string } | null>(null)
   const [missed, setMissed] = useState(false)
   const [testDeleted, setTestDeleted] = useState(false)
+  const [checkError, setCheckError] = useState<string | null>(null)
   const known = useRef<Set<number> | null>(null)
   const mounted = useRef(true)
   useEffect(() => {
@@ -171,13 +187,17 @@ export function MobileSetupWizard({
   const saveGuide = (patch: Partial<MobileGuide>): void => {
     const next = { ...guide, ...patch }
     setGuide(next)
-    void window.api.settings.update({ mobileGuide: next })
+    void window.api.settings.update({ mobileGuide: next }).then((s) => onSettings?.(s))
   }
 
-  // The phone check counts only tasks that arrive after this step was opened.
+  // The phone check counts only tasks that arrive after this step was opened; it waits for that list.
+  const [knownReady, setKnownReady] = useState(false)
   useEffect(() => {
     if (step !== 4 || known.current) return
-    void window.api.tasks.list(true).then((all) => (known.current = new Set(all.map((t) => t.id))))
+    void window.api.tasks.list(true).then((all) => {
+      known.current = new Set(all.map((t) => t.id))
+      if (mounted.current) setKnownReady(true)
+    })
   }, [step])
 
   async function connect(): Promise<void> {
@@ -187,7 +207,9 @@ export function MobileSetupWizard({
       const r = await window.api.mobile.setup()
       if (!mounted.current) return
       if (!r.ok) return setError(SETUP_ERROR[r.reason] ?? SETUP_ERROR['failed']!)
-      setDatabaseUrl((await window.api.settings.get()).notionDatabaseUrl)
+      const fresh = await window.api.settings.get()
+      setDatabaseUrl(fresh.notionDatabaseUrl)
+      onSettings?.(fresh)
       onConnected?.()
       setStep(3)
     } catch {
@@ -198,22 +220,33 @@ export function MobileSetupWizard({
   }
 
   async function check(): Promise<void> {
+    const before = known.current
+    if (!before) return
     setChecking(true)
     setMissed(false)
+    setCheckError(null)
     try {
-      await window.api.mobile.syncNow()
+      const status = await window.api.mobile.syncNow()
+      if (status.state === 'on' && status.problem) {
+        if (mounted.current) setCheckError(CHECK_PROBLEM[status.problem])
+        return
+      }
       const all = await window.api.tasks.list(true)
-      const fresh = all.find((t) => t.external && !known.current?.has(t.id))
+      const fresh = all.find((t) => t.external && !before.has(t.id))
       if (!mounted.current) return
       if (fresh) {
         setArrived({ id: fresh.id, title: fresh.title })
         saveGuide({ tested: true })
       } else setMissed(true)
+    } catch {
+      if (mounted.current) setCheckError(CHECK_PROBLEM.unavailable)
     } finally {
       if (mounted.current) setChecking(false)
     }
   }
 
+  // Also true for a login this guide did not start itself; the old one finishes in the browser.
+  const busy = connecting || loginPending
   const app = guide.app
   // Connected installations without a learned address yet still get the connector code.
   const qr =
@@ -277,8 +310,8 @@ export function MobileSetupWizard({
             Anmeldung öffnet sich im Browser.
           </p>
           <div className="flex flex-wrap items-center gap-3">
-            <Button disabled={!agreed || connecting} onClick={() => void connect()}>
-              {connecting ? 'Warte auf Browser …' : 'Mit Notion verbinden'}
+            <Button disabled={!agreed || busy} onClick={() => void connect()}>
+              {busy ? 'Warte auf Browser …' : 'Mit Notion verbinden'}
             </Button>
             <Button
               variant="link"
@@ -288,7 +321,7 @@ export function MobileSetupWizard({
               Noch kein Notion-Konto? Kostenlos anlegen
             </Button>
           </div>
-          {connecting && (
+          {busy && (
             <p className="text-muted-foreground">
               Im Browser bei Notion anmelden und „Family Brain“ freigeben …
             </p>
@@ -298,7 +331,7 @@ export function MobileSetupWizard({
               {error}
             </p>
           )}
-          <Button variant="ghost" size="sm" disabled={connecting} onClick={() => setStep(1)}>
+          <Button variant="ghost" size="sm" disabled={busy} onClick={() => setStep(1)}>
             Zurück
           </Button>
         </section>
@@ -385,6 +418,11 @@ export function MobileSetupWizard({
             Legen Sie auf dem Handy eine Aufgabe an, z. B. „Test vom Handy“ in „Family Brain –
             Aufgaben“. Dann hier prüfen.
           </p>
+          {checkError && (
+            <p role="alert" className="text-destructive">
+              {checkError}
+            </p>
+          )}
           {arrived ? (
             <div className="space-y-2">
               <Badge variant="success" role="status">
@@ -417,7 +455,7 @@ export function MobileSetupWizard({
             )
           )}
           <div className="flex flex-wrap gap-2">
-            <Button disabled={checking} onClick={() => void check()}>
+            <Button disabled={checking || !knownReady} onClick={() => void check()}>
               {checking ? 'Prüfe …' : 'Jetzt prüfen'}
             </Button>
             {onDone && (
