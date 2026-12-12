@@ -24,5 +24,5 @@
 
 ## 4. Dokumentation, Datenschutz & Abschlussprüfung
 
-- [ ] 4.1 `docs/mobiler-zugriff.md` um Claude, ChatGPT und Gemini (ehrlicher Weg über Google Calendar + Notion-App/Claude) sowie die personalisierte Projekt-Anweisung aktualisieren; `site/datenschutz.html` Abschnitt 5 kurz präzisieren.
+- [x] 4.1 `docs/mobiler-zugriff.md` um Claude, ChatGPT und Gemini (ehrlicher Weg über Google Calendar + Notion-App/Claude) sowie die personalisierte Projekt-Anweisung aktualisieren; `site/datenschutz.html` Abschnitt 5 kurz präzisieren.
 - [ ] 4.2 E2E-Tests (`e2e/mobile.spec.ts` und Onboarding-Test) für den optionalen Onboarding-Schritt, App-Umschaltung (Claude/ChatGPT/Gemini), lokalen QR-Code, Kopieren der personalisierten Anweisung, Live-Test mit Fake-Notion und Hinweis-Ausblenden unter „Aufgaben“; `npm run typecheck`, `npm test`, `npm run test:e2e`.
