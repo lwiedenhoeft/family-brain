@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { validProfileNames } from '../shared/mobile'
-import { PROVIDERS, THEME_MODES, type Settings } from '../shared/settings'
+import { PHONE_APPS, PROVIDERS, THEME_MODES, type Settings } from '../shared/settings'
 import { isValidSlot } from './briefing/schedule'
 
 export class InvalidSettingsError extends Error {}
@@ -12,7 +12,7 @@ const line = (max: number): z.ZodString => z.string().max(max).regex(SINGLE_LINE
 const tiers = z.strictObject({ fast: line(200), reasoning: line(200) })
 
 /**
- * What the renderer may change. Keys the app sets itself (rampupDone, trayHintShown, notionDataSource)
+ * What the renderer may change. Keys the app sets itself (rampupDone, trayHintShown, notionDataSource, notionDatabaseUrl)
  * are absent, and a backup folder can only be switched off here; choosing one goes through the native dialog.
  */
 const patchSchema = z
@@ -36,7 +36,13 @@ const patchSchema = z
     briefing: z.strictObject({ weekday: z.number(), time: z.string() }).refine(isValidSlot),
     autostart: z.boolean(),
     backupFolder: z.null(),
-    theme: z.enum(THEME_MODES)
+    theme: z.enum(THEME_MODES),
+    mobileGuide: z.strictObject({
+      app: z.enum(PHONE_APPS),
+      partnerShared: z.boolean(),
+      tested: z.boolean(),
+      dismissedHint: z.boolean()
+    })
   })
   .partial()
 

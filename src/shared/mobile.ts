@@ -10,6 +10,21 @@ export const MOBILE_CONSENT = [
 /** How Notion shows tasks for both parents. */
 export const SHARED_NAME = 'Gemeinsam'
 
+/** Destinations the setup guide may open; main maps each to a fixed address. */
+export type MobileLink = 'notion-signup' | 'claude' | 'chatgpt' | 'gemini' | 'database'
+
+/** Ready-to-paste instruction for a Claude/ChatGPT project on the phone. */
+export function buildMobilePrompt(profiles: { a: string; b: string }): string {
+  const a = profiles.a.trim()
+  const b = profiles.b.trim()
+  return [
+    'Du hilfst unserer Familie mit den Aufgaben in der Notion-Datenbank „Family Brain – Aufgaben“.',
+    `Die Spalte „Zuständig“ kennt nur „${a}“, „${b}“ und „${SHARED_NAME}“ (für beide).`,
+    'Neue Aufgaben bekommen einen Titel, eine Zuständigkeit und, wenn genannt, ein Fälligkeitsdatum. Die Spalten „FB-ID“ und „Wiederholung“ nie ändern.',
+    'Frag vor jeder Änderung an der Datenbank kurz nach und warte auf mein Okay.'
+  ].join('\n')
+}
+
 /** Notion tells parents apart by name only, and its choice list cannot hold commas. */
 export function validProfileNames(p: { a: string; b: string }): boolean {
   const a = p.a.trim()

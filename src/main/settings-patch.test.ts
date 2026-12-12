@@ -11,7 +11,8 @@ test.each([
   { calendars: { visible: ['primary', 'familie@group.calendar.google.com'], writeTo: null } },
   { briefing: { weekday: 5, time: '07:30' } },
   { theme: 'dark' },
-  { backupFolder: null }
+  { backupFolder: null },
+  { mobileGuide: { app: 'gemini', partnerShared: true, tested: false, dismissedHint: true } }
 ])('accepts what the settings page sends: %o', (patch) => {
   expect(parseSettingsPatch(patch)).toEqual(patch)
 })
@@ -21,6 +22,9 @@ test.each([
   ['app-owned key', { notionDataSource: 'ds-1' }],
   ['app-owned key', { rampupDone: [1, 2, 3, 4, 5] }],
   ['app-owned key', { trayHintShown: true }],
+  ['app-owned key', { notionDatabaseUrl: 'https://evil.example/p/x' }],
+  ['unknown phone app', { mobileGuide: { app: 'siri', partnerShared: false, tested: false, dismissedHint: false } }],
+  ['partial phone guide', { mobileGuide: { app: 'claude' } }],
   // A folder is chosen only through the native dialog in main.
   ['backup folder other than off', { backupFolder: '\\\\evil\\share' }],
   ['unknown provider', { provider: 'x' }],

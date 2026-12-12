@@ -22,6 +22,8 @@ export interface Task extends TaskDraft {
   doneAt: string | null
   /** ISO time of the last local change. */
   updatedAt: string
+  /** Came in from Notion (written on a phone); third-party text for the chat. */
+  external: boolean
 }
 
 export interface DueBuckets {

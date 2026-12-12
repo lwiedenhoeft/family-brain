@@ -25,7 +25,7 @@ import { KnowledgePage } from './features/knowledge'
 import { Onboarding } from './features/onboarding'
 import { RampupPage } from './features/rampup'
 import { ProfileSelect } from './features/profile-select'
-import { SettingsPage } from './features/settings-page'
+import { SettingsPage, type GroupId } from './features/settings-page'
 
 type Section = 'dashboard' | 'chat' | 'aufgaben' | 'wissen' | 'kennenlernen' | 'einstellungen'
 
@@ -43,6 +43,8 @@ export default function App(): React.JSX.Element | null {
   const [version, setVersion] = useState('')
   const [settings, setSettings] = useState<Settings | null>(null)
   const [unsaved, setUnsaved] = useState(false)
+  // Set only by a jump into the settings; a normal visit opens at the top.
+  const [settingsFocus, setSettingsFocus] = useState<GroupId>()
   const chat = useChatSession()
   useTheme(settings?.theme)
   const { dialog, ask } = useConfirm()
@@ -114,6 +116,7 @@ export default function App(): React.JSX.Element | null {
             onClick={async () => {
               if (id === active || (unsaved && !(await ask(DISCARD_PROMPT)))) return
               setUnsaved(false)
+              setSettingsFocus(undefined)
               setActive(id)
             }}
           >
@@ -135,7 +138,7 @@ export default function App(): React.JSX.Element | null {
             {active === 'dashboard' ? <Greeting settings={settings} /> : current.label}
           </h1>
           {active === 'einstellungen' ? (
-            <SettingsPage settings={settings} onChange={setSettings} />
+            <SettingsPage settings={settings} onChange={setSettings} focus={settingsFocus} />
           ) : active === 'dashboard' ? (
             <Dashboard
               settings={settings}
@@ -147,7 +150,14 @@ export default function App(): React.JSX.Element | null {
               onFiles={(files) => void takeFiles(files)}
             />
           ) : active === 'aufgaben' ? (
-            <TasksPage settings={settings} />
+            <TasksPage
+              settings={settings}
+              onSettings={setSettings}
+              onOpenMobileSetup={() => {
+                setSettingsFocus('kalender')
+                setActive('einstellungen')
+              }}
+            />
           ) : active === 'chat' ? (
             <ChatPage
               session={chat}

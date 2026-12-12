@@ -2,8 +2,12 @@ import { Alert, AlertDescription, AlertTitle } from '@renderer/components/ui/ale
 import { Button } from '@renderer/components/ui/button'
 import { Checkbox } from '@renderer/components/ui/checkbox'
 import { Label } from '@renderer/components/ui/label'
+import { cn } from '@renderer/lib/utils'
+import { Check, Circle } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { MOBILE_CONSENT, type MobileStatus, type SyncNotice } from '../../../shared/mobile'
+import { type MobileStatus, type SyncNotice } from '../../../shared/mobile'
+import type { MobileGuide, Settings } from '../../../shared/settings'
+import { MobileSetupWizard } from './mobile-setup-wizard'
 
 const SETUP_ERROR: Record<string, string> = {
   cancelled: 'Anmeldung bei Notion abgebrochen.',
@@ -25,42 +29,41 @@ const noticeText = (n: SyncNotice): string =>
     ? `„${n.title || '(ohne Titel)'}“ wurde nicht übernommen: ${n.reason}.`
     : `„${n.title}“: ${FIELD[n.field]} wurde am Rechner („${n.desktop}“) und in Notion („${n.notion}“) geändert. Übernommen: ${n.kept === 'desktop' ? 'Rechner' : 'Notion'}.`
 
-/** What the family does after setup; the full guide is docs/mobiler-zugriff.md. */
-function NextSteps(): React.JSX.Element {
+/** The family's own checklist; Notion is done once mobile access is on. */
+function Checklist({ guide }: { guide: MobileGuide }): React.JSX.Element {
+  const items: [string, boolean][] = [
+    ['Notion verbunden', true],
+    ['Handy geprüft', guide.tested],
+    ['Zweites Elternteil geteilt', guide.partnerShared]
+  ]
   return (
-    <details className="panel p-4">
-      <summary className="cursor-pointer font-medium">So geht es auf dem Handy weiter</summary>
-      <ol className="mt-2 list-decimal space-y-1 pl-5">
-        <li>
-          In Notion die Seite „Family Brain – Aufgaben“ über „Teilen“ für den anderen Elternteil
-          freigeben.
+    <ul className="flex flex-wrap gap-x-4 gap-y-1" aria-label="Einrichtung">
+      {items.map(([label, done]) => (
+        <li key={label} className={cn('flex items-center gap-1', !done && 'text-muted-foreground')}>
+          {done ? <Check className="size-4 text-primary" /> : <Circle className="size-3.5" />}
+          {label}
+          <span className="sr-only">{done ? ': erledigt' : ': offen'}</span>
         </li>
-        <li>
-          In der Claude- oder ChatGPT-App unter Einstellungen → Connectors „Notion“ verbinden, für
-          Termine auch „Google Calendar“.
-        </li>
-        <li>
-          Fragen Sie dort z. B. „Was steht in Family Brain – Aufgaben für heute an?“.
-          Schreibzugriffe jedes Mal bestätigen, nicht dauerhaft erlauben.
-        </li>
-      </ol>
-      <p className="mt-2 text-sm text-muted-foreground">
-        In Notion stehen alle offenen Aufgaben. Erledigte bleiben dort noch 14 Tage sichtbar, aber
-        nur solche, die nach dem Einrichten erledigt wurden. Ältere erledigte Aufgaben finden Sie
-        hier am Rechner unter „Aufgaben“ → „Erledigte anzeigen“.
-      </p>
-    </details>
+      ))}
+    </ul>
   )
 }
 
-export function MobileAccessSection(): React.JSX.Element {
+export function MobileAccessSection({
+  settings,
+  onSettings
+}: {
+  settings: Settings
+  onSettings: (s: Settings) => void
+}): React.JSX.Element {
   const [status, setStatus] = useState<MobileStatus | null>(null)
-  const [agreed, setAgreed] = useState(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [stopping, setStopping] = useState(false)
   const [removeCopy, setRemoveCopy] = useState(true)
   const [loggingIn, setLoggingIn] = useState(false)
+  // Stays open across the switch to "on", so step 2 flows straight into the phone steps.
+  const [guideOpen, setGuideOpen] = useState(false)
   // A login can wait in the browser for minutes; no state updates after the page was left.
   const mounted = useRef(true)
 
@@ -113,31 +116,23 @@ export function MobileAccessSection(): React.JSX.Element {
   // Also true when the settings page was left and reopened while the browser login is still open.
   const waiting = busy || status.settingUp
 
-  if (status.state === 'off') {
+  if (status.state === 'off' || guideOpen) {
     return (
-      <div className="space-y-3 text-sm">
-        <p>
-          Aufgaben unterwegs in Claude oder ChatGPT sehen, anlegen und abhaken – auch wenn dieser
-          Rechner aus ist. Dafür brauchen Sie ein Notion-Konto.
-        </p>
-        <ul className="list-disc space-y-1 pl-5" aria-label="Was übertragen wird">
-          {MOBILE_CONSENT.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="mobile-consent"
-            checked={agreed}
-            onCheckedChange={(v) => setAgreed(v === true)}
-          />
-          <Label htmlFor="mobile-consent">Ich habe das gelesen und bin einverstanden</Label>
-        </div>
-        <Button disabled={!agreed || waiting} onClick={() => void setup()}>
-          {waiting ? 'Warte auf Browser …' : 'Mobilen Zugriff einrichten'}
-        </Button>
-        {message && <p className="text-destructive">{message}</p>}
-      </div>
+      <MobileSetupWizard
+        settings={settings}
+        start={status.state === 'off' ? 1 : 3}
+        loginPending={status.state === 'off' && status.settingUp && !busy}
+        onSettings={onSettings}
+        onConnected={() => {
+          setGuideOpen(true)
+          void refresh()
+        }}
+        onDone={async () => {
+          setGuideOpen(false)
+          onSettings(await window.api.settings.get())
+          await refresh()
+        }}
+      />
     )
   }
 
@@ -231,7 +226,15 @@ export function MobileAccessSection(): React.JSX.Element {
         </div>
       )}
 
-      <NextSteps />
+      <Checklist guide={settings.mobileGuide} />
+      <Button variant="outline" size="sm" onClick={() => setGuideOpen(true)}>
+        Einrichtungs-Hilfe öffnen
+      </Button>
+      <p className="text-muted-foreground">
+        In Notion stehen alle offenen Aufgaben. Erledigte bleiben dort noch 14 Tage sichtbar, aber
+        nur solche, die nach dem Einrichten erledigt wurden. Ältere erledigte Aufgaben finden Sie
+        hier am Rechner unter „Aufgaben“ → „Erledigte anzeigen“.
+      </p>
 
       {!stopping ? (
         <div className="flex flex-wrap gap-2">
@@ -279,9 +282,10 @@ export function MobileAccessSection(): React.JSX.Element {
               onClick={() =>
                 void run(async () => {
                   const r = await window.api.mobile.stop(removeCopy)
+                  // Main reset the checklist and the database address; the page must show that.
+                  onSettings(await window.api.settings.get())
                   if (!mounted.current) return
                   setStopping(false)
-                  setAgreed(false)
                   if (removeCopy && !r.copyRemoved)
                     setMessage(
                       'Notion war nicht erreichbar. Mobiler Zugriff ist beendet; bitte löschen Sie „Family Brain – Aufgaben“ in Notion selbst.'

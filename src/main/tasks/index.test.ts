@@ -21,7 +21,7 @@ const draft = { title: 'Turnbeutel waschen', due: '2026-12-06', assignee: 'a' as
 test('create and list open tasks', () => {
   const s = store()
   const t = s.create(draft)
-  expect(s.list(false)).toEqual([{ ...draft, id: t.id, link: null, doneAt: null, updatedAt: clock.toISOString() }])
+  expect(s.list(false)).toEqual([{ ...draft, id: t.id, link: null, doneAt: null, updatedAt: clock.toISOString(), external: false }])
 })
 
 test('every change stamps updatedAt', () => {

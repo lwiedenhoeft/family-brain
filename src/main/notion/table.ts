@@ -38,6 +38,9 @@ export interface NotionTaskTable {
   repair(): Promise<void>
 }
 
+/** Where the fake database "lives"; a Notion address so the setup guide's checks accept it. */
+export const FAKE_NOTION_DATABASE_URL = 'https://www.notion.so/family-brain-aufgaben-e2e'
+
 /** In-memory table for tests and E2E runs; `edit` plays a parent changing a row on the phone. */
 export function createFakeTable(now: () => Date = () => new Date()) {
   const rows = new Map<string, NotionRow>()

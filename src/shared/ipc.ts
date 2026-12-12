@@ -13,7 +13,7 @@ import type {
   FeedResult,
   FeedView
 } from './calendar'
-import type { MobileSetupResult, MobileStatus, MobileStopResult } from './mobile'
+import type { MobileLink, MobileSetupResult, MobileStatus, MobileStopResult } from './mobile'
 import type {
   ActionPayload,
   ActionView,
@@ -84,6 +84,8 @@ export interface IpcContract {
   'mobile:stop': { args: [removeCopy: boolean]; result: MobileStopResult }
   'mobile:dismissNotices': { args: []; result: void }
   'mobile:syncIfStale': { args: []; result: void }
+  'mobile:openLink': { args: [key: MobileLink]; result: boolean }
+  'mobile:copyPrompt': { args: []; result: void }
   'support:copyLog': { args: []; result: void }
   'app:updateStatus': { args: []; result: UpdateStatus }
 }
@@ -145,6 +147,8 @@ export const IPC_CHANNELS = [
   'mobile:stop',
   'mobile:dismissNotices',
   'mobile:syncIfStale',
+  'mobile:openLink',
+  'mobile:copyPrompt',
   'support:copyLog',
   'app:updateStatus'
 ] as const satisfies readonly IpcChannel[]
@@ -233,6 +237,10 @@ export interface FamilyBrainApi {
     dismissNotices(): Promise<void>
     /** Window focus: syncs if the last attempt is over 30 s old; resolves when Notion changes are in. */
     syncIfStale(): Promise<void>
+    /** Opens a fixed official page (or the family's checked Notion database); false when it is not known. */
+    openLink(key: MobileLink): Promise<boolean>
+    /** Copies the phone instruction, built in main from the saved parent names. */
+    copyPrompt(): Promise<void>
   }
   support: {
     copyLog(): Promise<void>

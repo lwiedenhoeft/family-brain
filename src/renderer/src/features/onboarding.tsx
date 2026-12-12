@@ -6,16 +6,22 @@ import { useEffect, useState } from 'react'
 import type { Provider, Settings } from '../../../shared/settings'
 import { CalendarConnect } from './calendar-connect'
 import { CrashReportInfo } from './crash-report-info'
+import { MobileSetupWizard } from './mobile-setup-wizard'
 import { ProviderForm } from './provider-form'
 import { SyncFolderWarning } from './sync-warning'
 
-const STEPS = ['Willkommen', 'KI-Anbieter', 'Google-Kalender', 'Fehlerberichte', 'Fertig'] as const
+const STEPS = ['Willkommen', 'KI-Anbieter', 'Google-Kalender', 'Auf dem Handy', 'Fehlerberichte', 'Fertig'] as const
+const PHONE = 3
 
 export function Onboarding({ settings, onDone }: { settings: Settings; onDone: () => void }): React.JSX.Element {
   const [step, setStep] = useState(0)
   const [provider, setProvider] = useState<Provider>(settings.provider)
   const [keyReady, setKeyReady] = useState(false)
   const [crashReports, setCrashReports] = useState(settings.crashReports)
+  // The phone guide saves as it goes; coming back to its step must show those values.
+  const [phoneSettings, setPhoneSettings] = useState(settings)
+  // Mobile access stays off unless the family goes through Notion here; until then the step offers only „Später“.
+  const [phoneConnected, setPhoneConnected] = useState(false)
 
   useEffect(() => {
     void window.api.llm.activate(settings.provider).then(setKeyReady)
@@ -75,7 +81,21 @@ export function Onboarding({ settings, onDone }: { settings: Settings; onDone: (
             <CalendarConnect settings={settings} onSettings={() => undefined} showChoice={false} />
           </>
         )}
-        {step === 3 && (
+        {step === PHONE && (
+          <>
+            <p>
+              Aufgaben unterwegs in Claude, ChatGPT oder Gemini sehen – auch wenn dieser Rechner aus ist. Das ist freiwillig und
+              geht auch später in den Einstellungen.
+            </p>
+            <MobileSetupWizard
+              settings={phoneSettings}
+              start={phoneConnected ? 3 : 1}
+              onSettings={setPhoneSettings}
+              onConnected={() => setPhoneConnected(true)}
+            />
+          </>
+        )}
+        {step === 4 && (
           <>
             <p>Sie können uns helfen, Abstürze zu finden. Das ist freiwillig und jederzeit in den Einstellungen änderbar.</p>
             <CrashReportInfo />
@@ -85,7 +105,7 @@ export function Onboarding({ settings, onDone }: { settings: Settings; onDone: (
             </div>
           </>
         )}
-        {step === 4 && <p>Alles eingerichtet. Viel Freude mit Family Brain!</p>}
+        {step === 5 && <p>Alles eingerichtet. Viel Freude mit Family Brain!</p>}
       </div>
 
       <div className="mt-auto flex justify-between">
@@ -94,14 +114,16 @@ export function Onboarding({ settings, onDone }: { settings: Settings; onDone: (
         </Button>
         {step < STEPS.length - 1 ? (
           <div className="flex gap-2">
-            {step === 2 && (
+            {(step === 2 || (step === PHONE && !phoneConnected)) && (
               <Button variant="ghost" onClick={() => setStep(step + 1)}>
                 Später
               </Button>
             )}
-            <Button onClick={() => setStep(step + 1)} disabled={!canContinue}>
-              Weiter
-            </Button>
+            {(step !== PHONE || phoneConnected) && (
+              <Button onClick={() => setStep(step + 1)} disabled={!canContinue}>
+                Weiter
+              </Button>
+            )}
           </div>
         ) : (
           <Button onClick={finish}>Los geht’s</Button>

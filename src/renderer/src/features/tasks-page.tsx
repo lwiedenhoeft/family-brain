@@ -11,7 +11,7 @@ import {
   SelectValue
 } from '@renderer/components/ui/select'
 import { useConfirm } from '@renderer/components/use-confirm'
-import { Pencil, Trash2 } from 'lucide-react'
+import { Pencil, Smartphone, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import type { ProfileId, Settings } from '../../../shared/settings'
 import type { Recurrence, Task, TaskDraft } from '../../../shared/tasks'
@@ -37,7 +37,16 @@ function toRecurrence(kind: RepeatKind, n: number, due: string | null): Recurren
   }
 }
 
-export function TasksPage({ settings }: { settings: Settings }): React.JSX.Element {
+export function TasksPage({
+  settings,
+  onSettings,
+  onOpenMobileSetup
+}: {
+  settings: Settings
+  onSettings: (s: Settings) => void
+  /** Jumps to the phone guide in the settings. */
+  onOpenMobileSetup: () => void
+}): React.JSX.Element {
   const [tasks, setTasks] = useState<Task[]>([])
   const [showDone, setShowDone] = useState(false)
   const [draft, setDraft] = useState<TaskDraft>(EMPTY)
@@ -45,6 +54,10 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
   const [repeat, setRepeat] = useState<RepeatKind>('none')
   const [weeks, setWeeks] = useState(2)
   const { dialog, ask } = useConfirm()
+  const [mobileOff, setMobileOff] = useState(false)
+  useEffect(() => {
+    void window.api.mobile.status().then((s) => setMobileOff(s.state === 'off'))
+  }, [])
 
   const refresh = useCallback(
     async () => setTasks(await window.api.tasks.list(showDone)),
@@ -73,6 +86,32 @@ export function TasksPage({ settings }: { settings: Settings }): React.JSX.Eleme
 
   return (
     <div className="max-w-3xl space-y-8">
+      {mobileOff && !settings.mobileGuide.dismissedHint && (
+        <section
+          aria-label="Auf dem Handy nutzen"
+          className="flex items-center gap-3 rounded-xl border border-primary/30 bg-accent/40 px-4 py-2 text-sm"
+        >
+          <Smartphone className="size-4 shrink-0 text-primary" />
+          <p className="flex-1">Aufgaben auch unterwegs auf dem Handy nutzen?</p>
+          <Button variant="link" size="sm" className="px-0" onClick={onOpenMobileSetup}>
+            Einrichten
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Hinweis ausblenden"
+            onClick={async () =>
+              onSettings(
+                await window.api.settings.update({
+                  mobileGuide: { ...settings.mobileGuide, dismissedHint: true }
+                })
+              )
+            }
+          >
+            <X />
+          </Button>
+        </section>
+      )}
       <form
         className="space-y-3 panel p-5"
         aria-label={editing === null ? 'Neue Aufgabe' : 'Aufgabe bearbeiten'}

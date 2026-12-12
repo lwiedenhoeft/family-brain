@@ -66,7 +66,17 @@ test('bridge exposes exactly the contracted functions', async () => {
       'version',
       'voice'
     ],
-    mobile: ['dismissNotices', 'repair', 'setup', 'status', 'stop', 'syncIfStale', 'syncNow'],
+    mobile: [
+      'copyPrompt',
+      'dismissNotices',
+      'openLink',
+      'repair',
+      'setup',
+      'status',
+      'stop',
+      'syncIfStale',
+      'syncNow'
+    ],
     feeds: ['add', 'list', 'refresh', 'remove', 'update']
   })
 })

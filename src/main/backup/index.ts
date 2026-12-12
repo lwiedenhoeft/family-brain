@@ -82,7 +82,9 @@ function stripMachineState(db: Database.Database): void {
     db.prepare(`select 1 from sqlite_master where type = 'table' and name = ?`).get(table) !==
     undefined
   db.prepare('delete from secrets').run()
-  db.prepare(`delete from settings where key in ('notionDataSource', 'backupFolder')`).run()
+  db.prepare(
+    `delete from settings where key in ('notionDataSource', 'notionDatabaseUrl', 'backupFolder')`
+  ).run()
   // Backups from before mobile access lack these tables; the migration on next start adds them.
   if (has('notion_links')) db.prepare('delete from notion_links').run()
   if (has('jobs')) db.prepare(`delete from jobs where name = 'notion-sync'`).run()

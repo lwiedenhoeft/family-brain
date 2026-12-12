@@ -96,6 +96,24 @@ export function parseDataSourceId(text: string): string {
   return m[1]!
 }
 
+const NOTION_HOSTS = new Set(['app.notion.com', 'www.notion.so', 'notion.so'])
+
+/** True for an https address on Notion's own hosts, without credentials. */
+export function isNotionUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw)
+    return u.protocol === 'https:' && NOTION_HOSTS.has(u.hostname) && !u.username && !u.password
+  } catch {
+    return false
+  }
+}
+
+/** The database's web address from a create/fetch answer; null when absent or not Notion's. */
+export function parseDatabaseUrl(text: string): string | null {
+  const raw = textOf(unwrap(text)).match(/<database url="([^"]+)"/)?.[1]
+  return raw && isNotionUrl(raw) ? raw : null
+}
+
 export function parsePageId(text: string): string {
   const id = (unwrap(text) as { pages?: { id?: unknown }[] })?.pages?.[0]?.id
   const hex = typeof id === 'string' ? id.replace(/-/g, '').toLowerCase() : ''
@@ -181,23 +199,35 @@ function toProperties(f: Partial<RowFields>): Record<string, string | number | n
 export interface McpTableDeps {
   call: McpCall
   dataSource: { get: () => string | null; set: (id: string | null) => void }
+  /** Lets the setup guide open the database for sharing; learned from create and fetch answers. */
+  databaseUrl?: { get: () => string | null; set: (url: string | null) => void }
   names: () => { a: string; b: string }
 }
 
 /** The family's task database, reached through the tools of Notion's hosted MCP service. */
-export function createMcpTable({ call, dataSource, names }: McpTableDeps): NotionTaskTable {
+export function createMcpTable({ call, dataSource, databaseUrl, names }: McpTableDeps): NotionTaskTable {
+  const remember = (text: string): void => {
+    const url = parseDatabaseUrl(text)
+    if (url && url !== databaseUrl?.get()) databaseUrl?.set(url)
+  }
+
   async function ensure(): Promise<string> {
     const existing = dataSource.get()
     if (existing) return existing
-    const id = parseDataSourceId(await call('notion-create-database', { title: DATABASE_TITLE, schema: schemaDdl(names()) }))
+    const created = await call('notion-create-database', { title: DATABASE_TITLE, schema: schemaDdl(names()) })
+    const id = parseDataSourceId(created)
     dataSource.set(id)
+    remember(created)
     return id
   }
 
   return {
     async list() {
       const id = await ensure()
-      const broken = schemaProblems(parseSchema(await call('notion-fetch', { id: `collection://${id}` })))
+      const fetched = await call('notion-fetch', { id: `collection://${id}` })
+      // Installations from before the setup guide learn the address here.
+      remember(fetched)
+      const broken = schemaProblems(parseSchema(fetched))
       if (broken.length > 0) throw new NotionSchemaError(`Columns changed in Notion: ${broken.join(', ')}`)
       return parseRows(await call('notion-query-data-sources', { data: { mode: 'rows', data_source_url: `collection://${id}`, limit: 100 } }))
     },
@@ -221,6 +251,7 @@ export function createMcpTable({ call, dataSource, names }: McpTableDeps): Notio
       const id = dataSource.get()
       if (id) await call('notion-update-data-source', { data_source_id: id, in_trash: true })
       dataSource.set(null)
+      databaseUrl?.set(null)
     },
     async repair() {
       const id = await ensure()

@@ -13,7 +13,8 @@ export function createSettingsStore(db: Db) {
       models: { ...DEFAULT_SETTINGS.models, ...stored.models },
       profiles: { ...DEFAULT_SETTINGS.profiles, ...stored.profiles },
       calendars: { ...DEFAULT_SETTINGS.calendars, ...stored.calendars },
-      briefing: { ...DEFAULT_SETTINGS.briefing, ...stored.briefing }
+      briefing: { ...DEFAULT_SETTINGS.briefing, ...stored.briefing },
+      mobileGuide: { ...DEFAULT_SETTINGS.mobileGuide, ...stored.mobileGuide }
     }
   }
 
