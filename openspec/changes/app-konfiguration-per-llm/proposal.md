@@ -11,15 +11,15 @@ Meilenstein: **Nach M3 / v1.2 (Komfort-Ausbau nach `alltag-kalender-und-eingang`
 - **Sichere App-Konfiguration per Chat (`llm-app-config`):**
   - Die KI kann ungefährliche Alltagseinstellungen lesen (`einstellungen_lesen` – ohne Keys, Tokens, E-Mails, `backupFolder` oder `autoApproveLocal`) und gezielte Änderungen als **zwingend bestätigungspflichtige Action-Cards** vorschlagen:
     - **`.ics`-Kalender-Abos:** neues Abo vorschlagen (`feed.add`), ein-/ausblenden oder umbenennen (`feed.update`), entfernen (`feed.remove`).
-    - **Alltags-Einstellungen (`settings.update`):** Wochenbriefing-Termin (`briefing`), Erscheinungsbild (`theme`), Elternnamen (`profiles`), sichtbare/Ziel-Google-Kalender (`calendars`, nur aus tatsächlich verbundenen Kalendern) und Autostart (`autostart`).
+    - **Alltags-Einstellungen (`settings.update`):** Wochenbriefing-Termin (`briefing`), Erscheinungsbild (`theme`), Elternnamen (`profiles`), sichtbare/Ziel-Google-Kalender (`calendars`, nur aus tatsächlich verbundenen Kalendern; das Modell sieht Namen und Kürzel, nie die Kalender-IDs bzw. E-Mail-Adressen) und Autostart (`autostart`).
   - **Harte Sperrliste (nie per LLM änderbar):** `provider`, `models`, `autoApproveLocal`, `crashReports`, `backupFolder`, Backup-Wiederherstellung, OAuth-Verbindungen (Google, Notion, ChatGPT), `mcpServer` sowie alle Einträge in `safeStorage`.
   - **Immer Bestätigungspflicht (nie Auto-Approve):** Konfigurations- und Abo-Vorschläge erscheinen immer als Action-Card mit transparenter *Vorher → Nachher*-Anzeige bzw. voller Feed-URL, Host und Termin-Vorschau; nach Bestätigung übernimmt die Oberfläche die Änderung sofort live.
 - **Optionale, isolierte Web-Suche im Chat (`chat-web-search`):**
-  - Neuer, standardmäßig **ausgeschalteter** Opt-in-Schalter in den Einstellungen („KI & Modelle“): **„Web-Suche im Chat erlauben“** mit klarem Hinweis zu Datenschutz und möglichen Anbieter-Suchkosten.
+  - Neuer, standardmäßig **ausgeschalteter** Opt-in-Schalter in den Einstellungen (Karte „KI“): **„Web-Suche im Chat erlauben“** mit klarem Hinweis zu Datenschutz und möglichen Anbieter-Suchkosten.
   - Läuft als isolierter Sub-Aufruf (`web_suchen`) über das native Suchwerkzeug des gewählten Anbieters (Anthropic `webSearch`, OpenAI `webSearch`, Gemini `googleSearch`; sauberer Fallback, falls ein Anbieter oder das ChatGPT-Abo keine Web-Suche zulässt).
-  - **Minimaldaten- & Sicherheits-Firewall:** Der Such-Sub-Aufruf erhält ausschließlich den Suchbegriff – niemals Chat-Verlauf, Familienkompass, Kindernamen oder Kalenderdaten; max. 3 Suchen pro Zug (Kostenschutz); jede Web-Suche markiert den gesamten Chat-Zug als externen Inhalt (`externalRead = true`, sperrt Auto-Approve).
+  - **Datensparsamkeit:** Der Such-Sub-Aufruf erhält ausschließlich den Suchbegriff (max. 120 Zeichen, eine Zeile), nie automatisch Chat-Verlauf, Familienkompass, Kindernamen oder Kalenderdaten. Weil die KI den Suchbegriff selbst formuliert, bleibt ein Restrisiko; es wird offen dokumentiert. Nach externem Inhalt im Zug (Upload, Mail, Foto) ist die Suche gesperrt. Max. 3 Suchen pro Zug (Kostenschutz); jede Web-Suche markiert den gesamten Chat-Zug als externen Inhalt (`externalRead = true`, sperrt Auto-Approve).
 - **Sichere `.ics`-Vorabprüfung & realistischer Müllkalender-Fallback:**
-  - Kommt eine `.ics`-URL **wortgleich** aus den Suchergebnissen desselben Zugs oder direkt aus der Nutzernachricht, prüft Family Brain sie vor der Action-Card über die bestehende SSRF-sichere `ics.ts`-Logik und zeigt echte Beispiel-Termine (*„24 Termine gefunden, z. B. Restmüll (16.12.)“*) auf der Karte an. Vom Modell frei zusammengesetzte URLs werden **nie** vor der Bestätigung abgerufen (Schutz gegen Daten-Exfiltration über URL-Parameter).
+  - Kommt eine `.ics`-URL **wortgleich** aus den strukturierten Quellen der Suche desselben Zugs oder direkt aus der Nutzernachricht, prüft Family Brain sie vor der Action-Card über die bestehende SSRF-sichere `ics.ts`-Logik und zeigt echte Beispiel-Termine (*„24 Termine gefunden, z. B. Restmüll (16.12.)“*) auf der Karte an. Vom Modell frei zusammengesetzte URLs werden **nie** vor der Bestätigung abgerufen (Schutz gegen Daten-Exfiltration über URL-Parameter).
   - Bietet eine Gemeinde nur ein interaktives Abfallportal (Auswahl von Straße/Hausnummer im Browser), nennt die KI ehrlich den offiziellen Portal-Link statt eine `.ics`-URL zu erfinden; der Nutzer kann die dort erzeugte `.ics`-URL anschließend einfach in den Chat kopieren.
 
 Nicht im Scope:
@@ -36,7 +36,7 @@ Nicht im Scope:
 
 ### Modified Capabilities
 - `action-approval`: Erweitert die zwingende Bestätigungspflicht auf alle Konfigurations- und Kalender-Abo-Vorschläge (nie Auto-Approve) mit Vorher-/Nachher- bzw. URL-/Vorschau-Darstellung.
-- `app-settings`: Ergänzt den standardmäßig ausgeschalteten Opt-in-Schalter „Web-Suche im Chat erlauben“ in der Karte „KI & Modelle“.
+- `app-settings`: Ergänzt den standardmäßig ausgeschalteten Opt-in-Schalter „Web-Suche im Chat erlauben“ in der Karte „KI“.
 
 ## Impact
 
@@ -48,5 +48,5 @@ Nicht im Scope:
 - **Renderer (Designsystem-konform):**
   - Neue Darstellungen in `src/renderer/src/features/action-card.tsx` (Vorher → Nachher für `settings.update`; Name, volle URL, Host, Beispiel-Termine und `warning`-Badge für `feed.add`).
   - Live-Aktualisierung von `settings` in `App.tsx` nach Bestätigung einer `settings.update`-Action-Card.
-  - Opt-in-Schalter „Web-Suche im Chat erlauben“ in der Karte „KI & Modelle“ (`settings-page.tsx`).
+  - Opt-in-Schalter „Web-Suche im Chat erlauben“ in der Karte „KI“ (`settings-page.tsx`).
 - **Datenschutz (`site/datenschutz.html`):** Aktualisierung von Abschnitt 3 („KI-Anbieter“) um die optionale Web-Suche sowie Präzisierung beim Abschnitt „Kalender-Abos (.ics)“ zur einmaligen `.ics`-Formatprüfung unveränderter Suchtreffer-URLs.
