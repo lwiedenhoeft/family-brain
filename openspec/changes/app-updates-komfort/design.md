@@ -4,7 +4,7 @@
 
 Siehe [proposal.md](./proposal.md) für Motivation und Ausgangslage. Aktuell kapselt `src/main/updates.ts` nur `autoUpdater.checkForUpdates()` beim Start und alle 6 Stunden sowie einen minimalen Getter `updateStatus(): { version, ready }`, der einmalig beim Mounten von `BackupSection` abgefragt wird.
 
-Die App läuft nach dem Schließen des Fensters im System-Tray weiter (`hideOnClose` in `src/main/background.ts`), sodass Benutzer ein geladenes Update oft nie bemerken. Zudem fängt `hideOnClose` das `close`-Event ab, solange `quitting === false` ist – ein direkter Aufruf von `autoUpdater.quitAndInstall()` muss daher sicherstellen, dass `quitting` vorab gesetzt wird.
+Die App läuft nach dem Schließen des Fensters im System-Tray weiter (`hideOnClose` in `src/main/background.ts`), sodass Benutzer ein geladenes Update oft nie bemerken. Zudem fängt `hideOnClose` das `close`-Event ab, solange `quitting === false` ist – der vorhandene `before-quit`-Handler setzt `quitting`, sobald Electron tatsächlich beendet wird.
 
 ## Goals / Non-Goals
 
@@ -37,8 +37,8 @@ export interface UpdateStatus {
 }
 ```
 - **Hintergrund- vs. manuelle Fehler:** Ein internes Flag `manualCheck` unterscheidet zwischen Timer-Prüfung und Button-Klick. Schlägt ein Hintergrund-Check fehl, bleibt der sichtbare Zustand unverändert (`idle` / `up-to-date` / `ready`) und `error` bleibt `null`; nur bei manuellem Check wird `state = 'error'` mit deutschem Hinweis gesetzt.
-- **Immer die neueste Version:** Klickt der Nutzer auf „Nach Updates suchen“, während bereits eine ältere Version `ready` ist, prüft `checkForUpdates()` erneut. Meldet GitHub keine noch neuere Version (`update-not-available`), kehrt der Zustand sofort auf `ready` für die bereits geladene Version zurück; liegt eine noch neuere Version vor, lädt der Updater sie sofort herunter und ersetzt `ready`.
-- **Single-Flight-Schutz:** Parallele Aufrufe von `checkForUpdates()` teilen sich ein laufendes Promise, damit Doppelklicks keine konkurrierenden Downloads auslösen.
+- **Erneute Prüfung bei bereitliegendem Update:** `electron-updater` vergleicht mit der installierten Version. Meldet `update-available` dieselbe Version wie `ready`, bleibt diese ohne sichtbaren Wechsel zu `downloading` installierbar; ein nachfolgendes `update-downloaded` aus dem Cache ändert daran nichts. Ist eine neuere Version verfügbar, wird sie heruntergeladen und ersetzt `ready` erst nach erfolgreichem Download. Bei einem fehlgeschlagenen manuellen Recheck bleibt die bereits geladene Version installierbar; ein separater verständlicher Prüfhinweis wird angezeigt. Auch `update-not-available` darf das vorhandene `ready` nicht löschen.
+- **Single-Flight-Schutz:** Parallele Prüfungen teilen sich ein Promise. Da `checkForUpdates()` vor dem Downloadende zurückkehren kann, bleibt die Sperre auch während `downloading` bis zum Abschluss oder Fehler des Download-Promises aktiv.
 
 ### 2. Sichere Live-Benachrichtigung über Preload-Bridge (`app:updateChanged`)
 - Neue IPC-Invoke-Kanäle (mit bestehender Sender-Prüfung über `createHandle`):
@@ -48,15 +48,13 @@ export interface UpdateStatus {
 - Ergänzend ein schreibgeschützter Push-Kanal `app:updateChanged` von Main → `mainWindow.webContents`, im Preload gekapselt als `support.onUpdateStatus(listener): () => void`. Der Preload gibt niemals das rohe `IpcRendererEvent` weiter, sondern nur das typisierte `UpdateStatus`-Objekt.
 - `download-progress`-Events werden auf ganze Prozentpunkte (`Math.round(percent)`) entprellt, sodass höchstens ~100 Events pro Download über IPC gehen.
 
-### 3. Sicherer Neustart trotz Tray-Schutz (`markQuitting`)
-In `src/main/background.ts` wird `markQuitting()` exportiert (setzt `quitting = true`). `installUpdate()` im Main-Prozess:
-1. Prüft, dass `state === 'ready'` gilt (sonst `return false`).
-2. Ruft `onBeforeInstall()` auf: `markQuitting()`, `mobileAccess.dispose()`, Timer stoppen, SQLite-Verbindung sauber schließen (analog zum Backup-Restore in `src/main/index.ts`).
-3. Ruft `autoUpdater.quitAndInstall(false, true)` auf (`isSilent = false`, `isForceRunAfter = true`, damit Family Brain nach dem Update direkt wieder startet).
+### 3. Sicherer Neustart trotz Tray-Schutz
+`installUpdate()` prüft, ob ein Update bereitliegt, und ruft dann `autoUpdater.quitAndInstall(false, true)` auf. Es schließt vorher weder SQLite noch andere Dienste und setzt `quitting` nicht. `electron-updater` versucht zuerst synchron die Installation anzustoßen und plant `app.quit()` nur bei Erfolg. Die vorhandenen `before-quit`-Handler markieren beim tatsächlichen Beenden den Tray-Zustand und räumen Dienste auf; weitere nötige Bereinigung erfolgt ebenfalls erst beim tatsächlichen Beenden. Scheitert der Installationsstart und bleibt die App offen, bleiben Datenbank, Timer, IPC und Tray-Verhalten nutzbar; der Fehler wird angezeigt. Ein Aufruf bedeutet noch keinen bestätigten Installations- oder Neustarterfolg.
 
 ### 4. UI-Integration (Designsystem „Warmes Papier & Tannengrün“)
 - **Globales Update-Banner (`src/renderer/src/App.tsx`):**
-  - Sitzt ruhig direkt unterhalb der Kopfzeile (nur sichtbar bei `state === 'downloading'` oder `state === 'ready'` und nicht weggeklickt).
+  - Sitzt ruhig direkt unterhalb der Kopfzeile (nur sichtbar bei `state === 'downloading'` oder `state === 'ready'` und für diese Version nicht weggeklickt).
+  - „Später“ speichert `dismissedVersion` nur für die laufende Sitzung; erscheint später eine andere Update-Version, wird deren Banner wieder angezeigt.
   - Gestaltung: `border-b border-primary/25 bg-accent/70 px-8 py-2.5 text-sm` mit kleinem `Download`- bzw. `RefreshCw`-Icon in `text-primary`.
   - Bei `ready`: Text *„Update auf Version <ready> ist bereit.“* + Primärbutton **„Jetzt aktualisieren & neu starten“** + Ghost-Button **„Später“**.
   - Vor dem Auslösen von `installUpdate()` prüft `App.tsx` das bestehende `unsaved`-Flag und nutzt denselben `ConfirmDialog` (`DISCARD_PROMPT`) wie beim Navigationswechsel.
@@ -66,7 +64,7 @@ In `src/main/background.ts` wird `markQuitting()` exportiert (setzt `quitting = 
   - Zeigt Version, `Badge` für Status (`Bereit`, `Aktuell`, `Lädt …`), optional letzten Prüfzeitpunkt, Fortschritt in %, Primärbutton **„Jetzt aktualisieren & neu starten“** (wenn `ready`), Outline-Button **„Nach Updates suchen“** (immer sichtbar, deaktiviert bei `checking`/`downloading`/`!supported`) sowie den bestehenden Button „Log kopieren“.
 
 ### 5. Testbarkeit (Unit & E2E)
-- `createUpdater(deps)` akzeptiert ein minimales `UpdaterAdapter`-Interface (`EventEmitter`-kompatibel + `checkForUpdates` + `quitAndInstall`), sodass `src/main/updates.test.ts` alle Zustandsübergänge, Fehlerpfade, Einzel-Ausführung und `onBeforeInstall` deterministisch ohne Electron testen kann.
+- `createUpdater(deps)` akzeptiert ein minimales `UpdaterAdapter`-Interface (`EventEmitter`-kompatibel + `checkForUpdates` + `quitAndInstall`), sodass `src/main/updates.test.ts` alle Zustandsübergänge, Fehlerpfade, Einzel-Ausführung sowie Installationsfehler vor dem tatsächlichen Beenden deterministisch ohne Electron testen kann.
 - Für E2E-Tests (`e2e/updates.spec.ts`) aktiviert `!app.isPackaged && process.env['FAMILY_BRAIN_TEST_UPDATES'] === '1'` einen lokalen Fake-Updater (analog zu `FAMILY_BRAIN_TEST_MODEL`), sodass Banner, Fortschritt, „Nach Updates suchen“, „Später“ und „Jetzt aktualisieren & neu starten“ (ohne echtes Beenden im Test) vollständig per Playwright getestet werden.
 
 ## Risks / Trade-offs
